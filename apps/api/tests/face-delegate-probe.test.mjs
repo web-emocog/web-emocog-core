@@ -38,6 +38,10 @@ test('probe selects a materially faster CPU with model headroom on the same immu
     assert.equal(await probe.compare(options), null, 'one probe only');
     assert.equal(probe.summary.cpuMeanMs, 15);
     assert.equal(probe.summary.gpuMeanMs, 40);
+    assert.equal(probe.summary.creationMs, 0);
+    assert.equal(probe.summary.warmupMs, 15);
+    assert.equal(probe.summary.failedStage, null);
+    assert.equal(probe.summary.deadlineExceeded, false);
 });
 
 for (const [name, gpuMs, cpuMs] of [['small gain', 22, 20], ['no primary reserve', 60, 30],
@@ -84,6 +88,27 @@ test('a late candidate after creation timeout is closed, never installed', async
     assert.ok(Date.now() - started >= policy.deadlineMs - 30);
     resolve(cpu); await new Promise(done => setTimeout(done, 0));
     assert.equal(cpu.closed, 1);
+    assert.equal(probe.summary.failedStage, 'creation');
+    assert.equal(probe.summary.deadlineExceeded, true);
+});
+
+test('probe diagnostics distinguish creation, warmup and comparison failure without exposing exception text', async () => {
+    for (const stage of ['creation', 'warmup', 'comparison']) {
+        const { probe, options, cpu } = fixture(); slow(probe);
+        if (stage === 'creation') options.createCpu = async () => { throw new Error('PRIVATE-PROBE'); };
+        else {
+            const original = cpu.detectForVideo; let calls = 0;
+            cpu.detectForVideo = (...args) => {
+                if (calls++ >= (stage === 'warmup' ? 0 : 1)) throw new Error('PRIVATE-PROBE');
+                return original.apply(cpu, args);
+            };
+        }
+        await probe.compare(options);
+        assert.equal(probe.summary.failedStage, stage);
+        assert.ok(probe.summary.totalMs >= 0);
+        assert.doesNotMatch(JSON.stringify(probe.summary), /PRIVATE/);
+        assert.equal(cpu.closed, stage === 'creation' ? 0 : 1);
+    }
 });
 
 test('a candidate cleanup exception cannot replace or disable the working GPU', async () => {

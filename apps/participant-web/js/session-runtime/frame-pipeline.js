@@ -12,7 +12,7 @@ import {
     startEmotionSession
 } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
-import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261127-maskrows1';
+import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261130-fpsaudit1';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
 import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261103-1';
 import { getFramePixels } from './frame-pixels.mjs';
@@ -20,6 +20,7 @@ import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
 import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261122-validtime1';
 import { FrameLatency, assessFrameHeadroom } from './frame-latency.mjs?v=20261127-maskrows1';
+import { FrameScheduling } from './frame-scheduling.mjs?v=20261130-fpsaudit1';
 
 const SAME_FRAME_RETRY_MS = 8;
 // Native callbacks jitter around the requested cadence. Avoid an extra timer
@@ -99,6 +100,8 @@ export class SessionFramePipeline {
             faceTimings: Object.fromEntries(FACE_TIMINGS.map(name => [name, { frames: 0, totalMs: 0, maxMs: 0 }])) };
         this.diagnosticsPublishedAt = null;
         this.primaryLatency = new FrameLatency();
+        this.frameScheduling = new FrameScheduling(performance.now());
+        this.frameSchedulingStarted = false;
         this.qualityDetector = new SessionQualityDetector();
         this.bpmErrorReported = false;
         this.analysisErrorReported = false;
@@ -155,9 +158,13 @@ export class SessionFramePipeline {
         this.videoFrameObserver?.stop();
         this.cameraFrames = 0;
         this.cameraWindowStarted = performance.now();
+        this.frameScheduling = new FrameScheduling(this.cameraWindowStarted);
+        this.frameSchedulingStarted = true;
         this.cameraEmptySince = null;
         this.diagnosticsPublishedAt = null;
         this.videoFrameObserver = observeVideoFrames(this.video, (_now, count) => {
+            this.frameScheduling.source(performance.now(), count,
+                this.videoFrameSequence > 0 && this.videoFrameSequence !== this.lastVideoTime);
             this.videoFrameSequence++;
             this.cameraFrames += count;
             this._requestFrame();
@@ -196,7 +203,12 @@ export class SessionFramePipeline {
     _schedule(delayMs) {
         if (!this.active) return;
         clearTimeout(this.timeoutId);
-        this.timeoutId = setTimeout(() => { this.timeoutId = null; void this._tick(); }, delayMs);
+        const due = performance.now() + delayMs;
+        this.timeoutId = setTimeout(() => {
+            this.timeoutId = null;
+            this.frameScheduling.timer(due, performance.now());
+            void this._tick();
+        }, delayMs);
     }
 
     _requestFrame() {
@@ -258,6 +270,7 @@ export class SessionFramePipeline {
             }
             this.lastVideoTime = videoTime;
             this.primaryStartedAt = started;
+            this.frameScheduling.start(started);
 
             const context = frameContext(this.state);
             const frame = await this.state.runtime.localAnalyzer.analyzeFrame(this.video);
@@ -346,6 +359,7 @@ export class SessionFramePipeline {
             const finished = performance.now();
             const elapsed = finished - started;
             this.diagnostics.frames++;
+            this.frameScheduling.complete(finished);
             this.diagnostics.primaryMsTotal += elapsed;
             this.primaryLatency.record(elapsed);
             this.diagnostics.primaryMsMax = Math.max(this.diagnostics.primaryMsMax, elapsed);
@@ -399,6 +413,7 @@ export class SessionFramePipeline {
         if (!this.state.sessionData.tech) this.state.sessionData.tech = {};
         const primary = this.primaryLatency.snapshot();
         this.state.sessionData.tech.framePipeline = { ...this.diagnostics,
+            ...(this.frameSchedulingStarted ? { scheduling: this.frameScheduling.snapshot(now) } : {}),
             latency: { schemaVersion: 'frame_latency.v1', scope: 'completed_primary_frames',
                 primary, headroom: assessFrameHeadroom(primary) },
             profileId: this.profile.id, schedule: this.schedule,

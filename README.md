@@ -617,7 +617,7 @@ Tab/Escape и функциональные клавиши не назначаю�
 | `FORCE_HTTPS` | отклонить HTTP с `426 https_required` | `true` |
 | `CORS_ORIGINS` | точный allowlist browser origins | `https://wecog.ru` |
 | `TRUST_PROXY_HOPS` | число доверенных reverse proxy; включать только при закрытом прямом доступе к Node | `0` |
-| `AUTH_BODY_LIMIT` / `INGEST_BODY_LIMIT` / `DEFAULT_BODY_LIMIT` | лимиты тела по типу маршрута | `32kb` / `2mb` / `256kb` |
+| `AUTH_BODY_LIMIT` / `INGEST_BODY_LIMIT` / `DEFAULT_BODY_LIMIT` | лимиты тела по типу маршрута | `32kb` / `4mb` / `256kb` |
 | `AUTH_RATE_LIMIT_PER_MINUTE` / `INGEST_RATE_LIMIT_PER_MINUTE` / `DEFAULT_RATE_LIMIT_PER_MINUTE` | rate limit по типу маршрута | `20` / `120` / `300` |
 | `UPLOADS_ROOT` | server-owned корень бинарных файлов | `/var/lib/wecog/uploads` |
 | `MAX_UPLOAD_BYTES` | максимальный размер одного файла | `52428800` |
@@ -847,6 +847,8 @@ flowchart LR
 [аудит производительности профилей](docs/reports/2026-11-05-signal-quality-benchmark.md).
 Переиспользование кадров, контроль виртуальной камерой и эксперимент GPU:
 [замеры повторного использования](docs/reports/2026-11-05-frame-reuse-benchmark.md).
+Безопасные правки по аудиту Windows, новая диагностика и ограничения приёмки:
+[реализация аудита FPS от 30 ноября](docs/reports/2026-11-30-windows-fps-audit-implementation.md).
 
 Из `apps/autotests` после `npm ci`:
 

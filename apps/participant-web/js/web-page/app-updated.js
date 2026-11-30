@@ -16,16 +16,16 @@ import {
     updateFinalStepWithQC,
     stopPreCheckOnLeave,
     downloadData
-} from './ui-updated.js?v=20261130-fixations1';
+} from './ui-updated.js?v=20261130-fpsaudit1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261127-maskrows1';
+import { startPreCheck } from './precheck-updated.js?v=20261130-fpsaudit1';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261130-fixations1';
+} from './tests-updated.js?v=20261130-fpsaudit1';
 
 import {
     deriveInvitationHubMetrics,
@@ -34,7 +34,7 @@ import {
 } from './protocol-invite-utils.js?v=20260915-1';
 
 import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261130-fixations1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261130-fpsaudit1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -96,12 +96,13 @@ function revokeInvitationStimulusObjectUrls() {
 let _gazeDebugSampleN = 0;
 let _eyeTrackingShapeLogged = false;
 
-export function currentStimulusContentRect() {
+export function currentStimulusContentRect(viewport = getContentViewport()) {
     if (state.runtime.currentPhase !== 'cognitive_stimulus') return null;
-    const viewport = getContentViewport();
     for (const id of ['cogVideo', 'cogImage']) {
         const media = document.getElementById(id);
-        if (media && getComputedStyle(media).display !== 'none') return mediaContentRect(media, viewport);
+        if (!media) continue;
+        const style = getComputedStyle(media);
+        if (style.display !== 'none') return mediaContentRect(media, viewport, style);
     }
     if (['image', 'slides', 'video', 'audio'].includes(getCurrentTaskContext().stimulusType)) return null;
     const stage = document.getElementById('cognitiveStimulusArea');
@@ -187,7 +188,7 @@ export function handleGazeUpdate(gazeData) {
             const rejectedAt = gazeData.t || gazeData.timestamp || Date.now();
             const taskContext = getCurrentTaskContext();
             const viewport = getContentViewport();
-            const stimulusRect = currentStimulusContentRect();
+            const stimulusRect = currentStimulusContentRect(viewport);
             const clockStamp = state.runtime.sessionClock?.now?.() || null;
             appendGazeSample({
                 x: null,
@@ -245,7 +246,7 @@ export function handleGazeUpdate(gazeData) {
         : (x >= 0 && x <= screenWidth && y >= 0 && y <= screenHeight);
     const clipped = typeof gazeData.clipped === 'boolean' ? gazeData.clipped : !onScreen;
     const confidence = Number.isFinite(gazeData.confidence) ? gazeData.confidence : null;
-    const stimulusRect = currentStimulusContentRect();
+    const stimulusRect = currentStimulusContentRect(viewport);
     // Participant-facing sessions never expose the predicted gaze position.
     // The signal is still collected and remains available in developer tools.
     const showGazeDot = false;

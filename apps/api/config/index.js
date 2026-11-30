@@ -3,6 +3,7 @@
  * В проде только HTTPS; в запросах не должно быть PII (см. README).
  */
 require('../load-env');
+const { ingestBodyBytes } = require('../../shared/session-delivery-limits');
 const DEFAULT_JWT_SECRET = 'dev-secret-change-in-production-min-32';
 const nodeEnv = process.env.NODE_ENV || 'development';
 const rateLimitStore = process.env.RATE_LIMIT_STORE || (nodeEnv === 'production' ? 'postgres' : 'memory');
@@ -110,7 +111,7 @@ module.exports = {
     )),
     bodyLimits: {
       auth: process.env.AUTH_BODY_LIMIT || '32kb',
-      ingest: process.env.INGEST_BODY_LIMIT || '2mb',
+      ingest: process.env.INGEST_BODY_LIMIT || ingestBodyBytes,
       default: process.env.DEFAULT_BODY_LIMIT || '256kb',
     },
     rateLimits: {

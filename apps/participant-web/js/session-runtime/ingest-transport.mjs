@@ -1,7 +1,8 @@
 import { SESSION_CONTRACT_VERSION } from './contracts.mjs';
+import { MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261130-size1';
 import { resolveParticipantApiBase } from './api-base.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted, waitForRequestDelay } from './http.mjs?v=20261110-integration1';
-import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-ingest1';
+import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-fpsaudit1';
 
 const DEFAULT_RETRIES = 4;
 const DEFAULT_BACKOFF_MS = 1500;
@@ -202,6 +203,16 @@ export async function sendSessionFeature(payload, options = {}) {
     const random = typeof options.random === 'function' ? options.random : Math.random;
     const sleep = typeof options.sleep === 'function' ? options.sleep : wait;
     const body = JSON.stringify(payload);
+    if (new TextEncoder().encode(body).byteLength > MAX_INGEST_BODY_BYTES) {
+        const error = Object.assign(new Error('Aggregate request exceeds the session delivery limit'), {
+            httpStatus: 413, code: 'payload_too_large'
+        });
+        // Keep the frozen packet/finish key; do not silently drop trials or
+        // repeatedly upload an oversized body (even to refresh credentials).
+        notify(options.onFailure, error);
+        return { ok: false, attempt: 0, status: 413, code: error.code,
+            validation: null, error: error.message, retryAfterMs: null };
+    }
     const timeoutMs = Number.isFinite(options.requestTimeoutMs)
         ? Math.max(50, Math.min(REQUEST_TIMEOUT_MS, options.requestTimeoutMs)) : REQUEST_TIMEOUT_MS;
     let lastError = null;

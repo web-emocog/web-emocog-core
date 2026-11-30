@@ -269,7 +269,7 @@
       protocol_id: protocolId,
     });
     assertCurrent();
-    const { validIngestAcknowledgement } = await import('../participant-web/js/session-runtime/ingest-transport.mjs?v=20261130-ingest1');
+    const { validIngestAcknowledgement } = await import('../participant-web/js/session-runtime/ingest-transport.mjs?v=20261130-fpsaudit1');
     assertCurrent();
     const { response, result } = await global.WecogHttp.request(importApiUrl('/ingest'), {
       method: 'POST',

@@ -1,0 +1,226 @@
+{
+  "baselineCommit": "b9bd2b842158b76659f96fc31d241a8493f2d106",
+  "scope": "synthetic-routing-publication-not-camera-or-clinical-coverage",
+  "cases": [
+    {
+      "options": {
+        "profile": "protocol_signals.v1"
+      },
+      "expected": {
+        "profile": "protocol_signals.v1",
+        "fps": 30,
+        "delivered": 1800,
+        "frames": 1800,
+        "peak": 1,
+        "timersRemaining": 0,
+        "issues": [],
+        "rows": {
+          "gaze": 1800,
+          "eyes": 1800,
+          "quality": 1800,
+          "physiology": 1800,
+          "engine": 1800,
+          "body": 300,
+          "segment": 599,
+          "validTime": 0
+        },
+        "emotionSamples": 283,
+        "emotionValidFrames": 283,
+        "neutral": "automatic",
+        "multimodal": {
+          "sampleCount": 600,
+          "validHeadCount": 600,
+          "oodHeadCount": 0,
+          "confidenceSum": 600,
+          "yawAbsSum": 0,
+          "pitchAbsSum": 0,
+          "rollAbsSum": 0
+        },
+        "physiology": {
+          "samples": 60,
+          "heart": 60,
+          "respiration": 60,
+          "rejected": 0
+        }
+      },
+      "traceSha256": "cbdb5e1aa16ddfdff70cc6409eb2f1942d61b3983307457986981a4200999b42"
+    },
+    {
+      "options": {
+        "profile": "protocol_signals.v2"
+      },
+      "expected": {
+        "profile": "protocol_signals.v2",
+        "fps": 30,
+        "delivered": 1800,
+        "frames": 1800,
+        "peak": 1,
+        "timersRemaining": 0,
+        "issues": [],
+        "rows": {
+          "gaze": 1800,
+          "eyes": 1800,
+          "quality": 1800,
+          "physiology": 1800,
+          "engine": 1800,
+          "body": 299,
+          "segment": 120,
+          "validTime": 0
+        },
+        "emotionSamples": 275,
+        "emotionValidFrames": 275,
+        "neutral": "ready",
+        "multimodal": {
+          "sampleCount": 600,
+          "validHeadCount": 600,
+          "oodHeadCount": 0,
+          "confidenceSum": 600,
+          "yawAbsSum": 0,
+          "pitchAbsSum": 0,
+          "rollAbsSum": 0
+        },
+        "physiology": {
+          "samples": 60,
+          "heart": 60,
+          "respiration": 60,
+          "rejected": 0
+        }
+      },
+      "traceSha256": "06a572fa398d070f695b6c6a2fd061d54b02b9663a14ed9ecbb260387dd71b5f"
+    },
+    {
+      "options": {
+        "profile": "protocol_signals.v2",
+        "interruptions": true
+      },
+      "expected": {
+        "profile": "protocol_signals.v2",
+        "fps": 30,
+        "delivered": 1800,
+        "frames": 1800,
+        "peak": 1,
+        "timersRemaining": 0,
+        "issues": [
+          "face_missing"
+        ],
+        "rows": {
+          "gaze": 1800,
+          "eyes": 1740,
+          "quality": 1800,
+          "physiology": 1800,
+          "engine": 1740,
+          "body": 299,
+          "segment": 120,
+          "validTime": 1800
+        },
+        "emotionSamples": 265,
+        "emotionValidFrames": 265,
+        "neutral": "ready",
+        "multimodal": {
+          "sampleCount": 600,
+          "validHeadCount": 580,
+          "oodHeadCount": 20,
+          "confidenceSum": 580,
+          "yawAbsSum": 0,
+          "pitchAbsSum": 0,
+          "rollAbsSum": 0
+        },
+        "physiology": {
+          "samples": 39,
+          "heart": 39,
+          "respiration": 19,
+          "rejected": 0
+        }
+      },
+      "traceSha256": "5c0231f83aa62c9f280ad235a6f4db741596f1fa1ec2ce1d16370f949cf8df68"
+    },
+    {
+      "options": {
+        "profile": "protocol_signals.v2",
+        "fps": 15
+      },
+      "expected": {
+        "profile": "protocol_signals.v2",
+        "fps": 15,
+        "delivered": 900,
+        "frames": 900,
+        "peak": 1,
+        "timersRemaining": 0,
+        "issues": [],
+        "rows": {
+          "gaze": 900,
+          "eyes": 900,
+          "quality": 900,
+          "physiology": 900,
+          "engine": 900,
+          "body": 280,
+          "segment": 113,
+          "validTime": 0
+        },
+        "emotionSamples": 275,
+        "emotionValidFrames": 275,
+        "neutral": "ready",
+        "multimodal": {
+          "sampleCount": 450,
+          "validHeadCount": 450,
+          "oodHeadCount": 0,
+          "confidenceSum": 450,
+          "yawAbsSum": 0,
+          "pitchAbsSum": 0,
+          "rollAbsSum": 0
+        },
+        "physiology": {
+          "samples": 60,
+          "heart": 60,
+          "respiration": 60,
+          "rejected": 0
+        }
+      },
+      "traceSha256": "d7b34c84ecb93390c5fce8edf75f4d747c696b198d20796a31eee19e6a0f0184"
+    },
+    {
+      "options": {
+        "profile": "protocol_signals.v2",
+        "latencyMs": 80
+      },
+      "expected": {
+        "profile": "protocol_signals.v2",
+        "fps": 30,
+        "delivered": 1800,
+        "frames": 742,
+        "peak": 1,
+        "timersRemaining": 0,
+        "issues": [],
+        "rows": {
+          "gaze": 742,
+          "eyes": 742,
+          "quality": 742,
+          "physiology": 742,
+          "engine": 742,
+          "body": 212,
+          "segment": 106,
+          "validTime": 0
+        },
+        "emotionSamples": 223,
+        "emotionValidFrames": 223,
+        "neutral": "ready",
+        "multimodal": {
+          "sampleCount": 371,
+          "validHeadCount": 371,
+          "oodHeadCount": 0,
+          "confidenceSum": 371,
+          "yawAbsSum": 0,
+          "pitchAbsSum": 0,
+          "rollAbsSum": 0
+        },
+        "physiology": {
+          "samples": 58,
+          "heart": 58,
+          "respiration": 58,
+          "rejected": 0
+        }
+      },
+      "traceSha256": "84273900a7afc2d37d6a1f7ce94b9c3accd330254d368b225950b743d395efcf"
+    }
+  ]
+}

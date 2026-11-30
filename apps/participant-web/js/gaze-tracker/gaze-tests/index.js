@@ -13,8 +13,8 @@ import {
     startGazeTestsAnalysisLoop,
     stopGazeTestsAnalysisLoop,
     isGazeTestsAnalysisLoopRunning
-} from './common/analysis-loop.js?v=20261130-fixations1';
-import { getSessionRuntime } from '../../session-runtime/index.js?v=20261130-fixations1';
+} from './common/analysis-loop.js?v=20261130-fpsaudit1';
+import { getSessionRuntime } from '../../session-runtime/index.js?v=20261130-fpsaudit1';
 
 let hubBusy = false;
 let hubEmotionTimer = null;

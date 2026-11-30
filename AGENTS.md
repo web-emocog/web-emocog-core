@@ -1067,6 +1067,20 @@ duration methods не смешиваются в групповых heatmaps. З�
 новые аналитические поля должны получать явную схему, лимиты и тесты, а не
 скрываться в произвольном JSON.
 
+Размер JSON ingest ограничен 4 МиБ: единый `apps/shared/session-delivery-limits.js`
+используется API default, checkpoint builder и final transport. Production Compose
+явно задаёт `INGEST_BODY_LIMIT=4mb`, иначе старый `api.env` с 2mb оставляет 413.
+Auth/default/identity limits, schema, rate limits и научные QC не расширяются.
+413 — отдельное локализованное `tooLarge`, не «неверный формат» (422).
+Отказ сохраняет pendingFinalUpload/finish key; никакого автоматического shrink,
+усечения принятых проб или замены packet. Лимит относится к UTF-8 bytes JSON,
+не длине строки, размеру ZIP или полному локальному raw export. Сжатое тело
+не обходит лимит распакованного JSON. Повтор после 401 обновляет только token.
+Регрессии: `long-session-delivery-size.test.mjs`, native тест в
+`issue177-ingest.integration.test.js`, браузерный reload/retry в
+`long-session-delivery-size.spec.ts`. Не отправлять participant-файлы в production
+ради проверки; оригинальный пакет проверять только локально и вне Git.
+
 Основные таблицы создаются миграциями `apps/api/migrations/`. Не менять
 production schema вручную. Любая миграция обязана иметь проверяемый `up` и
 безопасный `down`, описание backfill, lock/timeout impact и rollout/rollback.

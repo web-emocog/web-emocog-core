@@ -8,6 +8,7 @@ const TEXT = {
         expired: 'Приглашение истекло или исчерпан лимит участников. Обратитесь к исследователю.',
         server: 'На сервере временная ошибка. Повторите попытку позже.',
         invalid: 'Сервер отклонил формат данных. Скачайте JSON и передайте исследователю.',
+        tooLarge: 'Сервер не принял результаты из-за размера запроса (413). Это не ошибка прохождения. Не закрывайте вкладку; скачайте полный JSON и передайте исследователю. Повторите отправку после исправления лимита на сервере.',
         prepare: 'Не удалось подготовить резервную копию. Скачайте JSON на финальном экране.',
         saved: 'Промежуточная копия сохранена на сервере.',
         backup: 'Промежуточная копия пока не отправлена. Продолжайте в этой вкладке, не закрывайте её.',
@@ -24,6 +25,7 @@ const TEXT = {
         expired: 'The invitation expired or its participant limit was reached. Contact the researcher.',
         server: 'The server is temporarily unavailable. Please retry later.',
         invalid: 'The server rejected the data format. Download the JSON and send it to the researcher.',
+        tooLarge: 'The results exceed the request-size limit (413). This is not a task-performance error. Keep this tab open, download the full JSON and send it to the researcher. Retry after the server limit is corrected.',
         prepare: 'A backup could not be prepared. Download the JSON on the final screen.',
         saved: 'An interim copy is saved on the server.',
         backup: 'The interim copy has not been uploaded yet. Keep this tab open.',
@@ -38,7 +40,8 @@ export function persistenceErrorCode(error, stage) {
     const status = error?.httpStatus ?? error?.status;
     if (status === 410) return 'expired';
     if ([401, 403, 404, 409].includes(status)) return 'permission';
-    if ([400, 413, 415, 422].includes(status)) return 'invalid';
+    if (status === 413) return 'tooLarge';
+    if ([400, 415, 422].includes(status)) return 'invalid';
     return status >= 429 ? 'server' : 'network';
 }
 export function persistenceMessage(code, lang) { return (TEXT[lang] || TEXT.en)[code] || (TEXT[lang] || TEXT.en).network; }

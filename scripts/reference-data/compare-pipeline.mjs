@@ -68,6 +68,7 @@ const variants = [
     { id: 'candidate-v2-body', root: repo, profile: 'v2', body: true },
     { id: 'candidate-v2-no-body', root: repo, profile: 'v2', body: false }
 ];
+if (baselineProfile === 'v2') variants.unshift({ id: 'before-v2-body', root: baseline, profile: 'v2', body: true });
 const selected = process.env.WECOG_PIPELINE_VARIANTS?.split(',');
 const chosen = selected ? variants.filter(row => selected.includes(row.id)) : variants;
 if (!chosen.length || (selected && selected.length !== chosen.length)) throw new Error('invalid_benchmark_variant');
