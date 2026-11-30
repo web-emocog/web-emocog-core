@@ -66,7 +66,7 @@ test('preview generation confines inputs, records source geometry and rejects li
   await fs.writeFile(path.join(root, 'source.png'), 'source');
   const probe = path.join(root, 'probe');
   const encoder = path.join(root, 'encoder');
-  await fs.writeFile(probe, '#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({streams:[{codec_type:"video",codec_name:"png",width:1200,height:800}],format:{duration:"1.5"}}));\n', { mode: 0o700 });
+  await fs.writeFile(probe, '#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({streams:[{codec_type:"video",codec_name:"png",width:1200,height:800,nb_read_frames:"1"}],format:{duration:"1.5"}}));\n', { mode: 0o700 });
   await fs.writeFile(encoder, '#!/usr/bin/env node\nrequire("fs").writeFileSync(process.argv.at(-1),Buffer.from([255,216,255,217]));\n', { mode: 0o700 });
   // Cold fixture processes need startup headroom in the parallel suite; the timeout contract above stays strict.
   const options = { ffprobeBin: probe, ffmpegBin: encoder, maxConcurrent: 2, maxDimension: 480, timeoutMs: 5000, resourceLimits: false };
@@ -75,8 +75,10 @@ test('preview generation confines inputs, records source geometry and rejects li
   assert.match(preview.path, /^previews\/[a-f0-9-]+\.jpg$/);
   assert.equal(preview.info.intrinsic_width, 1200);
   assert.equal(preview.info.intrinsic_height, 800);
-  assert.equal(preview.info.duration_ms, 1500);
-  assert.equal(preview.info.image_decode_version, 'image_decode.v1');
+  assert.equal(preview.info.duration_ms, 0);
+  assert.equal(preview.info.frame_count, 1);
+  assert.equal(preview.info.animated, false);
+  assert.equal(preview.info.image_decode_version, 'image_decode.v2');
   const config = require('../config');
   const originalOptions = config.storage.preview;
   config.storage.preview = options;
@@ -120,7 +122,7 @@ test('#186 old image posters require current byte-bound decoding, without invali
     assert.equal(await hasUsablePreview({ ...old, mime_type }, root), true, 'ordinary library viewing does not force redecoding');
     const options = { requireCurrentImageDecode: true };
     assert.equal(await hasUsablePreview({ ...old, mime_type }, root, options), false);
-    const current = { ...old, mime_type, media_info: { ...old.media_info, image_decode_version: 'image_decode.v1' } };
+    const current = { ...old, mime_type, media_info: { ...old.media_info, image_decode_version: 'image_decode.v2' } };
     assert.equal(await hasUsablePreview(current, root, options), true);
     assert.equal(await hasUsablePreview({ ...current, media_info: { ...current.media_info, validated_sha256: 'other-sha' } }, root, options), false);
     assert.equal(await hasUsablePreview({ ...current, preview_path: 'missing.jpg' }, root, options), false);

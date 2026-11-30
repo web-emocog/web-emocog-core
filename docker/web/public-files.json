@@ -154,6 +154,8 @@
     "apps/participant-web/js/session-runtime/http.mjs",
     "apps/participant-web/js/session-runtime/index.js",
     "apps/participant-web/js/session-runtime/ingest-transport.mjs",
+    "apps/participant-web/js/session-runtime/ingest-validation-fields.mjs",
+    "apps/participant-web/js/session-runtime/ingest-validation.mjs",
     "apps/participant-web/js/session-runtime/invitation-http.mjs",
     "apps/participant-web/js/session-runtime/long-session-build-limits.mjs",
     "apps/participant-web/js/session-runtime/long-session-continuity.mjs",

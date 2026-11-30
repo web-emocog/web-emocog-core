@@ -25,7 +25,7 @@ import {
 import { 
     startCalibration, 
     finishSession 
-} from './tests.js?v=20261127-maskrows1';
+} from './tests.js?v=20261130-ingest1';
 
 // Функции доступные для HTML
 window.setLanguage = setLanguage;

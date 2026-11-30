@@ -139,6 +139,33 @@ for (const mimeType of ['image/png', 'image/jpeg', 'image/bmp']) test(`#186 exis
   expect(definition.blocks.find((item: any) => item.id === 'passive').trials[0].stimulusId).toBe('31');
 });
 
+test('#186 verified one-frame facts agree between browser publication checks and participant QC', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { inspectProtocolPreflight } = await import('/apps/shared/protocol-preflight.mjs' as string);
+    const quality = (window as any).WecogProtocolQuality;
+    const policy = { schemaVersion: 'passive_valid_time.v1', enabled: true, maxExtensionRatio: .5, minSegmentMs: 1000 };
+    return ['image/jpeg', 'image/png', 'image/bmp'].map(mimeType => {
+      const codec = { 'image/jpeg': 'mjpeg', 'image/png': 'png', 'image/bmp': 'bmp' }[mimeType];
+      const definition = { version: 'v2', blocks: [{ id: 'passive', type: 'passive',
+        content: { useRT: false, responseMode: 'none', validTime: policy },
+        trials: [{ stimulusId: 31, duration: 180000, condition: 'unchanged' }] }],
+      mediaManifest: { 31: { mimeType, sizeBytes: 100, sha256: 'a'.repeat(64), media_info: { codec, duration_ms: 40 } } } };
+      const before = inspectProtocolPreflight(definition, { mediaReport: { ok: true } });
+      const facts = { codec, duration_ms: 0, frame_count: 1, animated: false };
+      definition.mediaManifest[31].media_info = facts;
+      const serialized = JSON.stringify(definition);
+      const after = inspectProtocolPreflight(definition, { mediaReport: { ok: true, validTimeMedia: { 31: { mimeType, ...facts } } } });
+      const participant = quality.validate(definition);
+      const unchanged = JSON.stringify(definition) === serialized;
+      const refused = [{ ...facts, frame_count: 2, animated: true }, { ...facts, codec: 'apng', animated: true }]
+        .map(media_info => quality.validate({ ...definition, mediaManifest: { 31: { mimeType, sizeBytes: 100, media_info } } }));
+      return { before: before.ok, after: after.ok, afterErrors: after.errors.map((error: any) => error.code), participant, unchanged, refused };
+    });
+  });
+  expect(results).toEqual(Array.from({ length: 3 }, () => ({ before: false, after: true, afterErrors: [],
+    participant: true, unchanged: true, refused: [false, false] })));
+});
+
 test('#177 canonical enabled copy can be disabled without resurrection after reopen', async ({ page }) => {
   const block = { ...passive(), blockConfig: { validTime: policy } };
   await mount(page, block);
