@@ -96,7 +96,7 @@ function fixationResult(group) {
     } : null;
 }
 
-function appendFixationPoint(acc, point, qualityWeight) {
+function appendFixationPoint(acc, point, qualityWeight, observedSupport) {
     let group = acc.fixation;
     if (group && (point.t - group.lastT > 100
         || Math.hypot(point.x - group.x / group.count, point.y - group.y / group.count) > 0.04)) {
@@ -108,13 +108,15 @@ function appendFixationPoint(acc, point, qualityWeight) {
         }
         group = null;
     }
+    // The first delta belongs to the preceding group, not this fixation's support.
+    const dtMs = observedSupport && !group ? 0 : point.dtMs;
     if (!group) group = { x: 0, y: 0, wx: 0, wy: 0, count: 0, weight: 0, durationMs: 0,
         startMs: point.tRelMs, firstT: point.t, lastT: point.t, qualityWeightedMs: 0, confidenceSum: 0, confidenceCount: 0 };
-    const weight = Math.max(1, point.dtMs || 0);
+    const weight = Math.max(1, dtMs || 0);
     group.x += point.x; group.y += point.y; group.count++;
     group.wx += point.x * weight; group.wy += point.y * weight; group.weight += weight;
-    group.durationMs += point.dtMs; group.lastT = point.t;
-    group.qualityWeightedMs += point.dtMs * qualityWeight;
+    group.durationMs += dtMs; group.lastT = point.t;
+    group.qualityWeightedMs += dtMs * qualityWeight;
     if (Number.isFinite(point.confidence)) { group.confidenceSum += point.confidence; group.confidenceCount++; }
     acc.fixation = group;
     if (Number.isFinite(point.confidence)) { acc.confidenceSum += point.confidence; acc.confidenceCount++; }
@@ -124,7 +126,7 @@ function flattenRoundedBins(bins) {
     return bins.flatMap(row => row.map(value => Math.round(value * 1000) / 1000));
 }
 
-function finalizeStimulusEntry(meta, acc, qualityWeight, width, height) {
+function finalizeStimulusEntry(meta, acc, qualityWeight, width, height, algorithmVersion) {
     const pending = fixationResult(acc.fixation);
     const bins = acc.stimulusBins.map(row => [...row]);
     if (pending) addPointToBins(bins, pending.x, pending.y, acc.fixation.qualityWeightedMs);
@@ -148,7 +150,7 @@ function finalizeStimulusEntry(meta, acc, qualityWeight, width, height) {
         meanConfidence: acc.confidenceCount ? acc.confidenceSum / acc.confidenceCount : null,
         algorithm: {
             id: 'idt-fixation-heatmap',
-            version: '1.2.0',
+            version: algorithmVersion,
             parameters: { dispersionNorm: 0.04, minDurationMs: 100, maxGapMs: 100,
                 qualityWeighting: 'latest_validated_segment',
                 ...(meta.coordinateMappingVersion ? { coordinateMappingVersion: meta.coordinateMappingVersion } : {}) }
@@ -218,8 +220,13 @@ function nextDtMs(acc, t) {
  *   качества. По умолчанию min(screenW, screenH) / 50.
  */
 export function createHeatmapAccumulator(options = {}, saved = null) {
-    if (saved && saved.schemaVersion !== 'heatmap_accumulator.v1') throw new Error('Unsupported heatmap checkpoint');
+    if (saved && !['heatmap_accumulator.v1', 'heatmap_accumulator.v2'].includes(saved.schemaVersion)) {
+        throw new Error('Unsupported heatmap checkpoint');
+    }
     options = saved?.options || options;
+    // Old checkpoints retain their original method, including already completed fixations.
+    const observedSupport = !saved || saved.schemaVersion === 'heatmap_accumulator.v2';
+    const algorithmVersion = observedSupport ? '1.3.0' : '1.2.0';
     const width = Number.isFinite(options.gridWidth) ? options.gridWidth : DEFAULT_GRID_WIDTH;
     const height = Number.isFinite(options.gridHeight) ? options.gridHeight : DEFAULT_GRID_HEIGHT;
     const fallbackW = Number.isFinite(options.screenWidth) ? options.screenWidth : (typeof window !== 'undefined' ? window.innerWidth : 1920);
@@ -365,7 +372,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
                             - stimulusRef.meta.presentationStartMs),
                         dtMs: stimDt,
                         confidence: Number.isFinite(sample?.confidence) ? sample.confidence : null
-                    }, qualityWeight);
+                    }, qualityWeight, observedSupport);
                 } else {
                     stimulusRef.acc.outsideStimulusSamples++;
                 }
@@ -400,7 +407,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
     function finalize() {
         const perStimulus = [];
         for (const { meta, acc } of perStimulusMap.values()) {
-            perStimulus.push(finalizeStimulusEntry(meta, acc, qualityWeight, width, height));
+            perStimulus.push(finalizeStimulusEntry(meta, acc, qualityWeight, width, height, algorithmVersion));
         }
 
         const perBlock = [];
@@ -409,7 +416,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
         }
 
         return {
-            version: '1.2.0',
+            version: algorithmVersion,
             accumulation: { method: 'streaming_heatmap.v1', summary: { ...summary } },
             grid: { width, height },
             normMethod: 'screen_xy_0_1',
@@ -424,7 +431,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
     }
 
     function snapshot() {
-        return structuredClone({ schemaVersion: 'heatmap_accumulator.v1', options: { ...options, gridWidth: width, gridHeight: height,
+        return structuredClone({ schemaVersion: observedSupport ? 'heatmap_accumulator.v2' : 'heatmap_accumulator.v1', options: { ...options, gridWidth: width, gridHeight: height,
             screenWidth: fallbackW, screenHeight: fallbackH }, perStimulus: [...perStimulusMap], perBlock: [...perBlockMap], session: sessionAcc, summary });
     }
     function breakContinuity() {

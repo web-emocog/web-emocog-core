@@ -6,7 +6,7 @@ const cancel = () => run.stop();
 addEventListener('pagehide', cancel, { once: true });
 try {
   const { mountDeveloperGazeBenchmark } = await run.wait(
-    () => import('./gaze-benchmark-page.mjs?v=20261127-maskrows1'), { timeoutMs: 30000 });
+    () => import('./gaze-benchmark-page.mjs?v=20261130-fixations1'), { timeoutMs: 30000 });
   run.check();
   await mountDeveloperGazeBenchmark();
 } catch (_) {
