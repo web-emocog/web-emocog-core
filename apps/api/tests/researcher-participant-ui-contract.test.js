@@ -552,20 +552,20 @@ describe('researcher navigation contract', () => {
     for (const source of [app, tests, task, runtime]) {
       assert.doesNotMatch(source, /(ui-updated|tests-updated|experimental_task-updated|session-runtime\/index)\.js\?v=20260828-2/);
     }
-    assert.match(tests, /ui-updated\.js\?v=20261127-maskrows1/);
-    assert.match(app, /tests-updated\.js\?v=20261127-maskrows1/);
-    assert.match(tests, /experimental_task-updated\.js\?v=20261127-maskrows1/);
-    assert.match(task, /tests-updated\.js\?v=20261127-maskrows1/);
-    assert.match(app, /session-runtime\/index\.js\?v=20261127-maskrows1/);
-    assert.match(tests, /session-runtime\/index\.js\?v=20261127-maskrows1/);
-    assert.match(task, /session-runtime\/index\.js\?v=20261127-maskrows1/);
-    assert.match(runtime, /tests-updated\.js\?v=20261127-maskrows1/);
+    assert.match(tests, /ui-updated\.js\?v=20261130-ingest1/);
+    assert.match(app, /tests-updated\.js\?v=20261130-ingest1/);
+    assert.match(tests, /experimental_task-updated\.js\?v=20261130-ingest1/);
+    assert.match(task, /tests-updated\.js\?v=20261130-ingest1/);
+    assert.match(app, /session-runtime\/index\.js\?v=20261130-ingest1/);
+    assert.match(tests, /session-runtime\/index\.js\?v=20261130-ingest1/);
+    assert.match(task, /session-runtime\/index\.js\?v=20261130-ingest1/);
+    assert.match(runtime, /tests-updated\.js\?v=20261130-ingest1/);
     assert.match(runtime, /runtime-ui\.js\?v=20261127-maskrows1/);
     assert.match(app, /precheck-updated\.js\?v=20261127-maskrows1/);
     assert.match(tests, /precheck-updated\.js\?v=20261127-maskrows1/);
     assert.match(ui, /precheck-updated\.js\?v=20261127-maskrows1/);
-    assert.match(tests, /gaze-tests\/index\.js\?v=20261127-maskrows1/);
-    assert.match(gazeTests, /analysis-loop\.js\?v=20261127-maskrows1/);
+    assert.match(tests, /gaze-tests\/index\.js\?v=20261130-ingest1/);
+    assert.match(gazeTests, /analysis-loop\.js\?v=20261130-ingest1/);
     assert.match(tests, /unified-aggregates-new\.js\?v=20261122-validtime1/);
     assert.match(ui, /unified-aggregates-new\.js\?v=20261122-validtime1/);
     for (const source of [
@@ -614,7 +614,7 @@ describe('researcher navigation contract', () => {
     const app = read('participant-web/js/web-page/app-updated.js');
     const task = read('participant-web/js/web-page/experimental_task-updated.js');
     const registryPosition = html.indexOf('../shared/protocol-stimuli.js?');
-    const runtimePosition = html.indexOf('js/web-page/app-updated.js?');
+    const runtimePosition = html.indexOf('js/web-page/app-updated.js?v=20261130-ingest1');
     assert.ok(registryPosition >= 0, 'Participant HTML must load the stimulus registry');
     assert.ok(runtimePosition > registryPosition, 'Load the registry before the invitation runtime');
 
