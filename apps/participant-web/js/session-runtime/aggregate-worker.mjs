@@ -1,5 +1,5 @@
 import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261122-validtime1';
-import { buildCheckpointHeatmaps } from './gaze-history.mjs?v=20261122-validtime1';
+import { buildCheckpointHeatmaps } from './gaze-history.mjs?v=20261130-fixations1';
 import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261025-2';
 import { isCheckpointRequest, isLegacyCheckpointRequest } from './checkpoint-messages.mjs?v=20261025-1';
 

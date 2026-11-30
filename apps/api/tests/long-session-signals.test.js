@@ -53,7 +53,7 @@ test('streaming resume equals uninterrupted processing and finalization is idemp
   // Independent constant-coordinate reference, not a second call to the accumulator.
   const first = expected.perStimulus[0].fixationPoints[0];
   assert.ok(Math.abs(first.x - .25) < 1e-12);
-  assert.ok(Math.abs(first.durationMs - (33 + 149 * 1000 / 30)) < 1e-6);
+  assert.ok(Math.abs(first.durationMs - 149 * 1000 / 30) < 1e-6);
 });
 
 test('heatmaps reject duplicate time, invalid gaze and single-point pseudo-fixations', async () => {

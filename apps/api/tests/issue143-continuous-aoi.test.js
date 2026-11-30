@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { fixationInsideAoi } = require('../analytics/metrics.js');
 
 const aoi = import('../../web/developer/gaze-continuous-aoi.mjs');
-const heatmap = import('../../participant-web/js/web-page/heatmap.js?v=20261102-1');
+const heatmap = import('../../participant-web/js/web-page/heatmap.js?v=20261130-fixations1');
 const viewport = { width: 1000, height: 800 };
 const board = { left: 0, top: 0, ...viewport };
 const prediction = (x, y, overrides = {}) => ({
@@ -107,7 +107,7 @@ test('AOI separates dispersion, interrupted signal and capture gaps without chan
   assert.deepEqual(d.grouping.splits, { gapOnly: 1, dispersionOnly: 1, gapAndDispersion: 1, presentationEnd: 1 });
   assert.deepEqual(d.grouping.shortGroups, { gapOnly: 1, dispersionOnly: 0, gapAndDispersion: 0, presentationEnd: 1 });
   assert.deepEqual(d.grouping.gapContext, { missing: 0, offScreen: 0, outsideBoard: 1, withoutObservedLoss: 1 });
-  assert.equal(d.grouping.shortGroupMs, 133);
+  assert.equal(d.grouping.shortGroupMs, 0); // A single capture has no observed fixation duration.
   assert.equal(validAoiFixationDiagnostics(d, signal.frames, signal.fixation, 6000), true);
   const tampered = structuredClone(d);
   tampered.grouping.gapContext.missing++;

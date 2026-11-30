@@ -1,4 +1,4 @@
-import { buildHeatmaps, createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261122-validtime1';
+import { buildHeatmaps, createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261130-fixations1';
 
 export function validateGazeHistory(sessionData) {
     if (sessionData?.heatmapState) createHeatmapAccumulator({}, sessionData.heatmapState);
