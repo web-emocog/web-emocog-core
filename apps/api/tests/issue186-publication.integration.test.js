@@ -39,8 +39,8 @@ test('#186 publish fresh/legacy PNG/JPEG/BMP, recheck cached facts and preserve 
       body: JSON.stringify(body) }); const result = await res.json(); assert.equal(res.status, status, JSON.stringify(result)); return result;
   }
   const admissionFixtures = [];
-  for (const format of ['png', 'jpeg', 'bmp']) for (const legacy of [false, true]) await t.test(`${format} ${legacy ? 'legacy cache' : 'fresh'}`, async () => {
-    const filename = `synthetic-${legacy ? 'legacy' : 'fresh'}.${format}`;
+  for (const format of ['png', 'jpeg', 'bmp']) for (const legacy of [false, 'unversioned', 'v1']) await t.test(`${format} ${legacy || 'fresh'} cache`, async () => {
+    const filename = `synthetic-${legacy || 'fresh'}.${format}`;
     if (format === 'png') await fs.writeFile(path.join(root, 'stimuli', filename), png);
     else execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=32x32',
       '-frames:v', '1', path.join(root, 'stimuli', filename)], { timeout: 15000 });
@@ -52,13 +52,14 @@ test('#186 publish fresh/legacy PNG/JPEG/BMP, recheck cached facts and preserve 
     // A historical poster/SHA check is not evidence of current static-image decoding.
     const sourceBytes = await fs.readFile(path.join(root, 'stimuli', filename));
     const sha256 = createHash('sha256').update(sourceBytes).digest('hex');
-    const oldPoster = `historical-${format}.jpg`;
+    const oldPoster = `historical-${legacy || 'fresh'}-${format}.jpg`;
     const version = randomUUID();
     if (legacy) {
       await fs.writeFile(path.join(root, 'stimuli', oldPoster), png);
       await pool.query(`INSERT INTO stimulus_versions(id,stimulus_id,content_path,mime_type,size_bytes,sha256,preview_path,preview_status,media_info)
         VALUES($1,$2,$3,$4,$5,$6,$7,'ready',$8::jsonb)`, [version, stimulus, filename, `image/${format}`, sourceBytes.length, sha256,
-        oldPoster, JSON.stringify({ validated_sha256: sha256, codec: format === 'jpeg' ? 'mjpeg' : format, duration_ms: 1000 })]);
+        oldPoster, JSON.stringify({ validated_sha256: sha256, codec: format === 'jpeg' ? 'mjpeg' : format,
+          duration_ms: legacy === 'v1' ? 40 : 1000, ...(legacy === 'v1' ? { image_decode_version: 'image_decode.v1' } : {}) })]);
       await pool.query('UPDATE stimuli SET current_version_id=$1 WHERE id=$2', [version, stimulus]);
     }
     const definition = { version: 'v2.0', blocks: [{ id: 'passive', type: 'passive',
@@ -74,7 +75,10 @@ test('#186 publish fresh/legacy PNG/JPEG/BMP, recheck cached facts and preserve 
     assert.equal(protocol.definition.mediaManifest[stimulus].sha256, sha256);
     assert.deepEqual(await fs.readFile(path.join(root, 'stimuli', filename)), sourceBytes);
     const decoded = (await pool.query('SELECT media_info, preview_path FROM stimulus_versions WHERE id=$1', [pinnedVersion])).rows[0];
-    assert.equal(decoded.media_info.image_decode_version, 'image_decode.v1');
+    assert.equal(decoded.media_info.image_decode_version, 'image_decode.v2');
+    assert.equal(decoded.media_info.duration_ms, 0);
+    assert.equal(decoded.media_info.frame_count, 1);
+    assert.equal(decoded.media_info.animated, false);
     assert.notEqual(decoded.preview_path, oldPoster);
     assert.notEqual(decoded.media_info.duration_ms, 1000);
     const quality = require('../../shared/protocol-quality');
@@ -116,7 +120,7 @@ test('#186 publish fresh/legacy PNG/JPEG/BMP, recheck cached facts and preserve 
       assert.ok(mediaFailure.preflight.errors.some(item => item.code === 'passive_valid_time_media_unsupported'));
       assert.doesNotMatch(JSON.stringify(mediaFailure.preflight), /unsupported.gif|content_path|synthetic\./);
     }
-    if (format === 'png' && legacy) {
+    if (format === 'png' && legacy === 'unversioned') {
       const apngPath = path.join(root, 'stimuli', 'animated.png');
       execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=32x32:rate=2', '-frames:v', '2',
         '-plays', '0', '-f', 'apng', apngPath], { timeout: 15000 });
@@ -141,6 +145,19 @@ test('#186 publish fresh/legacy PNG/JPEG/BMP, recheck cached facts and preserve 
       assert.equal(animatedRejected.code, 'protocol_stimulus_unavailable');
       assert.ok(animatedRejected.preflight.errors.some(item => item.code === 'passive_valid_time_media_unsupported'));
       assert.deepEqual(await fs.readFile(apngPath), animatedBytes);
+    }
+    if (format === 'jpeg' && legacy === 'v1') {
+      const frames = Buffer.concat([sourceBytes, sourceBytes]);
+      await fs.writeFile(path.join(root, 'stimuli', 'multiple-frames.jpg'), frames);
+      const multiple = (await pool.query(`INSERT INTO stimuli(project_id,name,mime_type,metadata,created_by,visibility)
+        VALUES($1,'Synthetic multiple JPEG frames','image/jpeg',$2::jsonb,$3,'private') RETURNING id`,
+        [project, JSON.stringify({ content_path: 'multiple-frames.jpg' }), user])).rows[0].id;
+      const multiDefinition = structuredClone(definition);
+      multiDefinition.blocks[0].trials[0].stimulusId = multiple;
+      const multiRejected = await request('/protocols/'+protocol.id, 'PATCH', { definition: multiDefinition }, 422);
+      assert.equal(multiRejected.code, 'protocol_stimulus_unavailable');
+      assert.ok(multiRejected.preflight.errors.some(item => item.code === 'passive_valid_time_media_unsupported'));
+      assert.deepEqual(await fs.readFile(path.join(root, 'stimuli', 'multiple-frames.jpg')), frames);
     }
     const otherProject = (await pool.query('INSERT INTO projects(organization_id,name,slug) VALUES($1,$2,$3) RETURNING id',
       [org, 'Other synthetic project', randomUUID()])).rows[0].id;
@@ -170,7 +187,8 @@ test('#186 publish fresh/legacy PNG/JPEG/BMP, recheck cached facts and preserve 
       assert.equal(report.ok, fixture.static);
       if (fixture.static) {
         const media = Object.values(report.validTimeMedia)[0];
-        assert.equal(media.image_decode_version, 'image_decode.v1');
+        assert.equal(media.image_decode_version, 'image_decode.v2');
+        assert.equal(media.duration_ms, 0);
         assert.notEqual(media.duration_ms, 1000);
       } else assert.equal(report.unavailable[0].code, 'passive_valid_time_media_unsupported');
     }

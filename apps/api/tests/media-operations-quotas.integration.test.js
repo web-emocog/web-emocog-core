@@ -97,7 +97,7 @@ describe('Media admission, retained storage and durable operations', {
     const encoder = path.join(root,'encoder');
     const info = path.join(root,'info');
     const raster = path.join(root,'raster');
-    await fs.writeFile(probe, '#!/bin/sh\nprintf \'%s\' \'{"streams":[{"codec_type":"video","codec_name":"png","width":100,"height":80}],"format":{}}\'\n', { mode: 0o700 });
+    await fs.writeFile(probe, '#!/bin/sh\nfor last; do :; done\ncase "$last" in *.jpg|*.jpeg) codec=mjpeg ;; *) codec=png ;; esac\nprintf \'{"streams":[{"codec_type":"video","codec_name":"%s","width":100,"height":80,"nb_read_frames":"1"}],"format":{}}\' "$codec"\n', { mode: 0o700 });
     await fs.writeFile(encoder, '#!/bin/sh\nfor last; do :; done\nprintf "\\377\\330\\377\\331" > "$last"\n', { mode: 0o700 });
     await fs.writeFile(info, '#!/bin/sh\nprintf "Pages: 1\\nPage size: 100 x 100 pts\\n"\n', { mode: 0o700 });
     await fs.writeFile(raster, '#!/bin/sh\nfor last; do :; done\nprintf "\\377\\330\\377\\331" > "$last.jpg"\n', { mode: 0o700 });

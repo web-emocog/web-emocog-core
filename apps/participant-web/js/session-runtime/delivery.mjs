@@ -1,4 +1,6 @@
 // One cumulative snapshot in flight; final ingest always supersedes checkpoints.
+import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-ingest1';
+
 export const SCHEMA_RETRY_DELAY_MS = 5 * 60 * 1000;
 
 export class SessionDelivery {
@@ -35,6 +37,7 @@ export class SessionDelivery {
                 this.sessionData.serverBackup = { ...(this.sessionData.serverBackup || {}), status: result.ok ? 'saved' : 'failed',
                     sequence, lastSuccessAt: result.ok ? this.now() : this.sessionData.serverBackup?.lastSuccessAt || null,
                     errorCode: result.ok ? null : result.code || 'network', httpStatus: result.status || null,
+                    validation: result.ok ? null : ingestValidationDiagnostics(result.status, result.validation),
                     schemaRetryAt: !result.ok && result.status === 422 && result.code === 'payload_schema_invalid'
                         ? this.now() + SCHEMA_RETRY_DELAY_MS : null };
                 await Promise.resolve().then(() => this.changed(this.sessionData.serverBackup)).catch(() => {});
@@ -42,7 +45,7 @@ export class SessionDelivery {
             return result;
         }).catch(async () => {
             if (!this.closed) {
-                this.sessionData.serverBackup = { ...(this.sessionData.serverBackup || {}), status: 'failed', errorCode: 'prepare' };
+                this.sessionData.serverBackup = { ...(this.sessionData.serverBackup || {}), status: 'failed', errorCode: 'prepare', validation: null };
                 await Promise.resolve().then(() => this.changed(this.sessionData.serverBackup)).catch(() => {});
             }
             return { ok: false, code: 'prepare' };
