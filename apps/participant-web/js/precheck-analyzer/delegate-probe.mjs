@@ -35,6 +35,7 @@ export class FaceDelegateProbe {
         if (!this.due() || !isCurrent()) return null;
         this.attempted = true;
         const started = this.now(), gpuTimes = [], cpuTimes = [];
+        let stage = 'creation', creationMs = null, warmupMs = null;
         let cpu = null, expired = false, timer, keep = false;
         const current = () => isCurrent() && this.now() - started < DELEGATE_PROBE_POLICY.deadlineMs;
         try {
@@ -46,6 +47,7 @@ export class FaceDelegateProbe {
                 timer = setTimeout(() => { expired = true; reject(new Error('probe_deadline')); }, DELEGATE_PROBE_POLICY.deadlineMs);
             })]);
             clearTimeout(timer);
+            creationMs = this.now() - started;
             if (!cpu || !current()) throw new Error('probe_cancelled');
             let last = timestamp;
             const run = (model, times = null) => {
@@ -58,7 +60,11 @@ export class FaceDelegateProbe {
                 if (!usable(result) || !Number.isFinite(elapsed) || elapsed <= 0) throw new Error('probe_unusable');
                 times?.push(elapsed);
             };
+            stage = 'warmup';
+            const warmupStarted = this.now();
             run(cpu); // Compile/warm up the candidate outside the timed comparison.
+            warmupMs = this.now() - warmupStarted;
+            stage = 'comparison';
             for (let index = 0; index < DELEGATE_PROBE_POLICY.samples; index++) {
                 if (index % 2) { run(cpu, cpuTimes); run(gpu, gpuTimes); }
                 else { run(gpu, gpuTimes); run(cpu, cpuTimes); }
@@ -73,6 +79,7 @@ export class FaceDelegateProbe {
                 decision: keep ? 'cpu_selected' : 'gpu_kept', samples: gpuTimes.length,
                 gpuMeanMs: gpuMean, cpuMeanMs: cpuMean, cpuMaxMs: Math.max(...cpuTimes),
                 modelBudgetMs: DELEGATE_PROBE_POLICY.modelBudgetMs };
+            stage = 'complete';
             return keep ? cpu : null;
         } catch (_) {
             this.summary = { schemaVersion: 'face_delegate_probe.v1', scope: 'precheck_same_frame',
@@ -80,6 +87,9 @@ export class FaceDelegateProbe {
                 gpuMeanMs: null, cpuMeanMs: null, cpuMaxMs: null, modelBudgetMs: DELEGATE_PROBE_POLICY.modelBudgetMs };
             return null;
         } finally {
+            if (this.summary) this.summary = { ...this.summary, creationMs, warmupMs,
+                totalMs: this.now() - started, failedStage: stage === 'complete' ? null : stage,
+                deadlineExceeded: expired || this.now() - started >= DELEGATE_PROBE_POLICY.deadlineMs };
             expired = true;
             clearTimeout(timer);
             if (!keep) closeCandidate(cpu);

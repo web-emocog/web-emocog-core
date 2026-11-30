@@ -2,7 +2,7 @@ import { SESSION_CONTRACT_VERSION } from './contracts.mjs';
 import { MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261130-size1';
 import { resolveParticipantApiBase } from './api-base.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted, waitForRequestDelay } from './http.mjs?v=20261110-integration1';
-import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-ingest1';
+import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-fpsaudit1';
 
 const DEFAULT_RETRIES = 4;
 const DEFAULT_BACKOFF_MS = 1500;

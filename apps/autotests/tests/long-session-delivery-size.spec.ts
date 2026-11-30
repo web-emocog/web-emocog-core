@@ -19,12 +19,16 @@ test('413 retains the frozen final packet through reload, then retries it unchan
   await page.goto(baseURL + '/apps/web/researcher.html?analyticsPreview=1#/overview');
   const before = await page.evaluate(async () => {
     const base = location.origin + '/apps/participant-web/js/session-runtime/';
-    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261130-size1');
+    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261130-fpsaudit1');
     const { SessionCheckpointStore } = await import(base + 'checkpoint-store.mjs');
     const { persistenceErrorCode, persistenceMessage } = await import(base + 'persistence-ui.mjs?v=20261130-size1');
     const { MAX_INGEST_BODY_BYTES } = await import(base + 'long-session-build-limits.mjs?v=20261130-size1');
     const { CheckpointBuilder } = await import(base + 'checkpoint-builder.mjs?v=20261130-size1');
+    const { FrameScheduling } = await import(base + 'frame-scheduling.mjs?v=20261130-fpsaudit1');
+    const scheduling = new FrameScheduling(0);
+    scheduling.source(1, 1); scheduling.start(2); scheduling.complete(12);
     const data = { schemaVersion: 'session_feature.v1', ids: { session: 'synthetic-browser-413', invitationCode: 'synthetic-only' },
+      meta: { tech: { framePipeline: { version: 'frame_pipeline.v2', scheduling: scheduling.snapshot(5000) } } },
       lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'completed', status: 'completed',
         finishAttemptId: 'synthetic-stable-finish', completedAt: '2026-11-30T12:00:00Z' }, events: [],
       cognitiveResults: Array.from({ length: 2500 }, (_, i) => ({ blockId: 'b', trialId: `trial-${i}`.padEnd(128, 't'),
@@ -57,7 +61,7 @@ test('413 retains the frozen final packet through reload, then retries it unchan
   const after = await page.evaluate(async () => {
     const base = location.origin + '/apps/participant-web/js/session-runtime/';
     const { SessionCheckpointStore } = await import(base + 'checkpoint-store.mjs');
-    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261130-size1');
+    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261130-fpsaudit1');
     const store = new SessionCheckpointStore();
     const restored = await store.load('synthetic-browser-413');
     const saved = restored.sessionData.pendingFinalUpload;
@@ -65,8 +69,9 @@ test('413 retains the frozen final packet through reload, then retries it unchan
     const result = await sendSessionFeature(saved.payload, { apiBase: location.origin + '/api', idempotencyKey: saved.finishAttemptId });
     if (result.ok) await store.clear('synthetic-browser-413');
     return { ok: result.ok, count: saved.payload.cognitiveResults.length,
-      unchanged: wire === JSON.stringify(saved.payload), restoredStatus: restored.sessionData.upload.httpStatus };
+      unchanged: wire === JSON.stringify(saved.payload), restoredStatus: restored.sessionData.upload.httpStatus,
+      diagnosticFrames: saved.payload.meta.tech.framePipeline.scheduling.completedFrames };
   });
-  expect(after).toEqual({ ok: true, count: 2500, unchanged: true, restoredStatus: 413 });
+  expect(after).toEqual({ ok: true, count: 2500, unchanged: true, restoredStatus: 413, diagnosticFrames: 1 });
   expect(uploads).toBe(2);
 });

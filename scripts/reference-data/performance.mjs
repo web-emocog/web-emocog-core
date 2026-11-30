@@ -64,6 +64,24 @@ export function fpsWindows(frameTimesMs, elapsedMs) {
     interpretation: 'diagnostic_25fps_reference_not_protocol_qc_override' };
 }
 
+export function pairedFpsWindows(analysisTimes, sourceTimes, elapsedMs) {
+  fpsWindows(analysisTimes, elapsedMs); fpsWindows(sourceTimes, elapsedMs);
+  const windows = Array.from({ length: Math.floor(elapsedMs / 5000) }, (_, index) => ({
+    beginMs: index * 5000, endMs: (index + 1) * 5000, analysisFrames: 0, sourceFrames: 0
+  }));
+  for (const [times, key] of [[analysisTimes, 'analysisFrames'], [sourceTimes, 'sourceFrames']]) {
+    for (const t of times) if (windows[Math.floor(t / 5000)]) windows[Math.floor(t / 5000)][key]++;
+  }
+  const rows = windows.map(row => ({ ...row, analysisFps: row.analysisFrames / 5, sourceFps: row.sourceFrames / 5 }));
+  const rates = rows.map(row => row.analysisFps).sort((a, b) => a - b), mid = rates.length >> 1;
+  const median = rates.length ? rates.length % 2 ? rates[mid] : (rates[mid - 1] + rates[mid]) / 2 : null;
+  return { windowMs: 5000, fullWindows: rows.length, partialTailMs: elapsedMs - rows.length * 5000,
+    windows: rows, analysisMedianFps: median,
+    engineeringTarget: !rows.length ? 'not_measured' : rows.every(row => row.analysisFps >= 22)
+      && median >= 24 ? 'within_target' : 'below_target',
+    interpretation: 'paired_diagnostic_windows_not_protocol_qc_override_or_windows_hardware_acceptance' };
+}
+
 export function assessPipelinePerformance(result) {
   const p = result?.primaryMs;
   const headroom = assessFrameHeadroom({ samples: p?.n, meanMs: p?.mean, p95Ms: p?.p95, p99Ms: p?.p99 });

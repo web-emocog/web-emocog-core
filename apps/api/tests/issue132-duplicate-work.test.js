@@ -163,7 +163,9 @@ for (const file of ['precheck-updated.js', 'precheck.js']) test(`issue132: ${fil
     path.resolve(__dirname, '../../participant-web/js/session-runtime/frame-pixels.mjs')).href);
   const f = precheckFixture(file), frames = [];
   f.state.runtime.localAnalyzer.analyzeFrame = async () => {
-    const frame = { timestamp: frames.length + 1, landmarks: [], illumination: {}, face: {}, pose: {} };
+    const frame = { timestamp: frames.length + 1,
+      landmarks: Array.from({ length: 478 }, () => ({ x: .5, y: .5, z: 0 })), blendShapes: { blink: .1 },
+      illumination: { value: 100 }, face: { detected: true }, pose: { yaw: 2 } };
     rememberFramePixels(frame, { data: new Uint8ClampedArray(16), width: 2, height: 2 });
     frames.push(frame); return frame;
   };
@@ -177,10 +179,15 @@ for (const file of ['precheck-updated.js', 'precheck.js']) test(`issue132: ${fil
   for (let i = 0; i < history.length; i++) {
     assert.notEqual(history[i], frames[i + 5]);
     assert.equal(history[i].timestamp, frames[i + 5].timestamp);
-    assert.equal(history[i].landmarks, frames[i + 5].landmarks, 'derived features are preserved');
+    if (file === 'precheck-updated.js') {
+      assert.equal(Object.hasOwn(history[i], 'landmarks'), false);
+      assert.equal(Object.hasOwn(history[i], 'blendShapes'), false);
+    } else assert.equal(history[i].landmarks, frames[i + 5].landmarks, 'retired source remains unchanged');
+    for (const key of ['illumination', 'face', 'pose']) assert.deepEqual(history[i][key], frames[i + 5][key]);
     assert.equal(getFramePixels(history[i]), undefined, 'history cannot keep the original frame key alive');
   }
   assert.ok(getFramePixels(frames[104]), 'the actual capture remains available to same-frame consumers');
+  assert.equal(frames[104].landmarks.length, 478, 'live calibration data is not stripped');
   assert.equal(f.timers.size, 0);
 });
 
