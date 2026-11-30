@@ -64,7 +64,7 @@ test('stimulus geometry uses only displayed media pixels, not letterboxes or the
     const entry = result.perStimulus[0];
     assert.equal(entry.outsideStimulusCount, 1);
     assert.equal(entry.intrinsicWidth, 200);
-    assert.equal(entry.algorithm.version, '1.2.0');
+    assert.equal(entry.algorithm.version, '1.3.0');
     assert.equal(entry.algorithm.parameters.coordinateMappingVersion, 'media-content-rect.v1');
     assert.ok(entry.grid.values.some(value => value > 0));
   });

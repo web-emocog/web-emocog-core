@@ -10,8 +10,8 @@ describe('issue177: published valid-time policy at real HTTP ingest', { skip: !p
   let pool, server, url, organizationId, projectId, userId, staff, uploads;
   const policy = { schemaVersion: 'passive_valid_time.v1', enabled: true, maxExtensionRatio: .5, minSegmentMs: 1000 };
   const consent = { informedConsentVersion: 'informed-consent-v1.0', privacyPolicyVersion: 'privacy-policy-v1.0' };
-  async function request(route, method, body, token = staff) {
-    return fetch(url + route, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+  async function request(route, method, body, token = staff, headers = {}) {
+    return fetch(url + route, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body) });
   }
   async function admit(enabled = true) {
@@ -114,5 +114,47 @@ describe('issue177: published valid-time policy at real HTTP ingest', { skip: !p
     assert.equal(await stored(run.sessionId), undefined);
     const accepted = await request('/ingest', 'POST', run.payload, run.token);
     assert.equal(accepted.status, 200, await accepted.clone().text());
+  });
+
+  it('recovers a legacy checkpoint and the unchanged final request without counting an overhanging fixation', async () => {
+    const run = await admit();
+    run.payload.gaze_analytics = { schemaVersion: 'gaze_analytics.v1',
+      coordinateSpace: 'stimulus_normalized_0_1', summary: {}, presentations: [{
+      blockId: 'b', trialId: 't', presentationId: 'p', stimulusId: 'std_simple_black_square',
+      presentationStartMs: 1000, validObservationDurationMs: 2000, fixationCountTotal: 2,
+      grid: { width: 2, height: 2, values: [0, 0, 0, 433] },
+      algorithm: { id: 'idt-fixation-heatmap', version: '1.2.0', parameters: {
+        dispersionNorm: .04, minDurationMs: 100, maxGapMs: 100, qualityWeighting: 'latest_validated_segment' } },
+      fixationPoints: [{ x: .5, y: .5, startMs: 100, durationMs: 200 },
+        { x: .5, y: .5, startMs: 1800, durationMs: 233 }] }] };
+    const strict = structuredClone(run.payload);
+    strict.gaze_analytics.presentations[0].algorithm.version = '1.3.0';
+    const invalid = await request('/ingest', 'POST', strict, run.token);
+    assert.equal(invalid.status, 422, await invalid.clone().text());
+    assert.equal((await invalid.json()).code, 'valid_time_not_declared');
+    assert.equal(await stored(run.sessionId), undefined);
+    const checkpoint = await request('/ingest', 'POST', run.payload, run.token);
+    assert.equal(checkpoint.status, 200, await checkpoint.clone().text());
+    const saved = await stored(run.sessionId);
+    assert.deepEqual(saved.gaze_analytics, run.payload.gaze_analytics);
+    const { presentationAttempts } = require('../analytics/attempts');
+    const analytics = presentationAttempts({ features_payload: saved });
+    assert.equal(analytics[0].fixationCountTotal, 1);
+    assert.equal(analytics[0].validObservationDurationMs, 200);
+    run.payload.delivery = { ...run.payload.delivery, sequence: 2, kind: 'final' };
+    run.payload.lifecycle = { ...run.payload.lifecycle, state: 'completed', status: 'completed',
+      completedAt: Date.now(), finishAttemptId: 'legacy-finish' };
+    const wire = JSON.stringify(run.payload);
+    for (const replay of [false, true]) {
+      const finished = await request('/ingest', 'POST', run.payload, run.token, { 'Idempotency-Key': 'legacy-finish' });
+      assert.equal(finished.status, 200, await finished.clone().text());
+      const ack = await finished.json();
+      assert.equal(ack.ingested, true);
+      assert.equal(ack.idempotent, replay);
+      assert.equal(ack.lifecycle_status, 'completed');
+      assert.equal(JSON.stringify(run.payload), wire);
+    }
+    assert.deepEqual((await stored(run.sessionId)).cognitiveResults, run.payload.cognitiveResults);
+    assert.deepEqual((await stored(run.sessionId)).gaze_analytics, run.payload.gaze_analytics);
   });
 });

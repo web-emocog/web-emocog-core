@@ -26,7 +26,8 @@ https://docs.google.com/spreadsheets/d/1UtDw5Ra3S853evBQ6UfU6VtNPZ5VUmilYZIX2vgj
 
 [Повторный ingest 422 на длинном протоколе, 30 ноября](docs/reports/2026-11-30-ingest-diagnostics.md):
 безопасная локальная диагностика отказа, сохранность пакета и проверки длинных
-сессий. Причина нового отказа пока не подтверждена: ожидается JSON или Response.
+сессий. После получения JSON причина подтверждена:
+[исправление main list A и границ фиксаций](docs/reports/2026-11-30-main-list-a-valid-time-ingest.md).
 
 [B04–B06: локально исправленные ошибки угла плеч и VPC](docs/reports/2026-11-06-b04-b06-metric-corrections.md):
 версии метрик, исключение заглушек и пустых проб, учёт разрывов наблюдений,

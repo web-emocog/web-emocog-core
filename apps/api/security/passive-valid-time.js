@@ -71,11 +71,22 @@ function assertAcceptedGaze(payload, trial, reject) {
   if (!Array.isArray(entry.fixationPoints) || !entry.fixationPoints.length) return;
   const offset = entry.presentationStartMs - trial.onsetMs;
   if (!Number.isFinite(entry.presentationStartMs) || !Number.isFinite(trial.onsetMs) || offset < 0) reject();
+  const algorithm = entry.algorithm;
+  const legacyDelta = algorithm?.id === 'idt-fixation-heatmap' && algorithm.version === '1.2.0'
+    && algorithm.parameters?.dispersionNorm === .04 && algorithm.parameters?.minDurationMs === 100
+    && algorithm.parameters?.maxGapMs === 100
+    && algorithm.parameters?.qualityWeighting === 'latest_validated_segment';
   let duration = 0;
   for (const point of entry.fixationPoints) {
     const start = point?.startMs + offset, end = start + point?.durationMs;
-    if (!Number.isFinite(point?.startMs) || point.startMs < 0 || !Number.isFinite(point?.durationMs) || point.durationMs <= 0
-      || !value.acceptedSegments.some(segment => start >= segment.startMs - 1 && end <= segment.endMs + 1)) reject();
+    if (!Number.isFinite(point?.startMs) || point.startMs < 0 || !Number.isFinite(point?.durationMs) || point.durationMs <= 0) reject();
+    const contained = value.acceptedSegments.some(segment => start >= segment.startMs - 1 && end <= segment.endMs + 1);
+    // v1.2 included the preceding sample delta (at most 100 ms) in a new fixation.
+    // Keep frozen legacy requests recoverable, without rewriting their bytes.
+    // Analytics' filterPresentation excludes these whole points; it never clips them.
+    const legacyOverhang = legacyDelta && value.acceptedSegments.some(segment =>
+      start >= segment.startMs - 1 && start < segment.endMs && end <= segment.endMs + 101);
+    if (!contained && !legacyOverhang) reject();
     duration += point.durationMs;
   }
   if (duration > value.acceptedMs + 1) reject();

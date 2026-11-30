@@ -65,13 +65,14 @@ function createFixationDiagnostics() {
   const splits = countsFor(splitKeys), shortGroups = countsFor(splitKeys), gapContext = countsFor(unavailableKeys);
   const missingReasons = countsFor(rejectionKeys);
   let group = null, lastFiniteAt = null, outsideBoardFrames = 0, qualifiedGroups = 0, qualifiedMs = 0, shortGroupMs = 0;
+  let observedQualifiedMs = 0, observedShortGroupMs = 0;
   let loss = null;
   const close = reason => {
     if (!group) return;
     splits[reason]++;
     if (group.duration >= grouping.minimumMs && group.last - group.first >= grouping.minimumMs) {
-      qualifiedGroups++; qualifiedMs += group.duration;
-    } else { shortGroups[reason]++; shortGroupMs += group.duration; }
+      qualifiedGroups++; qualifiedMs += group.duration; observedQualifiedMs += group.observedDuration;
+    } else { shortGroups[reason]++; shortGroupMs += group.duration; observedShortGroupMs += group.observedDuration; }
     group = null;
   };
   return {
@@ -96,22 +97,26 @@ function createFixationDiagnostics() {
         if (gap) gapContext[loss ?? 'withoutObservedLoss']++;
         if (gap || dispersed) close(gap ? dispersed ? 'gapAndDispersion' : 'gapOnly' : 'dispersionOnly');
       }
-      group ??= { x: 0, y: 0, n: 0, first: at, last: at, duration: 0 };
+      const observedDt = group ? dt : 0;
+      group ??= { x: 0, y: 0, n: 0, first: at, last: at, duration: 0, observedDuration: 0 };
       group.x += x; group.y += y; group.n++; group.last = at; group.duration += dt;
+      group.observedDuration += observedDt;
       loss = null;
     },
     finish(entry) {
       close('presentationEnd');
       const actualMs = (entry?.fixationPoints ?? []).reduce((total, f) => total + f.durationMs, 0);
       const parameters = entry?.algorithm?.parameters;
+      const observedSupport = entry?.algorithm?.version === '1.3.0';
       const groupingMatches = (!entry || (entry.algorithm?.id === 'idt-fixation-heatmap'
-        && entry.algorithm?.version === '1.2.0' && parameters?.maxGapMs === grouping.gapMs
+        && ['1.2.0', '1.3.0'].includes(entry.algorithm?.version) && parameters?.maxGapMs === grouping.gapMs
         && parameters?.dispersionNorm === grouping.dispersionNorm && parameters?.minDurationMs === grouping.minimumMs))
         && entry?.fixationsTruncated !== true && qualifiedGroups === (entry?.fixationCountTotal ?? 0)
-        && Math.abs(qualifiedMs - actualMs) < .001;
+        && Math.abs((observedSupport ? observedQualifiedMs : qualifiedMs) - actualMs) < .001;
       return { version: diagnosticVersion, missingReasons, outsideBoardFrames,
         // For each long gap: the last observed loss type, not a causal diagnosis.
-        grouping: groupingMatches ? { splits, shortGroups, gapContext, shortGroupMs } : null };
+        grouping: groupingMatches ? { splits, shortGroups, gapContext,
+          shortGroupMs: observedSupport ? observedShortGroupMs : shortGroupMs } : null };
     },
   };
 }
