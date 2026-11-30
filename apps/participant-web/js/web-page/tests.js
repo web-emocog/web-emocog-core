@@ -13,7 +13,7 @@ import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from
 import { loadAndStartCognitiveTask } from './experimental_task.js?v=20261130-fixations1';
 import { buildHeatmaps } from './heatmap.js?v=20261130-fixations1';
 import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js';
-import { startTestHub } from '../gaze-tracker/gaze-tests/index.js?v=20261130-fixations1';
+import { startTestHub } from '../gaze-tracker/gaze-tests/index.js?v=20261130-fpsaudit1';
 import { extractEyeSignalSample } from './eye-signal.js';
 
 

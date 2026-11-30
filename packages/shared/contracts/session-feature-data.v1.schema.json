@@ -7361,6 +7361,11 @@
                 "scope": {
                   "const": "precheck_same_frame"
                 },
+                "creationMs": { "type": ["number", "null"], "minimum": 0 },
+                "warmupMs": { "type": ["number", "null"], "minimum": 0 },
+                "totalMs": { "type": "number", "minimum": 0 },
+                "failedStage": { "enum": [null, "creation", "warmup", "comparison"] },
+                "deadlineExceeded": { "type": "boolean" },
                 "decision": {
                   "enum": [
                     "cpu_selected",
@@ -7631,6 +7636,9 @@
         },
         "latency": {
           "$ref": "#/$defs/frameLatency"
+        },
+        "scheduling": {
+          "$ref": "#/$defs/frameScheduling"
         }
       },
       "additionalProperties": false
@@ -7651,6 +7659,54 @@
             "p95Ms": { "type": ["number", "null"], "minimum": 0 },
             "p99Ms": { "type": ["number", "null"], "minimum": 0 },
             "maxMs": { "type": ["number", "null"], "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "frameSchedulingStats": {
+      "type": "object",
+      "required": ["samples", "meanMs", "p95Ms", "p99Ms", "maxMs"],
+      "properties": {
+        "samples": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "meanMs": { "type": ["number", "null"], "minimum": 0 },
+        "p95Ms": { "type": ["number", "null"], "minimum": 0 },
+        "p99Ms": { "type": ["number", "null"], "minimum": 0 },
+        "maxMs": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "frameScheduling": {
+      "type": "object",
+      "required": ["schemaVersion", "scope", "notifications", "sourceFrames", "startedFrames", "completedFrames",
+        "overwrittenNotifications", "notificationToStart", "endToStart", "timerLateness", "fiveSecondWindows"],
+      "properties": {
+        "schemaVersion": { "const": "frame_scheduling.v1" },
+        "scope": { "const": "active_pipeline_run" },
+        "notifications": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "sourceFrames": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "startedFrames": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "completedFrames": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "overwrittenNotifications": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "notificationToStart": { "$ref": "#/$defs/frameSchedulingStats" },
+        "endToStart": { "$ref": "#/$defs/frameSchedulingStats" },
+        "timerLateness": { "$ref": "#/$defs/frameSchedulingStats" },
+        "fiveSecondWindows": {
+          "type": "object",
+          "required": ["windowMs", "fullWindows", "partialTailMs", "analysisFpsMin", "sourceFpsMin",
+            "sourceFpsAtAnalysisMin", "analysisFpsMedian", "analysisBelow22Windows", "analysisBelow25Windows", "sourceBelow25Windows"],
+          "properties": {
+            "windowMs": { "const": 5000 },
+            "fullWindows": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+            "partialTailMs": { "type": "number", "minimum": 0, "maximum": 5000 },
+            "analysisFpsMin": { "type": ["number", "null"], "minimum": 0 },
+            "sourceFpsMin": { "type": ["number", "null"], "minimum": 0 },
+            "sourceFpsAtAnalysisMin": { "type": ["number", "null"], "minimum": 0 },
+            "analysisFpsMedian": { "type": ["number", "null"], "minimum": 0 },
+            "analysisBelow22Windows": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+            "analysisBelow25Windows": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+            "sourceBelow25Windows": { "type": "integer", "minimum": 0, "maximum": 1000000000000 }
           },
           "additionalProperties": false
         }

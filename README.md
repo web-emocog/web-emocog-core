@@ -847,6 +847,8 @@ flowchart LR
 [аудит производительности профилей](docs/reports/2026-11-05-signal-quality-benchmark.md).
 Переиспользование кадров, контроль виртуальной камерой и эксперимент GPU:
 [замеры повторного использования](docs/reports/2026-11-05-frame-reuse-benchmark.md).
+Безопасные правки по аудиту Windows, новая диагностика и ограничения приёмки:
+[реализация аудита FPS от 30 ноября](docs/reports/2026-11-30-windows-fps-audit-implementation.md).
 
 Из `apps/autotests` после `npm ci`:
 

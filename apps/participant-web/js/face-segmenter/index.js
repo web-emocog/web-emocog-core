@@ -7,7 +7,7 @@
  */
 
 // Основной класс
-export { default, FaceSegmenter } from './FaceSegmenter.js?v=20261127-maskrows1';
+export { default, FaceSegmenter } from './FaceSegmenter.js?v=20261130-fpsaudit1';
 
 // Константы
 export { CLASS_INDICES, CLASS_NAMES, LANDMARK_INDICES, CLASS_COLORS } from './constants.js?v=20261025-1';

@@ -1084,8 +1084,10 @@ async function runLocalPrecheckAnalysis(videoElement, isCurrent, onFaceTime) {
         }
         
         // Сохраняем в историю для QC-метрик
-        // History needs derived values, not the frame's transient pixel ownership.
-        state.runtime.precheckFramesHistory.push({ ...results });
+        // Live calibration/segmentation still receives the complete frame. The
+        // bounded diagnostic history has no landmark/blendshape consumers.
+        const { landmarks, blendShapes, ...historyResult } = results;
+        state.runtime.precheckFramesHistory.push(historyResult);
         
         // Ограничиваем размер истории (последние 100 кадров)
         if (state.runtime.precheckFramesHistory.length > 100) {

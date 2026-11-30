@@ -62,7 +62,7 @@ test('participant startup loads one URL version of each module without starting 
 test('concurrent precheck starts request one camera and release a cancelled late stream', async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async root => {
-    const module = await import(root + 'web-page/precheck-updated.js?v=20261127-maskrows1');
+    const module = await import(root + 'web-page/precheck-updated.js?v=20261130-fpsaudit1');
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
     let requests = 0, stopped = 0, release!: (stream: any) => void;
     navigator.mediaDevices.getUserMedia = () => { requests++; return new Promise(resolve => { release = resolve; }); };
@@ -79,7 +79,7 @@ test('concurrent precheck starts request one camera and release a cancelled late
 test('precheck has one loop and stale results cannot publish after stop/restart', async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async root => {
-    const module = await import(root + 'web-page/precheck-updated.js?v=20261127-maskrows1');
+    const module = await import(root + 'web-page/precheck-updated.js?v=20261130-fpsaudit1');
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
     const releases: Array<(frame: any) => void> = [];
     let analyses = 0, segmentations = 0;
@@ -105,7 +105,7 @@ test('precheck has one loop and stale results cannot publish after stop/restart'
 test('calibration preparation is single-flight and a failed preparation permits retry', async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async root => {
-    const module = await import(root + 'web-page/tests-updated.js?v=20261130-fixations1');
+    const module = await import(root + 'web-page/tests-updated.js?v=20261130-fpsaudit1');
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
     state.sessionData.precheck = { pass_fail: true };
     const original = (window as any).QCMetricsReady;
@@ -131,7 +131,7 @@ test('calibration preparation is single-flight and a failed preparation permits 
 test('precheck relinquishes analysis ownership without resetting the continuous analyzer', async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async root => {
-    const module = await import(root + 'web-page/precheck-updated.js?v=20261127-maskrows1');
+    const module = await import(root + 'web-page/precheck-updated.js?v=20261130-fpsaudit1');
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
     const runtime = state.runtime.sessionRuntime;
     const original = runtime.isAnalysisRunning;
@@ -154,10 +154,11 @@ test('precheck relinquishes analysis ownership without resetting the continuous 
 test('precheck history does not keep WeakMap pixel buffers through historical frame keys', async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async root => {
-    const module = await import(root + 'web-page/precheck-updated.js?v=20261127-maskrows1');
+    const module = await import(root + 'web-page/precheck-updated.js?v=20261130-fpsaudit1');
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
     const pixels = await import(root + 'session-runtime/frame-pixels.mjs');
-    const frame = { timestamp: 1, landmarks: [], face: { detected: false }, illumination: { value: 0 }, pose: {} };
+    const frame = { timestamp: 1, landmarks: Array.from({ length: 478 }, () => ({ x: .5, y: .5, z: 0 })),
+      blendShapes: { smile: .2 }, face: { detected: false }, illumination: { value: 0 }, pose: {} };
     const image = new ImageData(8, 8); pixels.rememberFramePixels(frame, image);
     state.runtime.localAnalyzer = { reset() {}, analyzeFrame: async () => frame };
     state.runtime.faceSegmenter = { segmentFrame: async () => ({ isComplete: false, faceVisibility: {} }) };
@@ -166,15 +167,54 @@ test('precheck history does not keep WeakMap pixel buffers through historical fr
     module.stopPreCheck(); const history = state.runtime.precheckFramesHistory;
     return { count: history.length, copied: history[0] !== frame, sameTimestamp: history[0]?.timestamp === frame.timestamp,
       historyPixels: !!pixels.getFramePixels(history[0]), originalPixels: pixels.getFramePixels(frame) === image,
-      timerReleased: state.runtime.analysisFrameId == null };
+      timerReleased: state.runtime.analysisFrameId == null,
+      historyMesh: Object.prototype.hasOwnProperty.call(history[0], 'landmarks')
+        || Object.prototype.hasOwnProperty.call(history[0], 'blendShapes'),
+      liveMesh: frame.landmarks.length, sameDerived: history[0]?.face === frame.face };
   }, root);
-  expect(result).toEqual({ count: 1, copied: true, sameTimestamp: true, historyPixels: false, originalPixels: true, timerReleased: true });
+  expect(result).toEqual({ count: 1, copied: true, sameTimestamp: true, historyPixels: false, originalPixels: true,
+    timerReleased: true, historyMesh: false, liveMesh: 478, sameDerived: true });
+});
+
+test.describe('live stimulus geometry at fractional display scaling', () => {
+  test.use({ deviceScaleFactor: 1.25 });
+  test('style is read once per sample and layout/media changes are never stale', async ({ page }) => {
+    await page.goto(entry);
+    await page.evaluate(async () => {
+      const statePath = '/apps/participant-web/js/web-page/state.js?v=20261025-1';
+      const { state } = await import(statePath);
+      state.runtime.currentPhase = 'cognitive_stimulus';
+      document.body.innerHTML = '<img id="cogImage" style="position:fixed;left:40px;top:30px;width:50vw;height:300px;object-fit:contain">';
+      const canvas = document.createElement('canvas'); canvas.width = 200; canvas.height = 800;
+      const image = document.getElementById('cogImage') as HTMLImageElement;
+      image.src = canvas.toDataURL(); await image.decode();
+    });
+    const sample = () => page.evaluate(async () => {
+      const appPath = '/apps/participant-web/js/web-page/app-updated.js?v=20261130-fpsaudit1';
+      const { currentStimulusContentRect } = await import(appPath);
+      const original = window.getComputedStyle; let reads = 0;
+      window.getComputedStyle = (...args) => { reads++; return original(...args); };
+      try {
+        const rect = currentStimulusContentRect({ offsetLeft: 10, offsetTop: 20 });
+        return { rect, count: reads };
+      }
+      finally { window.getComputedStyle = original; }
+    });
+    await page.setViewportSize({ width: 1000, height: 700 });
+    const first = await sample();
+    expect(first.count).toBe(1); expect(first.rect).toMatchObject({ left: 242.5, top: 10, width: 75, height: 300 });
+    await page.setViewportSize({ width: 800, height: 600 });
+    const second = await sample();
+    expect(second.count).toBe(1); expect(second.rect).toMatchObject({ left: 192.5, top: 10, width: 75, height: 300 });
+    await page.evaluate(() => { document.getElementById('cogImage')!.style.visibility = 'hidden'; });
+    expect((await sample()).rect).toBeNull();
+  });
 });
 
 for (const readiness of [0, 1]) test(`stopping precheck at readyState ${readiness} releases setup listeners and FPS callbacks`, async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async ({ root, readiness }) => {
-    const module = await import(root + 'web-page/precheck-updated.js?v=20261127-maskrows1');
+    const module = await import(root + 'web-page/precheck-updated.js?v=20261130-fpsaudit1');
     const video = document.getElementById('precheckVideo') as HTMLVideoElement;
     let stopped = 0, callbackId = 0;
     const callbacks = new Map<number, VideoFrameRequestCallback>(), handlers = new Set<any>(), timers = new Set<number>();
@@ -209,7 +249,7 @@ for (const readiness of [0, 1]) test(`stopping precheck at readyState ${readines
 test('successful precheck reuses its camera and starts only one analysis loop', async ({ page }) => {
   await page.goto(entry);
   const result = await page.evaluate(async root => {
-    const module = await import(root + 'web-page/precheck-updated.js?v=20261127-maskrows1');
+    const module = await import(root + 'web-page/precheck-updated.js?v=20261130-fpsaudit1');
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
     const video = document.getElementById('precheckVideo') as HTMLVideoElement;
     let requests = 0, stopped = 0, analyses = 0, callback: VideoFrameRequestCallback | null = null;
@@ -245,7 +285,7 @@ test('legacy gaze cannot fork after restart and hands over without clearing cont
   await page.goto('/apps/participant-web/tools/session-report.html');
   const result = await page.evaluate(async root => {
     const { state } = await import(root + 'web-page/state.js?v=20261025-1');
-    const loop = await import(root + 'gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261130-fixations1');
+    const loop = await import(root + 'gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261130-fpsaudit1');
     const video = document.createElement('video'); video.id = 'precheckVideo'; document.body.appendChild(video);
     Object.defineProperties(video, { srcObject: { value: {} }, readyState: { value: 2 }, currentTime: { value: 1 } });
     let continuous = false, updates = 0, resets = 0;
