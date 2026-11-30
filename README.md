@@ -617,7 +617,7 @@ Tab/Escape и функциональные клавиши не назначаю�
 | `FORCE_HTTPS` | отклонить HTTP с `426 https_required` | `true` |
 | `CORS_ORIGINS` | точный allowlist browser origins | `https://wecog.ru` |
 | `TRUST_PROXY_HOPS` | число доверенных reverse proxy; включать только при закрытом прямом доступе к Node | `0` |
-| `AUTH_BODY_LIMIT` / `INGEST_BODY_LIMIT` / `DEFAULT_BODY_LIMIT` | лимиты тела по типу маршрута | `32kb` / `2mb` / `256kb` |
+| `AUTH_BODY_LIMIT` / `INGEST_BODY_LIMIT` / `DEFAULT_BODY_LIMIT` | лимиты тела по типу маршрута | `32kb` / `4mb` / `256kb` |
 | `AUTH_RATE_LIMIT_PER_MINUTE` / `INGEST_RATE_LIMIT_PER_MINUTE` / `DEFAULT_RATE_LIMIT_PER_MINUTE` | rate limit по типу маршрута | `20` / `120` / `300` |
 | `UPLOADS_ROOT` | server-owned корень бинарных файлов | `/var/lib/wecog/uploads` |
 | `MAX_UPLOAD_BYTES` | максимальный размер одного файла | `52428800` |

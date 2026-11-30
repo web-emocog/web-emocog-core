@@ -19,9 +19,9 @@ import { SessionDelivery } from './delivery.mjs?v=20261130-ingest1';
 import { captureGazeHistory, validateGazeHistory } from './gaze-history.mjs?v=20261130-fixations1';
 import { combineSignalSummaries } from './signal-history.mjs?v=20261122-validtime1';
 import { PhysiologyIntervals } from './physiology-intervals.mjs?v=20261122-validtime1';
-import { CheckpointBuilder } from './checkpoint-builder.mjs?v=20261130-fixations1';
-import { showPersistenceNotice } from './persistence-ui.mjs?v=20261110-integration1';
-import { recordedConsentReceipt, sendSessionFeature } from './ingest-transport.mjs?v=20261130-ingest1';
+import { CheckpointBuilder } from './checkpoint-builder.mjs?v=20261130-size1';
+import { showPersistenceNotice } from './persistence-ui.mjs?v=20261130-size1';
+import { recordedConsentReceipt, sendSessionFeature } from './ingest-transport.mjs?v=20261130-size1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
 
 const CHECKPOINT_INTERVAL_MS = 5000;
@@ -251,7 +251,7 @@ class ParticipantSessionRuntime {
             this.finalRetryTimer = null;
             this.finalRetryListener = null;
             if (this.pageExited) return;
-            import('../web-page/tests-updated.js?v=20261130-fixations1')
+            import('../web-page/tests-updated.js?v=20261130-size1')
                 .then(module => this.pageExited ? null : module.finishSession())
                 .catch(error => console.warn('[SessionRuntime] final upload retry failed:', error));
         };
@@ -502,7 +502,7 @@ class ParticipantSessionRuntime {
             if (!(await this.saveCheckpoint())) throw new Error('calibration_checkpoint_unavailable');
             await this.ui.showCalibrationRecovery();
             if (this.pageExited || state.runtime.participantPageExited) throw new Error('calibration_recovery_cancelled');
-            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261130-fixations1');
+            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261130-size1');
             if (await runBoundaryRecalibration() !== true) throw new Error('calibration_recovery_incomplete');
             state.sessionData.calibrationRecovery = { ...state.sessionData.calibrationRecovery, pending: false,
                 completedAt: Date.now() };

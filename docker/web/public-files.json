@@ -221,6 +221,7 @@
     "apps/shared/physiology-methods.mjs",
     "apps/shared/protocol-preflight.mjs",
     "apps/shared/protocol-quality.js",
+    "apps/shared/session-delivery-limits.js",
     "apps/shared/protocol-stimuli.js",
     "apps/shared/rt-alignment.js",
     "apps/shared/rt-registry.js",

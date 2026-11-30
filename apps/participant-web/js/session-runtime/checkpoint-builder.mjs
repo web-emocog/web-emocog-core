@@ -1,6 +1,6 @@
 import { createCheckpointRequest, isCheckpointRequest, isCheckpointResponse } from './checkpoint-messages.mjs?v=20261025-1';
 import { CHECKPOINT_SERIES, describeSeries } from './long-session-retention.mjs';
-import { assertSessionSourceLimits, assertFinalPayloadLimits, SessionBuildLimitError } from './long-session-build-limits.mjs';
+import { assertSessionSourceLimits, assertFinalPayloadLimits, SessionBuildLimitError, MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261130-size1';
 
 const KEYS = ['ids', 'user', 'tech', 'consent', 'precheck', 'qcSummary', 'attentionMetrics', 'blinkSummary', 'perclosSummary',
     'bodyPoseSummary', 'bodyPoseAccumulator', 'audioSummary', 'multimodalSummary', 'multimodalHeatmap', 'emotionSummary', 'emotionAccumulator',
@@ -9,7 +9,7 @@ const KEYS = ['ids', 'user', 'tech', 'consent', 'precheck', 'qcSummary', 'attent
     'heatmapState', 'heatmaps', 'emotion_summary', 'emotionEvents', 'eyeTracking', 'eyeSignals', 'emotionSamples', 'bodyPoseSamples', 'events', 'lifecycle', 'startTime', 'testHub', 'gazeTests'];
 
 export class CheckpointBuilder {
-    constructor({ maxSourceSamples = 1000000, timeoutMs = 10000, maxPayloadBytes = 2 * 1024 * 1024 } = {}) {
+    constructor({ maxSourceSamples = 1000000, timeoutMs = 10000, maxPayloadBytes = MAX_INGEST_BODY_BYTES } = {}) {
         this.maxSourceSamples = maxSourceSamples;
         this.timeoutMs = timeoutMs;
         this.maxPayloadBytes = maxPayloadBytes;
