@@ -12,7 +12,7 @@ export async function benchmarkPipeline({ profile, body, warmupMs, durationMs, c
     const { MultimodalSessionCollector } = await import(root + 'multimodal/session-collector.js');
     const { createMonotonicClock } = await import('/packages/shared/multimodal/timebase.mjs');
     const { observeVideoFrames } = await import(root + 'session-runtime/video-frames.mjs?v=20261104-4');
-    const { distribution, fpsWindows } = await import('/benchmark-performance.mjs');
+    const { distribution, fpsWindows, pairedFpsWindows } = await import('/benchmark-performance.mjs');
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const source = document.querySelector('#source');
     const camera = document.querySelector('#camera');
@@ -31,7 +31,10 @@ export async function benchmarkPipeline({ profile, body, warmupMs, durationMs, c
     const active = { face: 0, segment: 0, pose: 0 };
     const maximum = { face: 0, segment: 0, pose: 0 };
     const work = { face: [], segment: [], pose: [] };
-    const completed = [], lateness = [], inputLateness = [], pendingFrame = [];
+    const completed = [], sourceFrameTimes = [], lateness = [], inputLateness = [], pendingFrame = [];
+    const faceOverlap = { withAuxiliary: [], withoutAuxiliary: [] };
+    const postMessageTimes = { face: [], segment: [], pose: [] };
+    let activeFace = null;
     let hiddenTicks = 0, uiTicks = 0, renders = 0, sourceFrames = 0, decodedFaceFrames = 0;
     let overlapMs = 0, overlapAt = null;
     const errors = new Map(), statuses = {};
@@ -57,15 +60,28 @@ export async function benchmarkPipeline({ profile, body, warmupMs, durationMs, c
         client._request = async function(message, ...args) {
             if (message.type !== 'frame') return request.call(this, message, ...args);
             const at = performance.now();
+            if (task === 'face') activeFace = { auxiliary: active.segment + active.pose > 0 };
+            else if (activeFace) activeFace.auxiliary = true;
             concurrency(); active[task]++; if (measurement.active) maximum[task] = Math.max(maximum[task], active[task]); concurrency();
-            try { return await request.call(this, message, ...args); }
+            try {
+                const postStarted = performance.now();
+                const pending = request.call(this, message, ...args);
+                if (measurement.active) postMessageTimes[task].push(performance.now() - postStarted);
+                return await pending;
+            }
             finally {
-                if (measurement.active) work[task].push(performance.now() - at);
+                if (measurement.active) {
+                    const elapsed = performance.now() - at;
+                    work[task].push(elapsed);
+                    if (task === 'face') faceOverlap[activeFace?.auxiliary ? 'withAuxiliary' : 'withoutAuxiliary'].push(elapsed);
+                }
+                if (task === 'face') activeFace = null;
                 concurrency(); active[task]--; concurrency();
             }
         };
     };
-    const analyzer = new PrecheckAnalyzer(), segmenter = new FaceSegmenter();
+    // Match participant output policy before the Worker/model is initialized.
+    const analyzer = new PrecheckAnalyzer({ outputFaceBlendshapes: profile !== 'v2' }), segmenter = new FaceSegmenter();
     const originalAnalyze = analyzer.analyzeFrame.bind(analyzer);
     analyzer.analyzeFrame = async (...args) => {
         const result = await originalAnalyze(...args);
@@ -184,7 +200,11 @@ export async function benchmarkPipeline({ profile, body, warmupMs, durationMs, c
         await window.__benchmarkSystemBoundary?.('start');
         loopDone = performance.now(); measurement.active = true;
         window.__pipelineBenchmarkPhase = 'measurement';
-        observer = observeVideoFrames(camera, (_now, count) => { if (measurement.active) sourceFrames += count; });
+        observer = observeVideoFrames(camera, (_now, count) => {
+            if (!measurement.active) return;
+            sourceFrames += count;
+            for (let i = 0; i < count; i++) sourceFrameTimes.push(performance.now() - loopDone);
+        });
         const render = () => { if (!running) return; if (measurement.active) renders++; raf = requestAnimationFrame(render); };
         raf = requestAnimationFrame(render);
         let previousUi = performance.now();
@@ -215,6 +235,7 @@ export async function benchmarkPipeline({ profile, body, warmupMs, durationMs, c
             faceCoverage: decodedFaceFrames / Math.max(1, frames), uiTicks, hiddenTicks,
             uiTimerLatenessMs: distribution(lateness), syntheticInputLatenessMs: distribution(inputLateness),
             primaryMs: distribution(pendingFrame), fpsWindows: fpsWindows(completed, elapsedMs),
+            pairedFiveSecondWindows: pairedFpsWindows(completed, sourceFrameTimes, elapsedMs),
             timeWindows: Array.from({ length: Math.ceil(elapsedMs / 5000) }, (_, index) => {
                 const beginMs = index * 5000, endMs = Math.min(elapsedMs, beginMs + 5000);
                 const values = pendingFrame.filter((_value, i) => completed[i] >= beginMs && completed[i] < endMs);
@@ -225,8 +246,11 @@ export async function benchmarkPipeline({ profile, body, warmupMs, durationMs, c
             bitmapCaptures: Object.fromEntries(Object.entries(captures).map(([name, values]) => [name, distribution(values)])),
             workers: { face: analyzer.backend, segment: segmenter.backend, pose: pipeline.bodyPose.backend,
                 faceDelegate: analyzer.inferenceDelegate || 'legacy_gpu',
+                faceOutputPolicy: analyzer.outputFaceBlendshapes === false ? 'landmarks_matrix.v1' : 'sdk_full.v1',
                 segmentDelegate: segmenter.inferenceDelegate, maxPending: maximum, overlapMs,
-                roundTripMs: Object.fromEntries(Object.entries(work).map(([key, values]) => [key, distribution(values)])) },
+                roundTripMs: Object.fromEntries(Object.entries(work).map(([key, values]) => [key, distribution(values)])),
+                synchronousPostMessageMs: Object.fromEntries(Object.entries(postMessageTimes).map(([key, values]) => [key, distribution(values)])),
+                faceRoundTripByAuxiliaryOverlap: Object.fromEntries(Object.entries(faceOverlap).map(([key, values]) => [key, distribution(values)])) },
             segmentHz: take('segmentFrames') * 1000 / elapsedMs, poseHz: take('poseFrames') * 1000 / elapsedMs,
             segmentMeanMs: take('segmentMsTotal') / Math.max(1, take('segmentFrames')),
             poseMeanMs: take('poseMsTotal') / Math.max(1, take('poseFrames')),

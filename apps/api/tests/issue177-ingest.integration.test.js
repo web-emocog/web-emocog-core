@@ -89,6 +89,43 @@ describe('issue177: published valid-time policy at real HTTP ingest', { skip: !p
     assert.deepEqual((await stored(run.sessionId)).cognitiveResults, run.payload.cognitiveResults);
   });
 
+  it('stores a final aggregate above the old 2 MiB limit and replays its unchanged finish key', async () => {
+    const run = await admit(false);
+    const results = require('./fixtures/large-session.cjs')();
+    const { FrameScheduling } = await import('../../participant-web/js/session-runtime/frame-scheduling.mjs');
+    const scheduling = new FrameScheduling(0);
+    scheduling.source(1, 1); scheduling.start(2); scheduling.complete(12);
+    const finishAttemptId = randomUUID();
+    const payload = { ...run.payload, cognitiveResults: results,
+      meta: { tech: { framePipeline: { version: 'frame_pipeline.v2', scheduling: scheduling.snapshot(5000),
+        faceDelegateProbe: { schemaVersion: 'face_delegate_probe.v1', scope: 'precheck_same_frame',
+          decision: 'gpu_kept', samples: 8, gpuMeanMs: 42, cpuMeanMs: 25, cpuMaxMs: 27,
+          modelBudgetMs: 20, creationMs: 100, warmupMs: 30, totalMs: 666,
+          failedStage: null, deadlineExceeded: false } } } },
+      lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'completed', status: 'completed',
+        completedAt: new Date().toISOString(), finishAttemptId },
+      delivery: { schemaVersion: 'session_delivery.v1', sequence: 2, kind: 'final' } };
+    const wire = JSON.stringify(payload);
+    assert.ok(Buffer.byteLength(wire) > 2 * 1024 ** 2 && Buffer.byteLength(wire) < 4 * 1024 ** 2);
+    const headers = { 'Idempotency-Key': finishAttemptId };
+    const missingCredential = await request('/ingest', 'POST', payload, 'not-a-token', headers);
+    assert.equal(missingCredential.status, 401);
+    for (const idempotent of [false, true]) {
+      const response = await request('/ingest', 'POST', payload, run.token, headers);
+      assert.equal(response.status, 200, await response.clone().text());
+      const acknowledgement = await response.json();
+      assert.equal(acknowledgement.idempotent, idempotent);
+      assert.equal(acknowledgement.idempotency_key, finishAttemptId);
+      assert.equal(acknowledgement.lifecycle_status, 'completed');
+    }
+    const saved = await stored(run.sessionId);
+    assert.deepEqual(saved.cognitiveResults, results);
+    assert.deepEqual(saved.delivery, payload.delivery);
+    assert.deepEqual(saved.meta.tech.framePipeline, payload.meta.tech.framePipeline,
+      'new diagnostics must survive real HTTP/schema/DB persistence without removing scientific results');
+    assert.equal(JSON.stringify(payload), wire);
+  });
+
   it('rejects missing metadata and spoofed totals without writing, then accepts the unchanged delivery sequence', async () => {
     const run = await admit();
     const omitted = structuredClone(run.payload); delete omitted.cognitiveResults[0].validTime;

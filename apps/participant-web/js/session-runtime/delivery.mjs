@@ -1,5 +1,5 @@
 // One cumulative snapshot in flight; final ingest always supersedes checkpoints.
-import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-ingest1';
+import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-fpsaudit1';
 
 export const SCHEMA_RETRY_DELAY_MS = 5 * 60 * 1000;
 
