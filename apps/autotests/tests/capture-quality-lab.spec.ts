@@ -220,8 +220,15 @@ test('strict precheck failures reset admission and require 15 consecutive frames
   await frames(page);
   await expect(page.locator('#measure')).toBeEnabled();
   const good = await page.evaluate(() => (window as any).__lab.frame);
+  for (const height of [.15, .52]) {
+    await page.evaluate(({ good, height }) => {
+      (window as any).__lab.frame = { ...good, face: { ...good.face, bbox: { ...good.face.bbox, height } } };
+    }, { good, height });
+    await frames(page, 1);
+    await expect(page.locator('#measure')).toBeEnabled();
+  }
   for (const patch of [
-    { face: { ...good.face, bbox: { ...good.face.bbox, height: .16 } } },
+    { face: { ...good.face, bbox: { ...good.face.bbox, height: .149 } } },
     { face: { ...good.face, bbox: { ...good.face.bbox, height: .53 } } },
     { face: { ...good.face, detected: false } },
     { pose: { ...good.pose, pitch: null } },

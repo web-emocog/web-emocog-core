@@ -1042,16 +1042,18 @@ test.describe('Participant session runtime', () => {
       const errors: string[] = [];
       let recovered = 0;
       const collector = new ContinuousBpmCollector({
+        heartRateMethod: 'pos', respirationMethod: 'luma',
         onError: (error: Error) => errors.push(error.message),
         onRecovered: () => { recovered += 1; },
       });
-      await collector.start();
+      if (!(await collector.start())) throw new Error('BPM collector failed to start');
       let calls = 0;
       collector.engine = {
         update: () => {
           calls += 1;
           if (calls <= 3) throw new Error('transient-rppg-frame');
-          return null;
+          if (calls === 4) return null;
+          return { bpmRaw: 78, bpmSmoothed: 78, confidence: .9, features: {} };
         },
       } as any;
       const frame = document.createElement('canvas');
@@ -1063,9 +1065,12 @@ test.describe('Participant session runtime', () => {
       for (let index = 0; index < 4; index += 1) {
         collector.process(frame as any, landmarks, index * 33);
       }
-      return { errors, recovered, consecutiveErrors: collector.consecutiveErrors };
+      const duringGap = { recovered, consecutiveErrors: collector.consecutiveErrors };
+      collector.process(frame as any, landmarks, 132);
+      return { errors, duringGap, recovered, consecutiveErrors: collector.consecutiveErrors };
     });
     expect(result.errors).toEqual(['transient-rppg-frame']);
+    expect(result.duringGap).toEqual({ recovered: 0, consecutiveErrors: 3 });
     expect(result.recovered).toBe(1);
     expect(result.consecutiveErrors).toBe(0);
   });
@@ -1453,7 +1458,7 @@ test.describe('Participant session runtime', () => {
       'Не засчитано 3 пробы из 10'
     );
     await expect(page.locator('[data-session-modal-body]')).toContainText(
-      'Слишком темно, необходимо включить лампу или подойти к окну'
+      'Добавьте мягкий рассеянный свет спереди. Лицо и кожа вокруг глаз должны быть освещены равномерно, без теней. Будут повторены только незасчитанные пробы.'
     );
     await expect(page.locator('[data-session-modal-note]')).not.toBeVisible();
     await page.locator('[data-session-modal-action]').click();

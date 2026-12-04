@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { ingestAcknowledgement } from './helpers/ingestAcknowledgement';
+import { loadedParticipantModuleUrl } from './helpers/loadedParticipantModule';
 
 const participant = `${process.env.WECOG_TEST_BASE_URL || 'http://127.0.0.1:4173'}/apps/participant-web/mvp_with_precheck_1-updated.html`;
 const moduleVersion = '20261114-assigned1';
@@ -130,17 +131,19 @@ test('Start preserves the immutable publication code behind a stable entry link'
 });
 
 test('muting successful backup notices keeps uploads and error warnings active', async ({ page }) => {
-  await mockInvitation(page);
-  await page.goto(`${participant}?code=${code}`);
-  await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.participantShellReady);
-  await page.evaluate(async () => {
+  const admissionCount = await mockInvitation(page);
+  await openConsent(page);
+  await page.locator('#consentBtn').click();
+  await expect(page.locator('#step3')).toHaveClass(/active/);
+  expect(admissionCount()).toBe(1);
+  const first = await page.evaluate(async () => {
     const shared = (window as any).__WECOG_STATE__;
     shared.runtime.invitationProtocolDefinition.settings = { persistence: { showBackupNotifications: false } };
-    shared.sessionData.consent = { informed_consent: { accepted: true } };
     const runtime = shared.runtime.sessionRuntime;
     runtime.delivery.send = async () => ({ ok: true });
-    await runtime.delivery.checkpoint();
+    return runtime.delivery.checkpoint();
   });
+  expect(first).toMatchObject({ ok: true });
   await expect(page.locator('#sessionPersistenceStatus')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).__WECOG_STATE__.sessionData.serverBackup.status)).toBe('saved');
   await page.evaluate(async () => {
@@ -811,10 +814,10 @@ test('page exit retires an in-flight local gaze analysis before it can publish o
   await mockInvitation(page);
   await page.goto(participant);
   await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.participantShellReady);
-  const outcome = await page.evaluate(async moduleVersion => {
+  const analysisModule = await page.evaluate(loadedParticipantModuleUrl, 'js/gaze-tracker/gaze-tests/common/analysis-loop.js');
+  const outcome = await page.evaluate(async analysisModule => {
     const shared = (window as any).__WECOG_STATE__;
-    const { startGazeTestsAnalysisLoop, isGazeTestsAnalysisLoopRunning } = await import(new URL(
-      `js/gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261201-recovery1`, location.href).href);
+    const { startGazeTestsAnalysisLoop, isGazeTestsAnalysisLoopRunning } = await import(analysisModule);
     const video = document.getElementById('precheckVideo') as HTMLVideoElement;
     Object.defineProperties(video, { srcObject: { configurable: true, writable: true, value: {} },
       readyState: { configurable: true, value: 4 }, currentTime: { configurable: true, value: 1 } });
@@ -831,7 +834,7 @@ test('page exit retires an in-flight local gaze analysis before it can publish o
     for (let i = 0; i < 20; i++) await Promise.resolve();
     return { analyses, running: isGazeTestsAnalysisLoopRunning(), timer: shared.runtime.gazeTestsAnalysisInterval,
       last: shared.runtime.lastPrecheckResult };
-  }, moduleVersion);
+  }, analysisModule);
   expect(outcome).toEqual({ analyses: 1, running: false, timer: null, last: { retained: true } });
 });
 
