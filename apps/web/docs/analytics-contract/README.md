@@ -124,6 +124,33 @@ of recorded eye-series time; incomplete recovered eye histories abstain. This
 duration check alone is not independent signal validation. Body P95 refers only
 to retained observations. Legacy physiology method versions are labelled.
 
+The participant runner uses extended POS for the HR candidate series and torso
+deformation for respiration. Historical protocol method settings are accepted as
+metadata but do not select an algorithm. Stored measurements are not rewritten.
+The session explorer uses the full authorized session response, a shared relative
+clock, and links only between adjacent retained observations. It compares all
+three HR profiles (>20%, ≥50%, ≥80%) in the selected half-open time range;
+changing the HR profile never filters respiration. Recorded pause and diagnostic
+intervals annotate gaps; legacy gaps without provenance remain unknown.
+Slice CSV exports original estimates, continuity, method, unit, confidence and
+gap rows without interpolation. A link clipped at the selected boundary is a
+`covered_boundary` row, not an estimate; scope and incomplete flags are explicit.
+Bounded diagnostics live in the final payload
+and local recovery, not periodic network checkpoints. The group coverage matrix
+clips links to accepted block attempts, divides by their duration and separates
+measured zero from unavailable and partial histories. New matrix cells include
+the exact `observedMs` along with `measuredDurationMs` and the rounded
+`percent`. Sorting by a channel uses duration-weighted coverage across the
+displayed blocks, with missing rows last. Channels with incompatible methods or
+capture scopes are labelled and not pooled. The detailed trace is not returned for
+block, condition, stimulus or AOI-scoped session snapshots.
+
+The timeline shows covered/selected duration and the corresponding percentage.
+Its 15 s, 1 min and whole-session presets do not recompute the source series.
+The trial selector uses only recorded session-relative presentation timing,
+not the first-stimulus-relative RT alignment. Histograms hide individual
+observations by default; their toggle also applies to chart and report exports.
+
 Whole-session summaries return `session_summary_not_interval` when a block,
 condition, stimulus or AOI filter is selected. Group aggregation averages sessions
 within each participant before computing the participant-level distribution;

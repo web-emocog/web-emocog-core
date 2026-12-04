@@ -6,8 +6,18 @@
  * @module precheck-analyzer/pose-analyzer
  */
 
-import { POSE_THRESHOLDS, HISTORY_SIZE } from './thresholds.js';
+import { POSE_THRESHOLDS, HISTORY_SIZE } from './thresholds.js?v=20261204-capacity1';
 import { LANDMARKS, MIN_LANDMARKS_FULL } from './constants.js';
+
+function validTransform(matrix) {
+    if (!matrix || matrix.length !== 16 || !Array.from(matrix).every(Number.isFinite)
+        || Math.abs(matrix[8]) > 1.00001) return false;
+    const determinant = matrix[0] * (matrix[5] * matrix[10] - matrix[9] * matrix[6])
+        - matrix[4] * (matrix[1] * matrix[10] - matrix[9] * matrix[2])
+        + matrix[8] * (matrix[1] * matrix[6] - matrix[5] * matrix[2]);
+    // A collapsed transform has no orientation, even when atan2(0, 0) returns zero.
+    return Number.isFinite(determinant) && Math.abs(determinant) > 1e-6;
+}
 
 /**
  * Анализ позы головы из Face Transformation Matrix
@@ -28,13 +38,17 @@ export function analyzePose(mpResults, thresholds = POSE_THRESHOLDS) {
     }
     
     const matrix = mpResults.facialTransformationMatrixes[0].data;
+    if (!validTransform(matrix)) {
+        return { yaw: null, pitch: null, roll: null, isStable: false, isTilted: true,
+            status: 'error', issues: ['invalid_pose_matrix'] };
+    }
     
     // Извлекаем углы из матрицы трансформации
     const r11 = matrix[0], r21 = matrix[4], r31 = matrix[8];
     const r32 = matrix[9], r33 = matrix[10];
     
     // Вычисляем углы Эйлера
-    const pitch = Math.asin(-r31) * (180 / Math.PI);
+    const pitch = Math.asin(Math.max(-1, Math.min(1, r31))) * (180 / Math.PI);
     const yaw = Math.atan2(r32, r33) * (180 / Math.PI);
     const roll = Math.atan2(r21, r11) * (180 / Math.PI);
     
@@ -88,8 +102,8 @@ export function checkStability(poseHistory) {
     const centerXStd = calcStdDev(recent.map(p => p.centerX));
     const centerYStd = calcStdDev(recent.map(p => p.centerY));
     
-    const angleThreshold = 3;
-    const positionThreshold = 0.03;
+    const angleThreshold = 2;
+    const positionThreshold = 0.02;
     
     const isStable = yawStd < angleThreshold && 
                     pitchStd < angleThreshold && 
@@ -120,6 +134,9 @@ export function checkEyesCentering(landmarks, thresholds = POSE_THRESHOLDS) {
 
     if (!leftEyeCenter || !rightEyeCenter) {
         return { centered: false, deviation: { x: 0, y: 0 }, hint: ['no_eye_landmarks'] };
+    }
+    if (![leftEyeCenter.x, leftEyeCenter.y, rightEyeCenter.x, rightEyeCenter.y].every(Number.isFinite)) {
+        return { centered: false, deviation: null, hint: ['no_eye_landmarks'] };
     }
 
     const eyesMidpoint = {

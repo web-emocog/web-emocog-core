@@ -10,6 +10,7 @@ const RESERVED_METRIC_NAMES = Object.freeze([
   'gaze_off_count',
   'gaze_return_latency_mean',
   'blink_rate',
+  'blink_count',
   'blink_long_frac',
   'valence_mean',
   'arousal_mean',
@@ -82,6 +83,17 @@ function readJsonObject(v) {
 function metricsFromProxyRow(proxyRow) {
   const metrics = {};
   if (!proxyRow) return metrics;
+  const countMethod = proxyRow.payload?.blink_count_method;
+  if (countMethod === 'reported_count.v2') {
+    putMetric(metrics, 'blink_count', toFinite(proxyRow.blink_count), {
+      unit: 'count', source_modalities: ['attention'],
+      meta: { method: countMethod, scope: proxyRow.payload.blink_count_scope },
+    });
+    putMetric(metrics, 'blink_rate', toFinite(proxyRow.payload.legacy_blink_scalar), {
+      unit: 'count', source_modalities: ['attention'],
+      meta: { legacy_count_alias: true, note: 'Legacy scalar; no observation-time denominator or rate derivation' },
+    });
+  }
 
   const storedV1 = readJsonObject(proxyRow.metrics);
   if (Object.keys(storedV1).length > 0) {
@@ -120,9 +132,11 @@ function metricsFromProxyRow(proxyRow) {
     unit: '%',
     source_modalities: ['cognitive'],
   });
-  putMetric(metrics, 'blink_rate', toFinite(proxyRow.blink_count), {
+  const legacyScalar = countMethod === 'reported_count.v2' ? proxyRow.payload.legacy_blink_scalar : proxyRow.blink_count;
+  putMetric(metrics, 'blink_rate', toFinite(legacyScalar), {
+    unit: 'count',
     source_modalities: ['attention'],
-    meta: { note: 'ingest stores blink_count; rate derivation not applied in API' },
+    meta: { legacy_count_alias: true, note: 'Legacy scalar; no observation-time denominator or rate derivation' },
   });
   putMetric(metrics, 'bpm_mean', toFinite(proxyRow.bpm_mean), {
     unit: 'bpm',

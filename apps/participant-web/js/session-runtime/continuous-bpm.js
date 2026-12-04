@@ -1,5 +1,7 @@
-import { BpmPublicationGate } from './bpm-publication-gate.mjs';
-import { HEART_RATE_METHODS, RESPIRATION_METHODS, resolvePhysiologyMethods } from '../../../shared/physiology-methods.mjs?v=20261120-methods1';
+import { BpmPublicationGate } from './bpm-publication-gate.mjs?v=20261204-capacity1';
+import { physiologyCaptureReasons, CANDIDATE_POSE_LIMITS } from './physiology-capture-policy.mjs?v=20261204-capacity1';
+import { TorsoRespirationCollector } from './torso-respiration.mjs?v=20261204-capacity1';
+import { HEART_RATE_METHODS, RESPIRATION_METHODS, resolvePhysiologyMethods } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';
 
 const SAMPLE_CAP = 7200;
 const stats = () => ({ n: 0, sum: 0, min: null, max: null });
@@ -8,6 +10,13 @@ function addStat(acc, value) {
     acc.n++; acc.sum += value;
     acc.min = acc.min === null ? value : Math.min(acc.min, value);
     acc.max = acc.max === null ? value : Math.max(acc.max, value);
+}
+function observeTechnical(channel, value, timestampMs, cadence) {
+    if (!Number.isFinite(value)) { channel.lastFreshMs = null; return; }
+    const gap = channel.lastFreshMs === null ? 0 : timestampMs - channel.lastFreshMs;
+    if (gap > 0 && gap <= cadence + Math.min(250, cadence / 2)) channel.observedMs += gap;
+    channel.lastFreshMs = timestampMs;
+    addStat(channel, value);
 }
 export function publishedRespiration(features = {}) {
     // Use the engine's existing 0.20 publication threshold, never its raw peak.
@@ -35,7 +44,7 @@ export function motionFeatures(features, motion) {
 }
 
 const MODULE_URL = new URL(
-    '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/index.js?v=20261122-validtime1',
+    '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/index.js?v=20261204-capacity1',
     import.meta.url
 );
 
@@ -80,10 +89,17 @@ export class ContinuousBpmCollector {
         const respiration = options.respirationMethod ?? fromProtocol.respiration;
         this.heartRateMethod = Object.hasOwn(HEART_RATE_METHODS, heartRate) ? heartRate : 'pos';
         this.respirationMethod = Object.hasOwn(RESPIRATION_METHODS, respiration) ? respiration : 'luma';
-        this.bpmMethodVersion = HEART_RATE_METHODS[this.heartRateMethod].methodVersion;
+        this.hrCandidatesOnly = this.heartRateMethod === 'pos_candidates';
+        this.candidateMethodVersion = this.hrCandidatesOnly ? HEART_RATE_METHODS.pos_candidates.methodVersion : 'rppg_raw_engine_score.v1';
+        // SAFE publishes POS regardless of the requested diagnostic algorithm.
+        this.publishedHeartRateMethod = 'pos';
+        this.bpmMethodVersion = HEART_RATE_METHODS.pos.methodVersion;
         this.motionRespiration = null;
+        this.torsoRespiration = this.respirationMethod === 'torso' ? new TorsoRespirationCollector() : null;
         this.onError = options.onError || (() => {});
         this.onRecovered = options.onRecovered || (() => {});
+        this.onRespirationError = options.onRespirationError || (() => {});
+        this.onRespirationRecovered = options.onRespirationRecovered || (() => {});
         this.engine = null;
         this.reporter = null;
         this.canvas = null;
@@ -95,6 +111,9 @@ export class ContinuousBpmCollector {
         this.lastSample = null;
         this.landmarkBuffer = [];
         this.consecutiveErrors = 0;
+        this.respirationErrors = 0;
+        this.lastChannelFailureSample = { heart: -Infinity, respiration: -Infinity };
+        this.presentationStartMs = null;
         this.publicationGate = new BpmPublicationGate();
         this.rejectedSampleCount = 0;
         this.sampleCount = 0;
@@ -102,9 +121,16 @@ export class ContinuousBpmCollector {
         this.bpmStats = stats(); this.respStats = stats();
         this.respMethodVersion = null;
         this.validTimeContext = null;
+        this.validTrialStartMs = null;
+        this.gazeLossOnly = false;
+        this.gazeLossStats = null;
+        this.lastGazeLossCapture = null;
         this.freshWindowRequired = false;
         this.freshWindowStartMs = null;
+        this.captureQualityAllowed = null;
         updateDiagnostics({
+            requestedHeartRateMethod: this.heartRateMethod,
+            publishedHeartRateMethod: this.publishedHeartRateMethod,
             moduleLoaded: false,
             reporterAvailable: false,
             lastImportUrl: MODULE_URL.href,
@@ -130,9 +156,16 @@ export class ContinuousBpmCollector {
                 const module = await import(importUrl);
                 if (this.finalized) return false;
                 this.engine = new module.RppgEngine({ algorithm: HEART_RATE_METHODS[this.heartRateMethod].algorithm, mode: 'safe' });
-                this.motionRespiration = this.respirationMethod === 'motion' && module.MotionRespirationEstimator
-                    ? new module.MotionRespirationEstimator() : null;
-                if (this.respirationMethod === 'motion' && !this.motionRespiration) throw new Error('Motion respiration module unavailable');
+                if (this.respirationMethod === 'motion') {
+                    try {
+                        this.motionRespiration = new module.MotionRespirationEstimator();
+                    } catch (error) {
+                        // Keep HR available; the requested RR method must not silently fall back.
+                        this.motionRespiration = null;
+                        this.respirationErrors = 3;
+                        this.onRespirationError(error);
+                    }
+                }
                 this.reporter = module.SessionReporter ? new module.SessionReporter({ maxSamples: SAMPLE_CAP }) : null;
                 this.canvas = document.createElement('canvas');
                 this.context = this.canvas.getContext('2d', { willReadFrequently: true });
@@ -158,27 +191,92 @@ export class ContinuousBpmCollector {
         return false;
     }
 
-    setValidTimeContext(context) {
+    setValidTimeContext(context, trialStartMs = null, gazeLossOnly = false) {
         if (this.finalized) return;
-        const next = context == null ? null : {
+        const independent = context?.allowed === false && gazeLossOnly === true
+            && Number.isFinite(trialStartMs) && trialStartMs >= 0;
+        const next = independent ? { allowed: true, segmentStartMs: trialStartMs } : context == null ? null : {
             allowed: context.allowed === true && Number.isFinite(context.segmentStartMs) && context.segmentStartMs >= 0,
             segmentStartMs: Number.isFinite(context.segmentStartMs) ? context.segmentStartMs : null
         };
         const previous = this.validTimeContext;
-        const changed = (previous === null) !== (next === null)
+        const sameTrial = this.validTrialStartMs === trialStartMs;
+        const keepOpticalHistory = independent && !this.gazeLossOnly && sameTrial && previous?.allowed === true;
+        const changed = this.gazeLossOnly !== independent || !sameTrial || (previous === null) !== (next === null)
             || (previous && next && (previous.allowed !== next.allowed
                 || (next.allowed && previous.segmentStartMs !== next.segmentStartMs)));
         this.validTimeContext = next;
-        if (changed) this._resetMeasurementSegment();
+        this.validTrialStartMs = trialStartMs;
+        this.gazeLossOnly = independent;
+        if (changed) {
+            this._breakTechnicalContinuity();
+            this.lastSample = null;
+            if (keepOpticalHistory) updateDiagnostics({ bpmEstimate: null, signalQuality: null, confidence: null });
+            else this._resetMeasurementSegment();
+        }
+    }
+
+    setPresentationBoundary(startMs = null) {
+        if (this.finalized || this.presentationStartMs === startMs) return;
+        this.presentationStartMs = startMs;
+        this._resetMeasurementSegment();
+    }
+
+    _runChannel(channel, operation) {
+        const hr = channel === 'heart';
+        const field = hr ? 'consecutiveErrors' : 'respirationErrors';
+        try {
+            const value = operation();
+            if (value != null && this[field] > 0) {
+                this[field] = 0;
+                (hr ? this.onRecovered : this.onRespirationRecovered)();
+            }
+            return { value, failed: false };
+        } catch (error) {
+            if (hr) this.publicationGate.reset();
+            else (this.torsoRespiration || this.motionRespiration)?.reset?.();
+            if (++this[field] === 3) (hr ? this.onError : this.onRespirationError)(error);
+            return { value: null, failed: true };
+        }
+    }
+
+    _shouldRecordChannelFailure(channel, timestamp, cadence) {
+        if (timestamp - this.lastChannelFailureSample[channel] < cadence) return false;
+        this.lastChannelFailureSample[channel] = timestamp;
+        return true;
+    }
+
+    gazeLossSnapshot() {
+        const data = this.gazeLossStats;
+        if (!data) return null;
+        return { scope: 'current_segment', segmentStartMs: data.segmentStartMs,
+            frames: data.frames, captureMs: Math.round(data.captureMs),
+            heartCount: data.heart.n, heartObservedMs: Math.round(data.heart.observedMs),
+            meanBpm: data.heart.n ? data.heart.sum / data.heart.n : null,
+            respirationCount: data.breath.n, respirationObservedMs: Math.round(data.breath.observedMs),
+            meanBreathsPerMin: data.breath.n ? data.breath.sum / data.breath.n : null,
+            respirationMethod: this.respirationMethod };
+    }
+
+    _breakTechnicalContinuity() {
+        this.lastGazeLossCapture = null;
+        if (this.gazeLossStats) {
+            this.gazeLossStats.heart.lastFreshMs = null;
+            this.gazeLossStats.breath.lastFreshMs = null;
+        }
     }
 
     _resetMeasurementSegment() {
+        this._breakTechnicalContinuity();
         this.freshWindowRequired = true;
         this.freshWindowStartMs = null;
         this.lastFrameTimestamp = null;
         this.lastSample = null;
         this.publicationGate.reset();
         this.motionRespiration?.reset();
+        this.torsoRespiration?.reset();
+        this.hrCoverageReason = 'warming_up';
+        this.strictRespirationStartMs = null;
         // Clear only reporter hold state, not the accepted history or its statistics.
         if (this.reporter) this.reporter._lastPublished = null;
         try {
@@ -195,7 +293,42 @@ export class ContinuousBpmCollector {
         updateDiagnostics({ bpmEstimate: null, signalQuality: null, confidence: null });
     }
 
+    setCaptureQuality(frame) {
+        const reasons = physiologyCaptureReasons(frame);
+        const strict = reasons.length === 0;
+        if (!strict) {
+            this.strictRespirationStartMs = null;
+            if (this.strictCaptureAllowed !== false && this.hrCandidatesOnly) this.motionRespiration?.reset();
+        }
+        this.strictCaptureAllowed = strict;
+        const allowed = this._applyCaptureAdmission(strict || (this.hrCandidatesOnly
+            && physiologyCaptureReasons(frame, CANDIDATE_POSE_LIMITS).length === 0));
+        this.captureCoverageReason = allowed ? null : reasons.includes('analysis_error') ? 'analysis_unavailable'
+            : reasons.includes('face_missing') ? 'face_missing' : 'face_position';
+        return allowed;
+    }
+
+    coverageReasons(hasLandmarks) {
+        const source = this.captureCoverageReason ?? (!hasLandmarks || !this.ready ? 'analysis_unavailable' : null);
+        return {
+            heartRate: source ?? (this.hrCoverageReason === undefined ? 'warming_up' : this.hrCoverageReason),
+            respiration: source ?? (this.respirationCoverageFailed ? 'analysis_unavailable' : this.torsoRespiration?.coverageReason)
+        };
+    }
+
+    _applyCaptureAdmission(allowed) {
+        // Reset once on loss, not on every rejected frame or again on recovery.
+        // The first valid frame immediately starts a new complete source window.
+        if (!allowed && this.captureQualityAllowed !== false) this._resetMeasurementSegment();
+        this.captureQualityAllowed = allowed;
+        if (!allowed) updateDiagnostics({ bpmEstimate: null, confidence: null, signalQuality: null,
+            bpmRejectedReason: 'capture_conditions_reacquiring' });
+        return allowed;
+    }
+
     process(video, landmarks, timestampMs = performance.now(), sharedPixels = null, captureWallTime = null) {
+        if (this.captureQualityAllowed === false) return null;
+        if (this.presentationStartMs !== null && timestampMs < this.presentationStartMs) return null;
         if (this.validTimeContext && (!this.validTimeContext.allowed || timestampMs < this.validTimeContext.segmentStartMs)) return null;
         if (this.finalized || !this.ready || !this.engine || !this.context || !Array.isArray(landmarks)) return null;
         if (!Number.isFinite(timestampMs) || (this.lastFrameTimestamp !== null && timestampMs <= this.lastFrameTimestamp)) return null;
@@ -205,12 +338,14 @@ export class ContinuousBpmCollector {
         if (!width || !height || landmarks.length < 468) return null;
         // Confirmation must describe consecutive capture, not two bursts around a stall.
         if (this.lastFrameTimestamp !== null && timestampMs - this.lastFrameTimestamp > 250) {
+            this._breakTechnicalContinuity();
             if (this.freshWindowRequired) this._resetMeasurementSegment();
             else this.publicationGate.reset();
         }
         if (!this.engine) return null;
         this.lastFrameTimestamp = timestampMs;
         if (this.freshWindowRequired && this.freshWindowStartMs === null) this.freshWindowStartMs = timestampMs;
+        if (this.strictCaptureAllowed !== false && this.strictRespirationStartMs == null) this.strictRespirationStartMs = timestampMs;
 
         try {
             let imageData = sharedPixels;
@@ -227,47 +362,87 @@ export class ContinuousBpmCollector {
             // cannot trip over readonly host objects.
             const ownedLandmarks = copyLandmarks(landmarks, this.landmarkBuffer);
             // Движение головы копится на каждом кадре с лицом, независимо от выхода rPPG.
-            this.motionRespiration?.pushFace(timestampMs, ownedLandmarks, imageData, width, height);
-            const output = this.engine.update({
+            const respirationCall = this.torsoRespiration ? this._runChannel('respiration',
+                () => this.torsoRespiration.update(timestampMs, ownedLandmarks, imageData))
+                : this.motionRespiration && (!this.hrCandidatesOnly || this.strictCaptureAllowed !== false) ? this._runChannel('respiration', () => {
+                this.motionRespiration.pushFace(timestampMs, ownedLandmarks, imageData, width, height);
+                return this.motionRespiration.estimate(timestampMs);
+            }) : null;
+            const heartCall = this._runChannel('heart', () => this.engine.update({
                 timestampMs,
                 frameW: width,
                 frameH: height,
                 imageData,
                 landmarks: ownedLandmarks,
                 fps: this.getFps()
-            });
-            const recovered = this.consecutiveErrors > 0;
-            this.consecutiveErrors = 0;
-            if (recovered) this.onRecovered();
-            if (!output) {
-                updateDiagnostics({ consecutiveErrors: 0, lastError: null });
-                return null;
+            }));
+            const output = heartCall.value;
+            if (heartCall.failed) this.hrCoverageReason = 'analysis_unavailable';
+            this.respirationCoverageFailed = respirationCall?.failed === true;
+            if (this.gazeLossOnly) {
+                const data = this.gazeLossStats ??= { segmentStartMs: Math.round(wallTime), frames: 0, captureMs: 0,
+                    heart: { ...stats(), observedMs: 0, lastFreshMs: null },
+                    breath: { ...stats(), observedMs: 0, lastFreshMs: null } };
+                data.frames++;
+                if (this.lastGazeLossCapture !== null) data.captureMs += timestampMs - this.lastGazeLossCapture;
+                this.lastGazeLossCapture = timestampMs;
             }
-
-            let features = this.motionRespiration
-                ? motionFeatures(output.features || {}, this.motionRespiration.estimate(timestampMs))
-                : (output.features || {});
+            const motion = this.torsoRespiration ? null : respirationCall?.value;
+            const torso = this.torsoRespiration ? respirationCall?.value : null;
+            const respirationEstimator = this.torsoRespiration || this.motionRespiration;
+            const heartPending = !output && (!heartCall.failed ||
+                !this._shouldRecordChannelFailure('heart', timestampMs, this.engine.cfg?.updateEveryMs ?? 500));
+            const respirationFailureDue = respirationCall?.failed === true &&
+                this._shouldRecordChannelFailure('respiration', timestampMs, respirationEstimator?.cfg?.updateEveryMs ?? 1000);
+            const respirationPending = this.torsoRespiration ? !torso && !respirationFailureDue
+                : Number.isFinite(motion?.estimatedAtMs) && motion.estimatedAtMs !== timestampMs;
+            if (heartPending && !respirationFailureDue && ((!motion && !torso) || respirationPending)) return null;
+            let features = this.motionRespiration || this.respirationMethod === 'motion'
+                ? motionFeatures(output?.features || {}, respirationPending ? null : motion)
+                : (output?.features || {});
+            if (this.torsoRespiration) features = { ...features, respRate: null, respRateRaw: torso?.rate ?? null,
+                respConf: null, respPublished: false, respHeld: false, respMethodVersion: RESPIRATION_METHODS.torso.methodVersion };
+            const strictRespirationReady = !this.hrCandidatesOnly || this.respirationMethod !== 'luma'
+                || (this.strictRespirationStartMs != null
+                    && timestampMs - this.strictRespirationStartMs >= 1000 * (this.engine.cfg?.respiration?.windowSec ?? 20));
+            if (!strictRespirationReady) features = { ...features, respRate: null, respConf: null, respPublished: false, respHeld: false };
             this.respMethodVersion = features.respMethodVersion || this.respMethodVersion;
             const freshMs = this.freshWindowRequired ? timestampMs - this.freshWindowStartMs : Infinity;
             const heartReady = !this.freshWindowRequired
-                || freshMs >= Math.max(10000, (this.engine.cfg?.windowSec ?? 10) * 1000);
+                || freshMs >= Math.max(5000, (this.engine.cfg?.minWindowSec ?? this.engine.cfg?.windowSec ?? 5) * 1000);
             const respirationReady = !this.freshWindowRequired
-                || freshMs >= Math.max(20000, (this.engine.cfg?.respiration?.windowSec ?? 20) * 1000,
-                    (this.motionRespiration?.cfg?.windowSec ?? 20) * 1000);
+                || freshMs >= Math.max(10000, (this.engine.cfg?.respiration?.minWindowSec ?? this.engine.cfg?.respiration?.windowSec ?? 10) * 1000,
+                    (this.motionRespiration?.cfg?.minWindowSec ?? this.motionRespiration?.cfg?.windowSec ?? 10) * 1000);
+            if (output && this.hrCandidatesOnly) this.hrCoverageReason = !heartReady ? 'warming_up'
+                : !Number.isFinite(output.bpmRaw) || !Number.isFinite(output.confidence) ? 'no_estimate'
+                    : output.confidence <= .2 ? 'confidence_below_threshold' : null;
             if (!heartReady && !respirationReady) return null;
             if (!respirationReady) features = { ...features, respRate: null, respConf: 0, respPublished: false, respHeld: false };
-            const publication = heartReady ? this.publicationGate.evaluate(output)
-                : { accepted: false, bpm: null, reason: 'valid_time_warmup' };
+            const publication = heartReady && output && !this.hrCandidatesOnly ? this.publicationGate.evaluate(output, timestampMs)
+                : { accepted: false, bpm: null, reason: !heartReady ? 'valid_time_warmup'
+                    : !heartPending && heartCall.failed ? 'heart_module_error' : this.hrCandidatesOnly
+                        ? 'candidate_only' : 'heart_update_pending' };
             const measuredBpm = publication.accepted && publication.held !== true;
             const respiration = publishedRespiration(features);
-            if (!publication.accepted) this.rejectedSampleCount += 1;
+            if (this.gazeLossOnly) {
+                const cadence = this.engine.cfg?.updateEveryMs ?? 500;
+                if (!heartPending) observeTechnical(this.gazeLossStats.heart, measuredBpm ? publication.bpm : null, timestampMs, cadence);
+                if (!respirationPending) observeTechnical(this.gazeLossStats.breath, respiration, timestampMs,
+                    Math.max(cadence, this.motionRespiration?.cfg?.updateEveryMs ?? cadence));
+                // This stream must not enter accepted histories, reporter holds or lastSample.
+                return null;
+            }
+            if (!heartPending && !publication.accepted) this.rejectedSampleCount += 1;
             if (this.reporter) {
                 this.reporter.push({
                     ...output,
                     published: measuredBpm,
                     bpmPublished: measuredBpm ? publication.bpm : null,
+                    bpmHold: publication.bpm,
                     ...(!heartReady ? { bpmSmoothed: null } : {}),
                     features: { ...features, respRate: respiration },
+                    evaluation: { heartPending, respirationPending, respirationFailed: respirationCall?.failed === true,
+                        motionEstimatedAtMs: motion?.estimatedAtMs ?? null },
                     publishReason: publication.reason
                 }, timestampMs);
             }
@@ -279,7 +454,7 @@ export class ContinuousBpmCollector {
                 held: publication.held === true,
                 publicationReason: publication.reason,
                 classification: publication.classification || null,
-                confidence: Number.isFinite(output.confidence) ? output.confidence : null,
+                confidence: Number.isFinite(output?.confidence) ? output.confidence : null,
                 respRate: respiration,
                 bpmMethodVersion: this.bpmMethodVersion,
                 respMethodVersion: this.respMethodVersion,
@@ -293,20 +468,32 @@ export class ContinuousBpmCollector {
                 this.samples.push(sample);
                 if (this.samples.length > SAMPLE_CAP) this.samples.splice(0, this.samples.length - SAMPLE_CAP);
             }
-            const roiDiagnostics = output.roiDiagnostics || {};
+            const roiDiagnostics = output?.roiDiagnostics || {};
             updateDiagnostics({
                 moduleLoaded: true,
                 roiDetected: Object.values(roiDiagnostics).some(roi => roi?.active),
-                signalQuality: Number.isFinite(output.confidence) ? output.confidence : null,
-                confidence: Number.isFinite(output.confidence) ? output.confidence : null,
+                signalQuality: sample.confidence,
+                confidence: sample.confidence,
                 bpmEstimate: sample.bpm,
                 bpmRejectedReason: publication.accepted ? null : publication.reason,
                 bufferLength: this.samples.length,
                 sampleCount: this.samples.length,
-                consecutiveErrors: 0,
-                lastError: null
+                consecutiveErrors: this.consecutiveErrors,
+                respirationErrors: this.respirationErrors,
+                lastError: heartCall.failed ? 'heart_module_error' : null
             });
-            return sample;
+            // These source-clock markers are internal, not part of retained/wire samples.
+            let observation = heartReady && Number.isFinite(output?.bpmRaw)
+                ? { ...sample, hrCandidateBpm: output.bpmRaw, hrCandidateMethodVersion: this.candidateMethodVersion } : sample;
+            if (this.torsoRespiration) observation = { ...observation, heartPending, respirationPending,
+                respirationCadenceMs: this.torsoRespiration.cfg.updateEveryMs,
+                ...(respirationReady && torso ? { respirationEstimatedAtMs: torso.estimatedAtMs,
+                    rrCandidateRate: torso.rate, rrCandidateScore: torso.score, rrCandidateMethodVersion: RESPIRATION_METHODS.torso.methodVersion } : {}) };
+            return Number.isFinite(motion?.estimatedAtMs) ? { ...observation, heartPending, respirationPending,
+                respirationEstimatedAtMs: motion.estimatedAtMs,
+                respirationCadenceMs: Math.max(this.engine.cfg?.updateEveryMs ?? 500,
+                    this.motionRespiration.cfg?.updateEveryMs ?? 1000) }
+                : heartPending ? { ...observation, heartPending } : observation;
         } catch (error) {
             if (this.freshWindowRequired) this._resetMeasurementSegment();
             else this.publicationGate.reset();

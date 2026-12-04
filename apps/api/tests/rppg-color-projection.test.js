@@ -70,11 +70,11 @@ test('complete engine outputs and signal histories equal the original projection
   const { chromSampleFromWindow: chrom } = await load('algorithms/chrom.js');
   const optimized = new RppgEngine({ algorithm: 'auto' }), previous = new RppgEngine({ algorithm: 'auto' });
   previous._colorProjection = { sample: (series, since, minimum) => reference(series, since, minimum, pos, chrom) };
-  const width = 160, height = 120;
+  const { faceLandmarks } = require('./helpers/face-landmarks.js');
+  const width = 320, height = 240;
   const data = new Uint8ClampedArray(width * height * 4);
   const imageData = { width, height, data };
-  const landmarks = Object.freeze(Array.from({ length: 478 }, (_, index) => Object.freeze({
-    x: .2 + .6 * (index % 22) / 21, y: .1 + .8 * Math.floor(index / 22) / 21, z: 0 })));
+  const landmarks = Object.freeze(faceLandmarks().map(Object.freeze));
   let emitted = 0;
   for (let index = 1; index <= 1800; index++) {
     const timestampMs = index * 1000 / 30 + (index % 11) * .01 + (index > 900 ? 3000 : 0);

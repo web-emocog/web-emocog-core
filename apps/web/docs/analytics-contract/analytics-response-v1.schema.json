@@ -2839,6 +2839,41 @@
       },
       "additionalProperties": false
     },
+    "physiologyCoverageValue": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false, "required": ["percent", "measuredDurationMs", "partial"],
+          "properties": {
+            "percent": {"type": "number", "minimum": 0, "maximum": 100},
+            "observedMs": {"type": "integer", "minimum": 0},
+            "measuredDurationMs": {"type": "integer", "minimum": 1},
+            "partial": {"type": "boolean"}
+          }}
+      ]
+    },
+    "physiologyCoverage": {
+      "type": "object", "additionalProperties": false, "required": ["truncated", "entries"],
+      "properties": {
+        "truncated": {"type": "boolean"},
+        "entries": {"type": "array", "maxItems": 1200, "items": {
+          "type": "object", "additionalProperties": false, "required": ["participantId", "blockId", "durationMs", "heartRate", "respiration"],
+          "properties": {
+            "participantId": {"type": "string", "minLength": 1},
+            "blockId": {"type": "string", "minLength": 1},
+            "durationMs": {"type": "integer", "minimum": 1},
+            "heartRate": {"type": "object", "additionalProperties": false, "required": ["all", "medium", "high"],
+              "properties": {
+                "all": {"$ref": "#/$defs/physiologyCoverageValue"},
+                "medium": {"$ref": "#/$defs/physiologyCoverageValue"},
+                "high": {"$ref": "#/$defs/physiologyCoverageValue"}
+              }},
+            "respiration": {"$ref": "#/$defs/physiologyCoverageValue"},
+            "mixedChannels": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true,
+              "items": {"enum": ["heartRate", "respiration"]}}
+          }
+        }}
+      }
+    },
     "groupSummary": {
       "type": "object",
       "required": [
@@ -2852,6 +2887,7 @@
         "metrics"
       ],
       "properties": {
+        "physiologyCoverage": {"$ref": "#/$defs/physiologyCoverage"},
         "nParticipants": {
           "type": "integer",
           "minimum": 0

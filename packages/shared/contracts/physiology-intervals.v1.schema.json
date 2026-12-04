@@ -6,6 +6,10 @@
   "additionalProperties": false,
   "properties": {
     "schemaVersion": { "const": "physiology_intervals.v1" },
+    "sampleScope": { "enum": ["independent_optical", "mixed_scope"] },
+    "heartRateCandidates": { "$ref": "#/$defs/heartRateCandidates" },
+    "physiologySeries": { "$ref": "#/$defs/physiologySeries" },
+    "gapLog": { "$ref": "#/$defs/gapLog" },
     "throughMs": { "$ref": "#/$defs/time" },
     "truncated": { "type": "boolean" },
     "minutes": { "type": "array", "maxItems": 480, "items": { "$ref": "#/$defs/minute" } },
@@ -13,6 +17,73 @@
   },
   "$defs": {
     "time": { "type": "integer", "minimum": 0, "maximum": 86400000 },
+    "gapLog": {
+      "type": "object",
+      "required": ["truncated", "spans"],
+      "additionalProperties": false,
+      "properties": {
+        "truncated": { "type": "boolean" },
+        "spans": {
+          "type": "array", "maxItems": 2000, "items": {
+            "type": "object", "required": ["channel", "startMs", "endMs", "reason"], "additionalProperties": false,
+            "properties": {
+              "channel": { "enum": ["heartRate", "respiration"] },
+              "startMs": { "$ref": "#/$defs/time" },
+              "endMs": { "$ref": "#/$defs/time" },
+              "reason": { "enum": ["warming_up", "face_missing", "face_position", "chest_out_of_frame", "confidence_below_threshold", "no_estimate", "analysis_unavailable", "paused"] }
+            }
+          }
+        }
+      }
+    },
+    "physiologySeries": {
+      "type": "object",
+      "required": ["schemaVersion", "heartRate", "respiration"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "const": "physiology_series.v1" },
+        "heartRate": { "$ref": "#/$defs/seriesChannel" },
+        "respiration": { "$ref": "#/$defs/seriesChannel" }
+      }
+    },
+    "seriesChannel": {
+      "type": "object",
+      "required": ["truncated", "chunks"],
+      "additionalProperties": false,
+      "properties": {
+        "truncated": { "type": "boolean" },
+        "methodVersion": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_.:-]+$" },
+        "chunks": {
+          "type": "array", "maxItems": 192,
+          "items": { "type": "string", "minLength": 10, "maxLength": 3600, "pattern": "^[A-Za-z0-9_-]+$" }
+        }
+      }
+    },
+    "heartRateCandidates": {
+      "type": "object",
+      "required": ["schemaVersion", "methodVersion", "truncated", "samples"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "const": "heart_rate_candidates.v1" },
+        "methodVersion": { "const": "rppg_raw_engine_score.v1" },
+        "truncated": { "type": "boolean" },
+        "samples": {
+          "type": "array", "maxItems": 5000,
+          "items": { "$ref": "#/$defs/heartRateCandidate" }
+        }
+      }
+    },
+    "heartRateCandidate": {
+      "type": "object",
+      "required": ["tMs", "bpm", "confidence", "connectsPrevious"],
+      "additionalProperties": false,
+      "properties": {
+        "tMs": { "$ref": "#/$defs/time" },
+        "bpm": { "type": "number", "minimum": 1, "maximum": 300 },
+        "confidence": { "type": "number", "exclusiveMinimum": 0.2, "maximum": 1 },
+        "connectsPrevious": { "type": "boolean" }
+      }
+    },
     "channel": {
       "type": "object",
       "required": ["mean", "count", "observedMs"],

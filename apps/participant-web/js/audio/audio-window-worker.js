@@ -1,4 +1,4 @@
-import { analyzeAudioWindow } from './session-audio.js?v=20261104-4';
+import { analyzeAudioWindow } from './session-audio.js?v=20261201-recovery1';
 
 self.onmessage = event => {
     const { id, samples, sampleRate, context } = event.data || {};

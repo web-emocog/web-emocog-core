@@ -1048,6 +1048,110 @@
       "groupAggregation": "session_then_participant_then_group_equal_weight"
     },
     {
+      "id": "physiology.hr_candidates_all",
+      "label": {
+        "ru": "Кандидаты ЧСС: все (>20%)",
+        "en": "HR candidates: all (>20%)"
+      },
+      "unit": "bpm",
+      "channel": "rppg",
+      "packageId": "continuous_signals",
+      "defaultSelected": false,
+      "description": {
+        "ru": "Среднее по наблюдённому времени сохранённого ряда; пропуски не заполняются. Исследовательские оценки не равны принятым измерениям.",
+        "en": "Observed-time mean of the stored series; gaps are not filled. Research estimates are not equivalent to accepted measurements."
+      },
+      "kind": "metric",
+      "valueType": "number",
+      "scopes": [
+        "session",
+        "participant",
+        "group"
+      ],
+      "requires": [
+        "rppg"
+      ],
+      "groupAggregation": "session_then_participant_then_group_equal_weight"
+    },
+    {
+      "id": "physiology.hr_candidates_medium",
+      "label": {
+        "ru": "Кандидаты ЧСС: доверие ≥50%",
+        "en": "HR candidates: confidence ≥50%"
+      },
+      "unit": "bpm",
+      "channel": "rppg",
+      "packageId": "continuous_signals",
+      "defaultSelected": false,
+      "description": {
+        "ru": "Среднее по наблюдённому времени сохранённого ряда; пропуски не заполняются. Исследовательские оценки не равны принятым измерениям.",
+        "en": "Observed-time mean of the stored series; gaps are not filled. Research estimates are not equivalent to accepted measurements."
+      },
+      "kind": "metric",
+      "valueType": "number",
+      "scopes": [
+        "session",
+        "participant",
+        "group"
+      ],
+      "requires": [
+        "rppg"
+      ],
+      "groupAggregation": "session_then_participant_then_group_equal_weight"
+    },
+    {
+      "id": "physiology.hr_candidates_high",
+      "label": {
+        "ru": "Кандидаты ЧСС: доверие ≥80%",
+        "en": "HR candidates: confidence ≥80%"
+      },
+      "unit": "bpm",
+      "channel": "rppg",
+      "packageId": "continuous_signals",
+      "defaultSelected": false,
+      "description": {
+        "ru": "Среднее по наблюдённому времени сохранённого ряда; пропуски не заполняются. Исследовательские оценки не равны принятым измерениям.",
+        "en": "Observed-time mean of the stored series; gaps are not filled. Research estimates are not equivalent to accepted measurements."
+      },
+      "kind": "metric",
+      "valueType": "number",
+      "scopes": [
+        "session",
+        "participant",
+        "group"
+      ],
+      "requires": [
+        "rppg"
+      ],
+      "groupAggregation": "session_then_participant_then_group_equal_weight"
+    },
+    {
+      "id": "physiology.rr_saved_series",
+      "label": {
+        "ru": "Сохранённый ряд дыхания: среднее",
+        "en": "Saved respiration series: mean"
+      },
+      "unit": "breaths/min",
+      "channel": "respiration",
+      "packageId": "continuous_signals",
+      "defaultSelected": false,
+      "description": {
+        "ru": "Среднее по наблюдённому времени сохранённого ряда; пропуски не заполняются. Исследовательские оценки не равны принятым измерениям.",
+        "en": "Observed-time mean of the stored series; gaps are not filled. Research estimates are not equivalent to accepted measurements."
+      },
+      "kind": "metric",
+      "valueType": "number",
+      "scopes": [
+        "session",
+        "participant",
+        "group"
+      ],
+      "requires": [
+        "respiration"
+      ],
+      "groupAggregation": "session_then_participant_then_group_equal_weight"
+    },
+    {
       "id": "blink.count",
       "label": {
         "ru": "Количество морганий",

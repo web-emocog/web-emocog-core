@@ -7,21 +7,21 @@ import {
 import { SessionStateMachine } from './session-state-machine.mjs';
 import { SessionCheckpointStore, CheckpointConflictError, matchesCheckpointInvitation } from './checkpoint-store.mjs?v=20261110-integration1';
 import { LongSessionContinuity } from './long-session-continuity.mjs';
-import { SessionRuntimeUI } from './runtime-ui.js?v=20261127-maskrows1';
-import { SessionFramePipeline } from './frame-pipeline.js?v=20261130-fpsaudit1';
+import { SessionRuntimeUI } from './runtime-ui.js?v=20261204-capacity1';
+import { SessionFramePipeline } from './frame-pipeline.js?v=20261204-capacity1';
 import { prepareNeutralCalibration } from './neutral-calibration-ui.js';
 import { ensureMeasurementStart } from './measurement-clock.mjs';
 import { resolveSessionFeatureFlags } from './feature-flags.mjs?v=20261110-integration1';
-import { SessionAudioCollector } from '../audio/session-audio.js?v=20261110-integration1';
+import { SessionAudioCollector } from '../audio/session-audio.js?v=20261201-recovery1';
 import { MultimodalSessionCollector } from '../multimodal/session-collector.js';
 import { createMonotonicClock } from '../../../../packages/shared/multimodal/timebase.mjs';
-import { SessionDelivery } from './delivery.mjs?v=20261130-fpsaudit1';
-import { captureGazeHistory, validateGazeHistory } from './gaze-history.mjs?v=20261130-fixations1';
+import { SessionDelivery } from './delivery.mjs?v=20261204-capacity1';
+import { captureGazeHistory, validateGazeHistory } from './gaze-history.mjs?v=20261204-capacity1';
 import { combineSignalSummaries } from './signal-history.mjs?v=20261122-validtime1';
-import { PhysiologyIntervals } from './physiology-intervals.mjs?v=20261122-validtime1';
-import { CheckpointBuilder } from './checkpoint-builder.mjs?v=20261130-size1';
-import { showPersistenceNotice } from './persistence-ui.mjs?v=20261130-size1';
-import { recordedConsentReceipt, sendSessionFeature } from './ingest-transport.mjs?v=20261130-fpsaudit1';
+import { PhysiologyIntervals } from './physiology-intervals.mjs?v=20261204-capacity1';
+import { CheckpointBuilder } from './checkpoint-builder.mjs?v=20261204-capacity1';
+import { showPersistenceNotice } from './persistence-ui.mjs?v=20261204-capacity1';
+import { recordedConsentReceipt, sendSessionFeature } from './ingest-transport.mjs?v=20261204-capacity1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
 
 const CHECKPOINT_INTERVAL_MS = 5000;
@@ -64,6 +64,7 @@ class ParticipantSessionRuntime {
                 }, current, { activeMeasurement: this.machine.currentBlock?.stage === 'trial' });
             },
             send: packet => sendSessionFeature(packet, { retries: 2, backoffMs: 500,
+                onBodySized: bytes => this.delivery.noteBodySize(bytes),
                 consentReceipt: recordedConsentReceipt(state.sessionData, packet.ids.session) }),
             changed: async backup => {
                 state.sessionData.serverBackup = backup;
@@ -78,7 +79,7 @@ class ParticipantSessionRuntime {
                         }
                     }
                 }
-                await this.saveCheckpoint();
+                return this.saveCheckpoint();
             }
         });
         this.protocolQualitySince = new Map();
@@ -90,6 +91,8 @@ class ParticipantSessionRuntime {
         this.audioStartPromise = null;
         this.multimodalCollector = null;
         this.stopModulesPromise = null;
+        this.startModulesPromise = null;
+        this.moduleGeneration = 0;
         this.moduleStatus = {
             gaze: 'idle',
             blinks: 'idle',
@@ -251,7 +254,7 @@ class ParticipantSessionRuntime {
             this.finalRetryTimer = null;
             this.finalRetryListener = null;
             if (this.pageExited) return;
-            import('../web-page/tests-updated.js?v=20261130-fpsaudit1')
+            import('../web-page/tests-updated.js?v=20261204-capacity1')
                 .then(module => this.pageExited ? null : module.finishSession())
                 .catch(error => console.warn('[SessionRuntime] final upload retry failed:', error));
         };
@@ -299,11 +302,13 @@ class ParticipantSessionRuntime {
         }
         if (transition.state === SESSION_STATES.PAUSED) {
             this.physiologyIntervals?.breakContinuity();
+            this.physiologyIntervals?.markPause(intervalTime, true);
             this.protocolQualitySince.clear();
             this.audioCollector?.pause?.().catch(error => {
                 console.warn('[SessionRuntime] audio pause failed:', error);
             });
         } else if (transition.previousState === SESSION_STATES.PAUSED) {
+            this.physiologyIntervals?.markPause(intervalTime, false);
             this.audioCollector?.resume?.().catch(error => {
                 console.warn('[SessionRuntime] audio resume failed:', error);
             });
@@ -337,7 +342,7 @@ class ParticipantSessionRuntime {
             }
             void this.saveCheckpoint();
         }, CHECKPOINT_INTERVAL_MS);
-        this.serverCheckpointTimer = setInterval(() => { void this.delivery.checkpoint(); }, 30000);
+        this.serverCheckpointTimer = setInterval(() => { void this.delivery.checkpoint({ periodic: true }); }, 30000);
     }
 
     stopServerCheckpoints() {
@@ -502,7 +507,7 @@ class ParticipantSessionRuntime {
             if (!(await this.saveCheckpoint())) throw new Error('calibration_checkpoint_unavailable');
             await this.ui.showCalibrationRecovery();
             if (this.pageExited || state.runtime.participantPageExited) throw new Error('calibration_recovery_cancelled');
-            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261130-fpsaudit1');
+            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261204-capacity1');
             if (await runBoundaryRecalibration() !== true) throw new Error('calibration_recovery_incomplete');
             state.sessionData.calibrationRecovery = { ...state.sessionData.calibrationRecovery, pending: false,
                 completedAt: Date.now() };
@@ -732,8 +737,12 @@ class ParticipantSessionRuntime {
         this._ensureSessionPlugins();
         if (this.audioStartPromise) return this.audioStartPromise;
         this.setModuleStatus('audio', this.featureFlags.audio ? 'initializing' : 'disabled');
-        this.audioStartPromise = this.audioCollector.start().then(started => {
-            if (this.stopModulesPromise) return started;
+        const generation = this.moduleGeneration;
+        const starting = this.audioCollector.stopRequested
+            ? this.audioCollector.restart(() => generation === this.moduleGeneration && !this.pageExited && !this.stopModulesPromise)
+            : this.audioCollector.start();
+        this.audioStartPromise = starting.then(started => {
+            if (this.stopModulesPromise || generation !== this.moduleGeneration) return started;
             const status = started
                 ? 'running'
                 : (this.audioCollector.status || (this.featureFlags.audio ? 'failed' : 'disabled'));
@@ -748,24 +757,50 @@ class ParticipantSessionRuntime {
     }
 
     async startContinuousModules() {
-        if (this.pageExited) return false;
+        if (this.pageExited || [SESSION_STATES.FINISHING, SESSION_STATES.COMPLETED, SESSION_STATES.FAILED].includes(this.machine.state)) return false;
+        if (this.startModulesPromise) return this.startModulesPromise;
+        const generation = this.framePipeline?.isRunning() && !this.stopModulesPromise
+            ? this.moduleGeneration : ++this.moduleGeneration;
+        const pending = this._startContinuousModules(generation);
+        this.startModulesPromise = pending;
+        try { return await pending; }
+        finally { if (this.startModulesPromise === pending) this.startModulesPromise = null; }
+    }
+
+    async _startContinuousModules(generation) {
+        const stopping = this.stopModulesPromise;
+        if (stopping) await stopping;
+        const ownsStart = () => !this.pageExited && generation === this.moduleGeneration;
+        if (!ownsStart()) return false;
+        if (this.stopModulesPromise === stopping) this.stopModulesPromise = null;
         if (this.framePipeline?.isRunning()) {
-            return await prepareNeutralCalibration(this.framePipeline, state.currentLang) && !this.pageExited;
+            return await prepareNeutralCalibration(this.framePipeline, state.currentLang) && ownsStart();
         }
+        // A stopped generation is a cumulative baseline, not a cached final stop.
+        this.signalBaseline = { ...(state.sessionData.continuousSignalState || {}) };
+        this.physiologyEndedAt = null;
+        this.lastPhysiologyFrame = null;
+        this.physiologyIntervals?.breakContinuity();
+        this.audioStartPromise = null;
+        const previousMultimodal = this.multimodalCollector;
         this._ensureSessionPlugins();
+        if (previousMultimodal) {
+            const started = previousMultimodal.start();
+            this.setModuleStatus('multimodal', started ? 'running' : 'disabled');
+        }
         // Start the permission request before the first await so this method can
         // be called directly from the participant's click gesture.
         this.startAudioModule();
         const video = document.getElementById('precheckVideo');
-        this.framePipeline = new SessionFramePipeline({
+        const pipeline = this.framePipeline = new SessionFramePipeline({
             state,
             controller: this,
             video
         });
         // Microphone permission is optional and its browser prompt may remain
         // unanswered. It must never delay camera analysis or protocol progress.
-        const started = await this.framePipeline.start();
-        if (this.pageExited) return false;
+        const started = await pipeline.start();
+        if (!ownsStart()) return false;
         if (!started) {
             this.reportIssue({
                 kind: ERROR_KINDS.TECHNICAL,
@@ -780,7 +815,7 @@ class ParticipantSessionRuntime {
             });
             return false;
         }
-        if (!await prepareNeutralCalibration(this.framePipeline, state.currentLang) || this.pageExited) return false;
+        if (!await prepareNeutralCalibration(pipeline, state.currentLang) || !ownsStart()) return false;
         this.resolveIssue('continuous_modules_not_started');
         this.setModuleStatus('gaze', 'running');
         this.setModuleStatus('blinks', 'running');
@@ -833,12 +868,12 @@ class ParticipantSessionRuntime {
 
     restorePhysiologyIntervals() {
         try {
-            this.physiologyIntervals = new PhysiologyIntervals(state.sessionData.physiologyIntervals);
+            this.physiologyIntervals = new PhysiologyIntervals(state.sessionData.physiologyIntervals, true, true);
             if (!state.sessionData.physiologyIntervals && state.sessionData.continuousSignalState?.sampleCount) {
                 this.physiologyIntervals.truncated = true;
             }
         } catch (_) {
-            this.physiologyIntervals = new PhysiologyIntervals();
+            this.physiologyIntervals = new PhysiologyIntervals(null, true, true);
             this.physiologyIntervals.truncated = true;
         }
         const start = state.sessionData.startTime;
@@ -859,8 +894,11 @@ class ParticipantSessionRuntime {
         this.physiologyIntervals?.endBlock('accepted', this.physiologyTime());
     }
 
-    recordPhysiologyFrame(timestamp, sample, config, hasLandmarks) {
-        if (!Number.isFinite(timestamp) || this.machine.state === SESSION_STATES.PAUSED || !config || !hasLandmarks) {
+    recordPhysiologyFrame(timestamp, sample, config, hasLandmarks, reasons) {
+        const paused = this.machine.state === SESSION_STATES.PAUSED;
+        const at = Number.isFinite(timestamp) ? this.physiologyTime(timestamp) : null;
+        if (!paused && at !== null && reasons) this.physiologyIntervals?.markGaps(at, reasons);
+        if (at === null || paused || !config || !hasLandmarks) {
             this.physiologyIntervals?.breakContinuity();
             this.lastPhysiologyFrame = null;
             return;
@@ -872,7 +910,7 @@ class ParticipantSessionRuntime {
         // The engine emits estimates, not a measurement for every captured frame.
         if (sample === null) return;
         const cadence = config.updateEveryMs ?? 500;
-        this.physiologyIntervals?.record(this.physiologyTime(timestamp), sample,
+        this.physiologyIntervals?.record(at, sample,
             (config.windowSec ?? 10) * 1000, (config.respiration?.windowSec ?? 20) * 1000,
             cadence + Math.min(250, cadence / 2));
     }
@@ -914,10 +952,15 @@ class ParticipantSessionRuntime {
     }
 
     async stopContinuousModules(reason = 'session_finish') {
+        ++this.moduleGeneration;
+        this.startModulesPromise = null;
         if (this.stopModulesPromise) return this.stopModulesPromise;
+        const pipeline = this.framePipeline;
         this.stopModulesPromise = (async () => {
             this._removeRtListeners();
-            const audioShutdown = this.audioCollector?.stop(reason);
+            let audioShutdown;
+            try { audioShutdown = this.audioCollector?.stop(reason); }
+            catch (error) { audioShutdown = Promise.reject(error); }
             let bpmRun = null;
             try {
                 try {
@@ -926,7 +969,7 @@ class ParticipantSessionRuntime {
                     this.physiologyIntervals?.endBlock('interrupted', this.physiologyEndedAt);
                     this.capturePhysiologyIntervals();
                 } finally {
-                    bpmRun = this.framePipeline?.stop(reason) || null;
+                    bpmRun = pipeline?.stop(reason) || null;
                     if (bpmRun) {
                         if (!Array.isArray(state.sessionData.bpmRuns)) state.sessionData.bpmRuns = [];
                         state.sessionData.bpmRuns.push(bpmRun);
@@ -935,9 +978,8 @@ class ParticipantSessionRuntime {
                             mode: bpmRun.mode,
                             reason: bpmRun.reason,
                             durationMs: bpmRun.durationMs,
-                            sampleCount: bpmRun.sampleCount,
-                            respRateMean: bpmRun.respRateMean,
-                            rppgSession: bpmRun.rppgSession
+                            sampleCount: bpmRun.validRespSampleCount,
+                            respRateMean: bpmRun.respRateMean
                         });
                     }
                 }

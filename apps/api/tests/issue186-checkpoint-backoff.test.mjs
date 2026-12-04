@@ -59,3 +59,44 @@ test('unrelated errors, expired/invalid clocks and absent consent do not create 
     assert.equal(await new SessionDelivery(f.options).checkpoint(), null);
     assert.deepEqual(f.counts(), { builds: 0, sends: 0 });
 });
+
+test('large cumulative bodies defer periodic builds but not an explicit checkpoint or final delivery', async () => {
+    const f = fixture();
+    let delivery, size = 15 * 1024 ** 2;
+    f.options.send = async () => {
+        f.move(20);
+        delivery.noteBodySize(size);
+        return { ok: true, status: 200 };
+    };
+    delivery = new SessionDelivery(f.options);
+    await delivery.checkpoint({ periodic: true });
+    f.move(119979);
+    assert.equal(await delivery.checkpoint({ periodic: true }), null);
+    assert.equal(f.counts().builds, 1);
+    f.move(1);
+    await delivery.checkpoint({ periodic: true }); // Exactly 120 s after start, not after serialization.
+    assert.equal(f.counts().builds, 2);
+    size = 1;
+    await delivery.checkpoint();
+    await delivery.checkpoint({ periodic: true }); // Small backups use the normal external cadence.
+    assert.equal(f.counts().builds, 4);
+    assert.equal(delivery.finish().kind, 'final');
+});
+
+test('a failed durable write never advances the remote checkpoint; retry reserves a new persisted sequence', async () => {
+    const f = fixture();
+    const attempts = [];
+    f.options.changed = async backup => {
+        if (backup.status !== 'saving') return true;
+        attempts.push(backup.sequence);
+        return attempts.length > 1;
+    };
+    const delivery = new SessionDelivery(f.options);
+    assert.deepEqual(await delivery.checkpoint(), { ok: false, code: 'checkpoint_persistence_failed' });
+    assert.equal(f.wire.length, 0);
+    assert.equal(f.data.serverBackup.status, 'failed');
+    await delivery.checkpoint();
+    assert.deepEqual(attempts, [1, 2]);
+    assert.equal(f.wire[0].delivery.sequence, 2);
+    assert.equal(delivery.finish().sequence, 3);
+});

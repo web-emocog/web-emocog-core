@@ -4298,6 +4298,48 @@
             }
           },
           "additionalProperties": false
+        },
+        "bilateralBlinkCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "unilateralClosureCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "unclassifiedClosureCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "blinkObservedMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "bilateralEyeObservedMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "bilateralBlinkRatePerMin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "additionalProperties": false
@@ -6564,6 +6606,9 @@
             "$ref": "#/$defs/gazePresentation"
           },
           "maxItems": 200
+        },
+        "streamMovements": {
+          "$ref": "#/$defs/gazeMovementStream"
         }
       },
       "additionalProperties": false,
@@ -7236,6 +7281,7 @@
         "null"
       ],
       "properties": {
+        "gazeLossPhysiology": { "$ref": "#/$defs/gazeLossPhysiology" },
         "frames": {
           "type": [
             "number",
@@ -13572,6 +13618,178 @@
         }
       },
       "additionalProperties": false
+    },
+    "gazeLossPhysiology": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "const": "current_segment"
+        },
+        "segmentStartMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "captureMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "heartCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "heartObservedMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "meanBpm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 45,
+          "maximum": 180
+        },
+        "respirationCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "respirationObservedMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "meanBreathsPerMin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 6,
+          "maximum": 24
+        },
+        "respirationMethod": {
+          "enum": [
+            "luma",
+            "motion",
+            "torso"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "segmentStartMs",
+        "frames",
+        "captureMs",
+        "heartCount",
+        "heartObservedMs",
+        "meanBpm",
+        "respirationCount",
+        "respirationObservedMs",
+        "meanBreathsPerMin",
+        "respirationMethod"
+      ]
+    },
+    "gazeMovementStream": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "gaze_movement_stream.v1"
+        },
+        "scope": {
+          "enum": [
+            "since_start",
+            "retained_from_resume"
+          ]
+        },
+        "coordinateSpace": {
+          "const": "viewport_normalized_0_1"
+        },
+        "throughMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "gazeDurationMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "saccadeCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "saccadeRatePerMin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "peakSaccadeVelocity": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "fixationCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "fixationMeanDurationMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "fixationDispersion": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "scope",
+        "coordinateSpace",
+        "throughMs",
+        "gazeDurationMs",
+        "saccadeCount",
+        "saccadeRatePerMin",
+        "peakSaccadeVelocity",
+        "fixationCount",
+        "fixationMeanDurationMs",
+        "fixationDispersion"
+      ]
     }
   }
 }

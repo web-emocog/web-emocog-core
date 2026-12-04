@@ -10,6 +10,7 @@ import * as emotion from '../../../participant-web/js/emotion-stub-new.js?v=2026
 import { extractEyeSignalSample } from '../../../participant-web/js/web-page/eye-signal.js';
 import { MultimodalSessionCollector } from '../../../participant-web/js/multimodal/session-collector.js';
 import { validTimeFrameReasons } from '../../../participant-web/js/session-runtime/passive-valid-time.mjs';
+import { DEFAULT_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs';
 
 const BASE = 1900000000000;
 function mesh() {
@@ -29,7 +30,7 @@ function mesh() {
 // Model adapters are controlled; the orchestrator, emotion/eye/multimodal code,
 // quality detector, physiology collector and publication gates are real.
 export async function frameCoverage(source, { profile = 'protocol_signals.v2', fps = 30,
-    durationMs = 60000, latencyMs = 5, interruptions = false } = {}) {
+    durationMs = 60000, latencyMs = 5, interruptions = false, shorterMinimums = false } = {}) {
     let now = 0, sequence = 0, callback, peak = 0, pending = 0;
     const timers = new Map(), rows = { gaze: [], eyes: [], quality: [], physiology: [], engine: [], body: [], segment: [], validTime: [] };
     const setTimeout = (fn, delay = 0) => { const id = ++sequence; timers.set(id, { fn, at: now + delay + 1 }); return id; };
@@ -90,6 +91,8 @@ export async function frameCoverage(source, { profile = 'protocol_signals.v2', f
         window: { handleGazeUpdate: sample => rows.gaze.push([sample?.timestamp, sample?.valid === true]),
             handleEyeSignalUpdate: sample => rows.eyes.push(sample) },
         ...emotion, FrameLatency, FrameScheduling, assessFrameHeadroom, resolveSignalProfile, frameBudget,
+        // The golden compares legacy accepted channels; the new pair has its own integration tests.
+        ACTIVE_PHYSIOLOGY_METHODS: DEFAULT_PHYSIOLOGY_METHODS,
         observeVideoFrames, ContinuousBpmCollector, ContinuousBodyPoseCollector: BodyAdapter, SessionQualityDetector,
         NeutralCalibration, extractEyeSignalSample, validTimeFrameReasons, ERROR_KINDS: { TECHNICAL: 'technical' },
         getFramePixels: () => capturedPixels, updateHeadPoseGuide() {}, updateQcOverlay() {},
@@ -97,7 +100,10 @@ export async function frameCoverage(source, { profile = 'protocol_signals.v2', f
     vm.runInContext(source.replace(/^import[\s\S]*?;\n/gm, '').replace('export class SessionFramePipeline', 'class SessionFramePipeline')
         + '\nglobalThis.Subject = SessionFramePipeline;', context);
     const pipeline = new context.Subject({ state, video, controller });
-    Object.assign(pipeline.bpm, { ready: true, context: {}, engine: new FixtureEngine({ windowSec: 10 }), start: async () => true });
+    // Pin historical windows for the routing golden; test the requested minima separately.
+    Object.assign(pipeline.bpm, { ready: true, context: {}, engine: new FixtureEngine({ windowSec: 10,
+        minWindowSec: shorterMinimums ? 5 : 10,
+        respiration: { windowSec: 20, minWindowSec: shorterMinimums ? 10 : 20 } }), start: async () => true });
     // Controlled valid-time pause still uses the real collector's segment reset,
     // fresh-window warmup and independent heart/respiration publication rules.
     if (interruptions) state.runtime.validTimeTrial = { observe: (stamp, reasons) => rows.validTime.push([stamp, reasons]), context: () => ({

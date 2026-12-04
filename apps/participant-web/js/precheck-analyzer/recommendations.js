@@ -62,12 +62,12 @@ const ISSUE_RECOMMENDATIONS = {
     
     // Проблемы с освещением
     too_dark: {
-        message: 'Слишком темно. Добавьте освещение.',
+        message: 'Освещения лица недостаточно. Добавьте мягкий рассеянный свет спереди и расположите камеру на уровне глаз.',
         priority: PRIORITY.HIGH,
         category: CATEGORY.LIGHTING
     },
     too_bright: {
-        message: 'Слишком ярко. Уменьшите яркость освещения или отойдите от окна.',
+        message: 'Изображение кожи слишком яркое. Рассеяйте или переместите прямой источник света, сохранив равномерный свет спереди. Не затемняйте комнату; камеру оставьте на уровне глаз.',
         priority: PRIORITY.HIGH,
         category: CATEGORY.LIGHTING
     },
@@ -77,8 +77,28 @@ const ISSUE_RECOMMENDATIONS = {
         category: CATEGORY.LIGHTING
     },
     uneven_lighting: {
-        message: 'Неравномерное освещение. Расположите источник света перед собой.',
-        priority: PRIORITY.MEDIUM,
+        message: 'Освещение лица неравномерное. Добавьте мягкий равномерный свет спереди вместо бокового или верхнего света; камеру расположите на уровне глаз.',
+        priority: PRIORITY.HIGH,
+        category: CATEGORY.LIGHTING
+    },
+    eye_shadow: {
+        message: 'В области глаз заметна тень. Расположите камеру на уровне глаз и добавьте мягкий равномерный свет спереди, а не только сверху.',
+        priority: PRIORITY.HIGH,
+        category: CATEGORY.LIGHTING
+    },
+    glare: {
+        message: 'На коже есть пиксели у верхней границы RGB. Уберите прямой свет и блики, рассеяйте или переместите источник. Не затемняйте комнату: нужен равномерный мягкий свет спереди; камера на уровне глаз.',
+        priority: PRIORITY.HIGH,
+        category: CATEGORY.LIGHTING
+    },
+    illumination_insufficient_data: {
+        message: 'Пока не удалось оценить освещение лица. Расположите камеру на уровне глаз, оставьте лицо целиком в кадре и добавьте мягкий равномерный свет спереди.',
+        priority: PRIORITY.HIGH,
+        category: CATEGORY.LIGHTING
+    },
+    illumination_error: {
+        message: 'Не удалось проверить освещение. Повторите проверку камеры; расположите её на уровне глаз и включите мягкий равномерный свет спереди.',
+        priority: PRIORITY.HIGH,
         category: CATEGORY.LIGHTING
     },
     backlight: {
@@ -153,7 +173,7 @@ const ISSUE_RECOMMENDATIONS = {
         category: CATEGORY.OCCLUSION
     },
     glasses_glare: {
-        message: 'Блики на очках. Поверните голову или измените освещение.',
+        message: 'На очках заметны блики. Измените положение источника света или рассеяйте его; оставьте камеру на уровне глаз.',
         priority: PRIORITY.MEDIUM,
         category: CATEGORY.OCCLUSION
     },
