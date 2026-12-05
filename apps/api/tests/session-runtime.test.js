@@ -289,15 +289,15 @@ describe('quality detector', () => {
     };
 
     assert.equal(detector.update(badPose).raised.length, 0);
-    now += 1200;
+    now += 500;
     assert.equal(detector.update(badPose).raised.length, 0);
-    now += 1400;
+    now += 300;
     assert.equal(detector.update(badPose).raised[0].code, 'head_pose');
 
     const goodFrame = {
       face: { detected: true },
       illumination: { status: 'optimal' },
-      pose: { status: 'stable', isStable: true },
+      pose: { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 },
       visibility: { isComplete: true, issues: [] },
     };
     assert.deepEqual(detector.update(goodFrame).resolved, ['head_pose']);
@@ -328,7 +328,7 @@ describe('quality detector', () => {
     const goodFrame = {
       face: { detected: true },
       illumination: { status: 'optimal' },
-      pose: { status: 'stable', isStable: true },
+      pose: { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 },
     };
     const lowSkin = {
       faceVisibility: { isComplete: false, issues: ['low_skin_visibility'] },
@@ -366,7 +366,7 @@ describe('quality detector', () => {
     const goodFrame = {
       face: { detected: true },
       illumination: { status: 'optimal' },
-      pose: { status: 'stable', isStable: true },
+      pose: { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 },
     };
 
     assert.equal(detector.update(goodFrame, null, now, { cameraFps: 8 }).raised.length, 0);

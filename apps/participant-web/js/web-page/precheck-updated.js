@@ -1,7 +1,7 @@
 // Фаза 1.1: pre-check как gate (paper Table 1) — sessionData.precheck.pass_fail / fail_reason
 import { participantDebug as dbg, participantDebugError as dbgErr } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
 import { state, LOCAL_ANALYSIS_CONFIG } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261127-maskrows1';
+import { translations } from '../../translations.js?v=20261204-capacity1';
 import { measureCameraFPS } from './camera.js?v=20261104-4';
 import { protocolCameraConstraints } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { getFramePixels } from '../session-runtime/frame-pixels.mjs';
@@ -9,13 +9,13 @@ import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=
 import { PrecheckWindow } from '../session-runtime/precheck-window.mjs';
 import { FrameLatency, assessFrameHeadroom } from '../session-runtime/frame-latency.mjs?v=20261127-maskrows1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
-import { getDistanceStatus, precheckPoseStatus } from '../precheck-status.mjs';
+import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261204-capacity1';
 import {
     captureHeadPoseReference,
     resetHeadPoseReference,
     setHeadPoseGuideMode,
     updateHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261103-1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
 
 let _precheckFrameLogN = 0;
 let precheckSetup = null;
@@ -101,9 +101,9 @@ function ensurePrecheckLayoutStyles() {
     style.textContent = `
       .precheck-container { display:flex; flex-direction:column; gap:14px; }
       .camera-preview { position:relative; width:100%; aspect-ratio:4/3; max-height:62vh; border:1px solid var(--stroke, var(--border)); border-radius:16px; overflow:hidden; background:#0a0a0f; }
-      #precheckVideo { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block; }
+      #precheckVideo { width:100%; height:100%; object-fit:contain; transform:scaleX(-1); display:block; }
       #overlayCanvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-      .face-guide { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:36%; height:54%; border:3px solid rgba(16,185,129,.75); border-radius:10px; pointer-events:none; }
+      .face-guide { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:${PRECHECK_FRAMING_LIMITS.guideWidth * 100}%; height:${PRECHECK_FRAMING_LIMITS.guideHeight * 100}%; border:3px solid rgba(16,185,129,.75); border-radius:10px; pointer-events:none; }
       .guide-text { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); color:#fff; font-size:13px; text-shadow:0 1px 2px rgba(0,0,0,.7); }
       .indicators { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
       .indicator { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--stroke, var(--border)); border-radius:12px; background:var(--card-bg); }
@@ -186,6 +186,7 @@ async function preparePrecheck(setup) {
     resetHeadPoseReference();
     setHeadPoseGuideMode('precheck');
     state.runtime.headPoseReference = null;
+    state.runtime.precheckStablePoseFrames = [];
 
     const startPrecheckBtn = document.getElementById('startPrecheckBtn');
     const startCalibBtn = document.getElementById('startCalibBtn');
@@ -410,6 +411,7 @@ function getPrecheckFailReason(hasFailed) {
     if (!hasFailed) return null;
     if (hasPrecheckAnalysisError(state.runtime.precheckData)) return 'technical_analysis_failed';
     const s = state.indicatorsStatus;
+    if (state.runtime.precheckData?.face?.detected === false) return 'face_not_found';
     const distance = getDistanceStatus(state.runtime.precheckData);
     if (distance.failed) return 'distance_out_of_range';
     if (s.illumination === 'failed') return 'low_light';
@@ -462,6 +464,7 @@ export function checkAllIndicators() {
         state.runtime.successFrames++;
     } else {
         state.runtime.successFrames = 0;
+        state.runtime.precheckStablePoseFrames = [];
     }
     
     const profile = resolveSignalProfile(state.runtime.invitationProtocolDefinition);
@@ -477,13 +480,22 @@ export function checkAllIndicators() {
         });
         isConsistentSuccess = gate.passed;
     }
-    if (isConsistentSuccess && !state.runtime.headPoseReference) {
-        state.runtime.headPoseReference = captureHeadPoseReference(state.runtime.precheckData);
-    }
-
     // Фаза 1.1: gate — записываем в sessionData.precheck для калибровки и отчётов
     const cadence = renderCameraCadence(state.sessionData.tech.cameraFPS, Boolean(precheckSetup && !precheckAnalysisRun));
     const pass_fail = allPassed && isConsistentSuccess && !cadence.blocked;
+    const frame = state.runtime.precheckData;
+    if (allPassed && !state.runtime.headPoseReference && Number.isFinite(frame?.timestamp)) {
+        const history = state.runtime.precheckStablePoseFrames ||= [];
+        if (!history.length || frame.timestamp > history.at(-1).timestamp) {
+            // Keep only geometry; the frame can own transient shared pixels.
+            history.push({ timestamp: frame.timestamp, pose: frame.pose, face: frame.face });
+            if (history.length > 5) history.shift();
+        }
+    }
+    if (pass_fail && !state.runtime.headPoseReference) {
+        state.runtime.headPoseReference = captureHeadPoseReference(frame, state.runtime.precheckStablePoseFrames);
+        state.runtime.precheckStablePoseFrames = [];
+    }
     const fail_reason = pass_fail ? null : cadence.blocked && allPassed ? 'camera_fps_low' : getPrecheckFailReason(hasFailed);
     state.sessionData.precheck = {
         pass_fail,
@@ -600,6 +612,7 @@ export function resetIndicatorsToWaiting() {
     state.runtime.successFrames = 0;
     state.runtime.precheckGate = null;
     state.runtime.headPoseReference = null;
+    state.runtime.precheckStablePoseFrames = [];
     resetHeadPoseReference();
     
     const guideText = document.querySelector('.guide-text');
@@ -642,6 +655,10 @@ export function collectTips() {
             tips.push(translations[state.currentLang].tip_light_dark);
         } else if (state.runtime.precheckData.illumination.status === 'too_bright') {
             tips.push(translations[state.currentLang].tip_light_bright);
+        } else {
+            tips.push(state.currentLang === 'ru'
+                ? 'Не затемняйте комнату. Рассеяйте или переместите прямой свет, уберите боковые тени и блики, равномерно осветите кожу вокруг глаз.'
+                : 'Do not darken the room. Diffuse or reposition direct light, remove side shadows and glare, and evenly light the skin around the eyes.');
         }
     }
     
@@ -773,7 +790,7 @@ export function updateIlluminationIndicator(data) {
         return;
     }
     
-    progressBar.style.width = data.value + '%';
+    progressBar.style.width = (Number.isFinite(data.value) ? Math.max(0, Math.min(100, data.value)) : 0) + '%';
     
     let statusText, indicatorClass;
     switch(data.status) {
@@ -784,9 +801,23 @@ export function updateIlluminationIndicator(data) {
                 : tt('status_too_bright');
             indicatorClass = 'failed';
             break;
-        default: 
+        case 'optimal':
             statusText = tt('status_optimal');
             indicatorClass = 'passed';
+            break;
+        case 'uneven':
+        case 'eye_shadow':
+        case 'glare':
+            statusText = ({
+                uneven: state.currentLang === 'ru' ? 'Неравномерный свет' : 'Uneven lighting',
+                eye_shadow: state.currentLang === 'ru' ? 'Тени вокруг глаз' : 'Shadows around eyes',
+                glare: state.currentLang === 'ru' ? 'Засвет на лице' : 'Face glare'
+            })[data.status];
+            indicatorClass = 'failed';
+            break;
+        default:
+            statusText = state.currentLang === 'ru' ? 'Освещение не проверено' : 'Lighting not verified';
+            indicatorClass = 'failed';
     }
     if (typeof statusText === 'undefined') {
         const missingKey = data.status === 'too_dark' ? 'status_too_dark'
@@ -872,43 +903,39 @@ export function updatePoseIndicator(data) {
         return;
     }
     
-    let progressValue, statusText, indicatorClass;
+    const poseStatus = precheckPoseStatus(data);
+    const measuredStatus = poseStatus === 'passed' ? 'stable'
+        : data.status === 'stable' ? 'unknown' : data.status;
+    let progressValue, statusText;
     
-    switch(data.status) {
+    switch(measuredStatus) {
         case 'no_face':
             progressValue = 0;
             statusText = tt('status_no_face');
-            indicatorClass = 'failed';
             break;
         case 'partial_face':
             progressValue = 30;
             statusText = tt('status_partial_face');
-            indicatorClass = 'failed';
             break;
         case 'off_center':
             progressValue = 50;
             statusText = tt('status_off_center');
-            indicatorClass = 'failed';
             break;
         case 'tilted':
             progressValue = 60;
             statusText = tt('status_tilted');
-            indicatorClass = 'failed';
             break;
         case 'unstable':
             progressValue = 70;
             statusText = tt('status_unstable');
-            indicatorClass = 'failed';
             break;
         case 'stable':
             progressValue = 100;
             statusText = tt('status_stable');
-            indicatorClass = 'passed';
             break;
         default:
             progressValue = 0;
             statusText = tt('status_checking');
-            indicatorClass = 'pending';
     }
     if (typeof statusText === 'undefined') {
         const keyByStatus = {
@@ -924,8 +951,8 @@ export function updatePoseIndicator(data) {
     
     progressBar.style.width = progressValue + '%';
     statusEl.textContent = statusText;
-    indicator.className = `indicator ${indicatorClass}`;
-    state.indicatorsStatus.pose = precheckPoseStatus(data);
+    indicator.className = `indicator ${poseStatus}`;
+    state.indicatorsStatus.pose = poseStatus;
 }
 
 export function updateVisibilityIndicator(data) {

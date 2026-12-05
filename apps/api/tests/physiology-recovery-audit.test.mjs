@@ -19,6 +19,17 @@ function collector() {
     } };
 }
 
+test('only the newly evaluated raw HR candidate reaches the diagnostic path', () => {
+    const { c, frame } = collector();
+    const value = { bpmRaw: 118, bpm: 78, bpmSmoothed: 81, confidence: .6, published: false };
+    const row = frame(0, value);
+    assert.equal(row.hrCandidateBpm, 118);
+    assert.equal(row.published, false);
+    assert.equal(c.lastSample.hrCandidateBpm, undefined);
+    assert.equal(frame(100, null), null);
+    assert.equal(frame(200, { bpm: 78, confidence: .9, published: false }).hrCandidateBpm, undefined);
+});
+
 test('intervals reject held, rejected and low-confidence respiration even if a plausible number survives', () => {
     for (const invalid of [{ respHeld: true }, { respPublished: false }, { respConf: .19 }, { respConf: null }]) {
         const x = new PhysiologyIntervals();
@@ -106,7 +117,10 @@ test('confirmation cannot span a camera gap or a failed processing call', () => 
         for (let i = 0; i < 7; i++) assert.equal(frame(i * 100, high).published, false);
         if (failure === 'error') {
             c.engine.update = () => { throw new Error('injected'); };
-            assert.equal(frame(700, high), null);
+            const failed = frame(700, high);
+            assert.equal(failed.published, false);
+            assert.equal(failed.bpm, null);
+            assert.equal(failed.publicationReason, 'heart_module_error');
             c.engine.update = () => high;
         }
         assert.equal(frame(failure === 'gap' ? 10000 : 800, high).published, false);

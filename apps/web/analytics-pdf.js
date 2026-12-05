@@ -151,6 +151,7 @@
           stage.innerHTML = html;
           const svg = stage.querySelector('svg.ax-chart');
           if (!svg) return;
+          if (!source.showHistogramDots?.(id)) svg.querySelector('.ax-histogram-observations')?.remove();
           const series = stage.querySelector('[data-chart-series]')?.selectedOptions[0]?.textContent?.trim();
           if (series) note += ' ' + tr('Показано: ', 'Shown: ') + series + '.';
           if (/первые 32|first 32|первые 500|first 500/i.test(svg.querySelector('desc')?.textContent || '')) note += ' ' + tr('График показывает часть наблюдений; ограничение детализации указано в полном экспорте.', 'The chart shows a subset of observations; detail limits are recorded in the full export.');
@@ -159,7 +160,7 @@
           svg.querySelectorAll('.ax-chart-note').forEach(node => node.remove());
           addFigure(svg, caption || h.title(id), note || '');
         };
-        const perSession = tr('Столбец показывает число оценок в интервале. Точка — одна сессия. Повторные сессии одного участника не являются независимыми.', 'Each bar counts estimates in a bin. Each dot is one session. Repeat sessions from one participant are not independent.');
+        const perSession = tr('Столбец показывает число оценок в интервале. Если включены точки, каждая соответствует одной сессии. Повторные сессии одного участника не являются независимыми.', 'Each bar counts estimates in a bin. If dots are shown, each represents one session. Repeat sessions from one participant are not independent.');
         if (source.tab === 'data-quality') {
           addModule('Q1', h.title('Q1'), tr('Только зарегистрированные в системе сессии.', 'Registered sessions only.'));
           addModule('Q5', h.title('Q5'), tr('Наличие данных не подтверждает точность измерений.', 'Availability does not establish measurement accuracy.'));

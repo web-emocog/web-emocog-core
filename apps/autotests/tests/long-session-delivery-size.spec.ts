@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test('413 retains the frozen final packet through reload, then retries it unchanged', async ({ page, baseURL }) => {
   let fixed = false, uploads = 0, firstBody = '';
@@ -19,12 +20,12 @@ test('413 retains the frozen final packet through reload, then retries it unchan
   await page.goto(baseURL + '/apps/web/researcher.html?analyticsPreview=1#/overview');
   const before = await page.evaluate(async () => {
     const base = location.origin + '/apps/participant-web/js/session-runtime/';
-    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261130-fpsaudit1');
+    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261204-capacity1');
     const { SessionCheckpointStore } = await import(base + 'checkpoint-store.mjs');
     const { persistenceErrorCode, persistenceMessage } = await import(base + 'persistence-ui.mjs?v=20261130-size1');
-    const { MAX_INGEST_BODY_BYTES } = await import(base + 'long-session-build-limits.mjs?v=20261130-size1');
-    const { CheckpointBuilder } = await import(base + 'checkpoint-builder.mjs?v=20261130-size1');
-    const { FrameScheduling } = await import(base + 'frame-scheduling.mjs?v=20261130-fpsaudit1');
+    const { MAX_INGEST_BODY_BYTES } = await import(base + 'long-session-build-limits.mjs?v=20261204-capacity1');
+    const { CheckpointBuilder } = await import(base + 'checkpoint-builder.mjs?v=20261204-capacity1');
+    const { FrameScheduling } = await import(base + 'frame-scheduling.mjs?v=20261201-recovery1');
     const scheduling = new FrameScheduling(0);
     scheduling.source(1, 1); scheduling.start(2); scheduling.complete(12);
     const data = { schemaVersion: 'session_feature.v1', ids: { session: 'synthetic-browser-413', invitationCode: 'synthetic-only' },
@@ -53,7 +54,7 @@ test('413 retains the frozen final packet through reload, then retries it unchan
   expect(before.unchanged).toBe(true);
   expect(before.mode).toBe('indexeddb');
   expect(before.bytes).toBeGreaterThan(2 * 1024 ** 2);
-  expect(before.limit).toBe(4 * 1024 ** 2);
+  expect(before.limit).toBe(24 * 1024 ** 2);
   expect(before.checkpointLimit).toBe(before.limit);
   expect(uploads).toBe(1);
   await page.reload();
@@ -61,7 +62,7 @@ test('413 retains the frozen final packet through reload, then retries it unchan
   const after = await page.evaluate(async () => {
     const base = location.origin + '/apps/participant-web/js/session-runtime/';
     const { SessionCheckpointStore } = await import(base + 'checkpoint-store.mjs');
-    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261130-fpsaudit1');
+    const { sendSessionFeature } = await import(base + 'ingest-transport.mjs?v=20261204-capacity1');
     const store = new SessionCheckpointStore();
     const restored = await store.load('synthetic-browser-413');
     const saved = restored.sessionData.pendingFinalUpload;
@@ -74,4 +75,34 @@ test('413 retains the frozen final packet through reload, then retries it unchan
   });
   expect(after).toEqual({ ok: true, count: 2500, unchanged: true, restoredStatus: 413, diagnosticFrames: 1 });
   expect(uploads).toBe(2);
+});
+
+test('the full-size participant result survives IndexedDB and a full JSON download', async ({ page, baseURL }) => {
+  await page.route('http://127.0.0.1:3000/**', route => route.fulfill({ status: 401, json: {} }));
+  await page.goto(baseURL + '/apps/participant-web/mvp_with_precheck_1-updated.html');
+  await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.participantShellReady === true);
+  const ready = await page.evaluate(async () => {
+    const root = location.origin + '/apps/';
+    const { capacitySession } = await import(root + 'api/tests/fixtures/capacity-session.mjs');
+    const { SessionCheckpointStore } = await import(root + 'participant-web/js/session-runtime/checkpoint-store.mjs');
+    const input = capacitySession();
+    const options = { databaseName: 'wecog-capacity-e2e', sessionStorage: null };
+    const writer = new SessionCheckpointStore(options);
+    await writer.save(input.ids.session, input, { state: 'completed' });
+    const reader = new SessionCheckpointStore(options);
+    const stored = await reader.load(input.ids.session);
+    Object.assign((window as any).__WECOG_STATE__.sessionData, stored.sessionData);
+    return writer.lastPersistenceMode;
+  });
+  expect(ready).toBe('indexeddb');
+  const pending = page.waitForEvent('download');
+  await page.evaluate(() => (window as any).downloadData());
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('session_synthetic-capacity.json');
+  const body = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(body.cognitiveResults).toHaveLength(5000);
+  expect(body.experimentMeta.presentationPlan.actual).toHaveLength(5000);
+  expect(body.physiologyIntervals.physiologySeries.heartRate.chunks).toHaveLength(192);
+  expect(body.physiologyIntervals.physiologySeries.respiration.chunks).toHaveLength(192);
+  expect(body.physiologyIntervals.gapLog.spans).toHaveLength(2000);
 });

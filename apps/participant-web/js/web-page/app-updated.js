@@ -16,16 +16,16 @@ import {
     updateFinalStepWithQC,
     stopPreCheckOnLeave,
     downloadData
-} from './ui-updated.js?v=20261130-fpsaudit1';
+} from './ui-updated.js?v=20261204-capacity1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261130-fpsaudit1';
+import { startPreCheck } from './precheck-updated.js?v=20261204-capacity1';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261130-fpsaudit1';
+} from './tests-updated.js?v=20261204-capacity1';
 
 import {
     deriveInvitationHubMetrics,
@@ -33,8 +33,8 @@ import {
     getParticipantShell
 } from './protocol-invite-utils.js?v=20260915-1';
 
-import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261130-fpsaudit1';
+import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261204-capacity1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -44,7 +44,8 @@ import { createInvitationRequestPool, pinnedInvitationContentUrl } from '../sess
 import { fetchMediaWithDeadline } from '../session-runtime/media-preload.mjs?v=20261110-integration1';
 import { createBlockMediaPreparation, invitationMediaDescriptor, invitationMediaScope } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { appendGazeHistory } from '../session-runtime/gaze-history.mjs?v=20261130-fixations1';
+import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/gaze-history.mjs?v=20261204-capacity1';
+import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { mediaContentRect } from './stimulus-geometry.mjs?v=20261025-1';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';
 import {
@@ -367,6 +368,8 @@ export function handleEyeSignalUpdate(signalData) {
 }
 
 window.handleEyeSignalUpdate = handleEyeSignalUpdate;
+window.getWecogLiveEyeEvents = () => ({ gaze: liveGazeMovementSnapshot(state.sessionData, state.runtime),
+    recentBlinks: liveBlinkSnapshot(state.sessionData.eyeSignals) });
 
 export function getActiveInvitationParticipantShell() {
     if (state.runtime?.invitationParticipantShell) {

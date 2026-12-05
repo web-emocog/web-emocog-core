@@ -40,6 +40,7 @@ const oldDependencies = [
   linked(pipeline, 'neutral-calibration.mjs'),
   linked('apps/participant-web/js/web-page/app-updated.js', 'index.js'),
 ];
+const oldPipelineUrl = linked('apps/participant-web/js/session-runtime/index.js', 'frame-pipeline.js');
 const entries = [
   { page: developer, name: 'emotion-test.js', button: '#startBtn', video: '#video' },
   { page: participant, name: 'app-updated.js', button: '#startPrecheckBtn', video: '#precheckVideo' },
@@ -168,6 +169,10 @@ try {
                 && !resources.includes(oldUrl), `Changed mask processor remained cached after upgrading: ${path}`);
             }
           }
+          if (!oldFile(pipeline).equals(await readFile(join(root, pipeline)))) {
+            assert.ok(resources.some(url => url.split('?')[0] === '/' + pipeline && url !== oldPipelineUrl)
+              && !resources.includes(oldPipelineUrl), 'Changed frame pipeline remained cached after upgrading');
+          }
           const methods = await page.evaluate(async () => {
             const pipelineUrl = performance.getEntriesByType('resource').map(resource => resource.name)
               .find(name => new URL(name).pathname.endsWith('/session-runtime/frame-pipeline.js'));
@@ -178,8 +183,8 @@ try {
               state: { sessionData: {}, runtime: { invitationProtocolDefinition: definition } } });
             return { heartRate: pipeline.bpm.heartRateMethod, respiration: pipeline.bpm.respirationMethod };
           });
-          assert.deepEqual(methods, { heartRate: 'chrom', respiration: 'motion' },
-            'A warm cache must not silently substitute legacy physiology methods');
+          assert.deepEqual(methods, { heartRate: 'pos_candidates', respiration: 'torso' },
+            'The upgraded participant must keep the fixed physiology pair even with cached legacy settings');
         }
         console.log(`PASS ${entry.name} (${warmEntries ? 'warm entries and dependencies' : 'warm dependencies'})`);
       }

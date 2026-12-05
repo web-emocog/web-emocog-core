@@ -12,7 +12,7 @@ test('a closure interrupted by a 350ms frame gap is not a measured blink', async
   const result = buildAttentionMetrics({ eyeSignals }).global;
   assert.equal(result.blinkDynamics.blinkCount, 0);
   assert.equal(result.perclos.episodes.count, 0);
-  assert.equal(result.meta.algorithmVersion, '2.4.0');
+  assert.equal(result.meta.algorithmVersion, '2.5.0');
   assert.equal(result.meta.maxEyeIntervalMs, 250);
 });
 test('a discontinuity does not carry closure confirmation or baseline into a later segment', async () => {
@@ -53,7 +53,9 @@ test('rejected or half-missing corrected gaze cannot fall back to display coordi
   const { buildAttentionMetrics } = await load();
   for (const patch of [{ valid: false }, { correctedX: null }, { correctedY: null }]) {
     const eyeTracking = [0, 50, 100, 150].map(t => gaze(t, { x: 500, y: 350, ...patch }));
-    assert.equal(buildAttentionMetrics({ eyeTracking }).global.saccadesAndFixations.fixationCount, 0);
+    const result = buildAttentionMetrics({ eyeTracking }).global;
+    assert.equal(result.saccadesAndFixations.fixationCount, null);
+    assert.equal(result.gazeDurationMs, 0);
   }
   const legacy = [0, 50, 100, 150].map(t => ({ t, x: 500, y: 350, screenWidth: 1000, screenHeight: 700 }));
   assert.equal(buildAttentionMetrics({ eyeTracking: [null, 1, 'bad', ...legacy] }).global.saccadesAndFixations.fixationCount, 1);

@@ -83,10 +83,12 @@ test('zero, negative, nonfinite, fractional and overflow durations/repetitions c
   assert.ok(codes(inspect(p)).includes('timing_invalid'));
 });
 
-test('trial count expands repetitions without allocation; boundary allows 5000, warns about retries, rejects 5001', () => {
-  const p = base(); p.blocks[0].trials[0].repetitions = 5000;
+test('publication reserves room for three attempts within the 5000-record hard limit', () => {
+  const p = base(); p.blocks[0].trials[0].repetitions = 1666;
   assert.equal(inspect(p).ok, true);
-  assert.ok(inspect(p).warnings.some(item => item.code === 'retry_payload_capacity'));
+  p.blocks[0].trials[0].repetitions = 1667;
+  assert.ok(codes(inspect(p)).includes('retry_payload_capacity'));
+  p.blocks[0].trials[0].repetitions = 5000;
   p.blocks[0].trials.push({ stimulusId: 'std_simple_black_square', duration: 1000 });
   assert.ok(codes(inspect(p)).includes('trial_limit'));
   p.blocks = Array.from({ length: 201 }, (_, i) => ({ id: String(i), type: 'instruction' }));

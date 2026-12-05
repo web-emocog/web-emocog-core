@@ -159,13 +159,18 @@ test('maximum-context fixation details cannot make the standard gaze packet exce
 test('continuous physiology has bounded storage and fresh-only full-session statistics', async () => {
   const { ContinuousBpmCollector } = await load('session-runtime/continuous-bpm.js');
   let output = { published: true, bpmPublished: 80, confidence: .9, features: { respRate: 12, respConf: .9 } };
+  let emittedAt = -Infinity;
   const collector = new ContinuousBpmCollector();
   Object.assign(collector, { ready: true, canvas: {}, context: { drawImage() {}, getImageData() { return {}; } },
-    engine: { update() { return output; } } });
+    engine: { update({ timestampMs }) {
+      if (timestampMs - emittedAt < 500) return null;
+      emittedAt = timestampMs;
+      return output;
+    } } });
   const frame = { videoWidth: 10, videoHeight: 10 }, landmarks = Array.from({ length: 478 }, () => ({ x: .5, y: .5 }));
-  for (let i = 0; i < 8000; i++) collector.process(frame, landmarks, i * 500);
+  for (let i = 0; i < 8000 * 5; i++) collector.process(frame, landmarks, i * 100);
   output = { published: false, bpmPublished: 80, confidence: .1, publishReason: 'hold_last', features: { respRate: 12, respConf: .1 } };
-  for (let i = 0; i < 20; i++) collector.process(frame, landmarks, (8000 + i) * 500);
+  for (let i = 0; i < 20 * 5; i++) collector.process(frame, landmarks, 8000 * 500 + i * 100);
   const result = collector.finalize();
   assert.equal(result.sampleCount, 8020);
   assert.equal(result.validSampleCount, 8000);
@@ -201,7 +206,7 @@ test('duplicate physiology frames are not new measurements and reporter never pu
 test('held high BPM cannot confirm a fresh elevated measurement', async () => {
   const { BpmPublicationGate } = await load('session-runtime/bpm-publication-gate.mjs');
   const gate = new BpmPublicationGate();
-  for (let i = 0; i < 10; i++) assert.equal(gate.evaluate({ bpmPublished: 135, publishReason: 'hold_last', confidence: .9 }).held, true);
+  for (let i = 0; i < 10; i++) assert.equal(gate.evaluate({ bpmPublished: 135, publishReason: 'hold_last', confidence: .9 }).accepted, false);
   assert.equal(gate.evaluate({ published: true, bpmPublished: 135, confidence: .9 }).accepted, false);
 });
 

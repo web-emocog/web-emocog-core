@@ -182,6 +182,8 @@ function extractRespirationMetrics(payload) {
   };
 }
 
+const { reportedBlinkCount } = require('../proxy_metrics/blink-count');
+
 function extractProxyMetrics(payload, qcSummary, qcComputed) {
   const p = payload && typeof payload === 'object' ? payload : {};
   const respiration = extractRespirationMetrics(p);
@@ -216,7 +218,8 @@ function extractProxyMetrics(payload, qcSummary, qcComputed) {
   })();
   const omissionsPct = roundTo(omissionsFromBlocks ?? omissionsFromTrials, 2);
 
-  const blinkCount = roundTo(
+  const blinkCount = reportedBlinkCount(p);
+  const legacyBlinkScalar = roundTo(
     average(blocks.map(b => toFinite(b.blinks))) ??
       toFinite(attGlobal.blinkDynamics && attGlobal.blinkDynamics.blinkCount),
     2
@@ -278,7 +281,7 @@ function extractProxyMetrics(payload, qcSummary, qcComputed) {
     attention_score: attentionScore,
     mean_rt_ms: meanRtMs,
     omissions_pct: omissionsPct,
-    blink_count: blinkCount,
+    blink_count: blinkCount.value,
     bpm_mean: bpmMean,
     rppg_sample_count: rppgSampleCount,
     respiration_rate_mean: respiration.respiration_rate_mean,
@@ -287,6 +290,9 @@ function extractProxyMetrics(payload, qcSummary, qcComputed) {
     respiration_sample_count: respiration.respiration_sample_count,
     respiration_available: respiration.respiration_available,
     payload: {
+      blink_count_method: 'reported_count.v2',
+      blink_count_scope: blinkCount.scope,
+      legacy_blink_scalar: legacyBlinkScalar,
       emot_cog_index: emotCogIndex,
       engagement_index: engagement,
       stress_proxy_index: stressProxy,

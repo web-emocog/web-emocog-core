@@ -3,6 +3,11 @@ export const PRESENTATION_PLAN_VERSION = 'presentation_plan.v1';
 export const PRESENTATION_RNG_VERSION = 'mulberry32.v1';
 export const PLAN_LIMITS = Object.freeze({ blocks: 200, trials: 5000, presentations: 5000 });
 const fail = code => { throw new Error(code); };
+export function sessionPresentationId(sequence) {
+    if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > PLAN_LIMITS.presentations)
+        fail('presentation_plan_actual_limit');
+    return `p:${sequence}`;
+}
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const text = value => value == null ? null : String(value);
 const duration = (value, fallback) => {

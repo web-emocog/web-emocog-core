@@ -1,6 +1,6 @@
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261122-validtime1';
-import { buildCheckpointHeatmaps } from './gaze-history.mjs?v=20261130-fixations1';
-import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261025-2';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261204-capacity1';
+import { buildCheckpointHeatmaps, attachMovementSummary } from './gaze-history.mjs?v=20261204-capacity1';
+import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { isCheckpointRequest, isLegacyCheckpointRequest } from './checkpoint-messages.mjs?v=20261025-1';
 
 // This module must never install a window-level message handler.
@@ -23,6 +23,7 @@ if (typeof DedicatedWorkerGlobalScope !== 'undefined' && self instanceof Dedicat
                 source.perclosSummary = source.attentionMetrics?.global?.perclos || source.perclosSummary;
             }
             const packet = buildAggregatesPayload(source, { forIngest: true });
+            attachMovementSummary(packet, source);
             if (source.activeMeasurementBackup) delete packet.rt_alignment;
             self.postMessage({ ...reply, packet });
         } catch (_) { self.postMessage({ ...reply, error: 'checkpoint_prepare_failed' }); }

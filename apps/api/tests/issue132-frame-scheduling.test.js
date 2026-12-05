@@ -15,6 +15,7 @@ for (const { fps, latency, minimum } of [
   const profile = await import('../../participant-web/js/session-runtime/protocol-profile.mjs');
   const latencyStats = await import('../../participant-web/js/session-runtime/frame-latency.mjs');
   const schedulingStats = await import('../../participant-web/js/session-runtime/frame-scheduling.mjs');
+  const { ACTIVE_PHYSIOLOGY_METHODS } = await import('../../shared/physiology-methods.mjs');
   const saved = { performance: global.performance, window: global.window,
     setTimeout: global.setTimeout, clearTimeout: global.clearTimeout };
   let now = 0, sequence = 0, callback, processed = 0, concurrent = 0, peak = 0;
@@ -27,7 +28,7 @@ for (const { fps, latency, minimum } of [
   // Run the real orchestrator with I/O adapters stubbed; no DOM/model inference.
   const context = vm.createContext({ performance: global.performance, setTimeout: global.setTimeout,
     clearTimeout: global.clearTimeout, window: {}, Date, observeVideoFrames, ...profile, ...latencyStats, ...schedulingStats,
-    ContinuousBpmCollector: class {}, ContinuousBodyPoseCollector: class {},
+    ACTIVE_PHYSIOLOGY_METHODS, ContinuousBpmCollector: class {}, ContinuousBodyPoseCollector: class {},
     NeutralCalibration: class { reset() {} },
     SessionQualityDetector: class { reset() {} }, startEmotionSession() {}, endEmotionSession() {},
     getEmotionSummary() {}, updateHeadPoseGuide() {}, extractEyeSignalSample() { return null; } });

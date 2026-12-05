@@ -6,6 +6,7 @@ const { sessionVersion, resolveProtocolVersion } = require('./protocol-versions'
 
 const ANALYTICS_BACKEND_VERSION = 'analytics-api-1.3.0';
 const QC_RULES_VERSION = 'qc-rules-1.1.0';
+const MAX_SNAPSHOT_INPUT_BYTES = 64 * 1024 * 1024;
 
 function stableJson(value) {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
@@ -132,6 +133,8 @@ function sessionMatchesQuery(row, query) {
   if (filters.dateTo && (!row.started_at || new Date(row.started_at) > new Date(filters.dateTo))) {
     reasons.push('date_after_range');
   }
+  if ((row.features_outside_date && (filters.dateFrom || filters.dateTo))
+    || (row.features_outside_version && reasons.includes('protocol_version_filter'))) return reasons;
   const gaze = gazeSummary(row.features_payload);
   if (filters.minValidFraction != null) {
     if (!gaze || !Number.isFinite(gaze.validFraction)) reasons.push('gaze_valid_fraction_missing');
@@ -180,27 +183,50 @@ async function loadProtocol(queryable, projectId, protocolId) {
   return result.rows[0] || null;
 }
 
-async function loadCandidateSessions(queryable, projectId, protocolId, { lock = false, includedIds = null } = {}) {
+async function loadCandidateSessions(queryable, projectId, protocolId,
+    { lock = false, includedIds = null, refs = null, featureRef = null, dateFrom = null, dateTo = null, version = null } = {}) {
+  const dateMatches = 'COALESCE(($7::timestamptz IS NULL OR s.started_at >= $7) AND ($8::timestamptz IS NULL OR s.started_at <= $8), FALSE)';
+  const versionMatches = "($9::text IS NULL OR $9 = CASE WHEN i.publication_version IS NOT NULL THEN 'publication:' || i.publication_version WHEN s.invitation_id IS NOT NULL THEN 'invitation:' || s.invitation_id ELSE 'legacy' END)";
+  const includeFeatures = `(($5::text IS NULL OR s.id::text = $5 OR s.session_id::text = $5) AND ${dateMatches} AND ${versionMatches})`;
   const result = await queryable.query(
-    `SELECT s.id, s.session_id,
+    `WITH candidates AS MATERIALIZED (
+       SELECT s.* FROM sessions s
+       WHERE s.project_id = $1 AND s.protocol_id = $2
+         AND ($3::integer[] IS NULL OR s.id = ANY($3))
+         AND ($4::text[] IS NULL OR s.id::text = ANY($4) OR s.session_id::text = ANY($4))
+       ORDER BY s.started_at ASC NULLS LAST, s.id ASC
+       LIMIT 2001${lock ? ' FOR SHARE OF s' : ''}
+     ), budget AS (
+       SELECT COUNT(*) AS candidate_count,
+           SUM(CASE WHEN ${versionMatches} THEN COALESCE(octet_length(i.protocol_definition::text), 0)::bigint ELSE 0 END
+             + CASE WHEN ${includeFeatures} THEN COALESCE(octet_length(f.payload::text), 0)::bigint
+               + COALESCE(octet_length(q.payload::text), 0) ELSE 0 END) > $6::bigint AS over_budget
+       FROM candidates s
+       LEFT JOIN invitations i ON i.id = s.invitation_id
+       LEFT JOIN session_qc_summary q ON q.session_id = s.id
+       LEFT JOIN session_features f ON f.session_id = s.id
+     )
+     SELECT s.id, s.session_id,
             COALESCE(s.participant_id, NULLIF(f.payload->'ids'->>'participantAlias', '')) AS participant_id,
             s.project_id, s.protocol_id,
             s.started_at, s.stopped_at, s.updated_at,
             q.qc_score, q.validity AS qc_validity, q.fail_reasons,
-            q.payload AS qc_payload, q.updated_at AS qc_updated_at,
-            f.payload AS features_payload, f.updated_at AS features_updated_at,
-            s.invitation_id, i.publication_version, i.protocol_definition,
-            s.participant_id AS participant_key
-     FROM sessions s
+            CASE WHEN ${includeFeatures} AND NOT budget.over_budget AND budget.candidate_count <= 2000 THEN q.payload END AS qc_payload,
+            q.updated_at AS qc_updated_at,
+            CASE WHEN ${includeFeatures} AND NOT budget.over_budget AND budget.candidate_count <= 2000 THEN f.payload END AS features_payload,
+            f.updated_at AS features_updated_at, s.invitation_id, i.publication_version,
+            CASE WHEN ${versionMatches} AND NOT budget.over_budget AND budget.candidate_count <= 2000 THEN i.protocol_definition END AS protocol_definition,
+            s.participant_id AS participant_key, budget.over_budget,
+            NOT ${dateMatches} AS features_outside_date, NOT ${versionMatches} AS features_outside_version
+     FROM candidates s CROSS JOIN budget
      LEFT JOIN invitations i ON i.id = s.invitation_id
      LEFT JOIN session_qc_summary q ON q.session_id = s.id
      LEFT JOIN session_features f ON f.session_id = s.id
-     WHERE s.project_id = $1 AND s.protocol_id = $2${includedIds ? ' AND s.id = ANY($3::integer[])' : ''}
-     ORDER BY s.started_at ASC NULLS LAST, s.id ASC
-     LIMIT 2001${lock ? ' FOR SHARE OF s' : ''}`,
-    includedIds ? [projectId, protocolId, includedIds] : [projectId, protocolId]
+     ORDER BY s.started_at ASC NULLS LAST, s.id ASC`,
+    [projectId, protocolId, includedIds, refs, featureRef, MAX_SNAPSHOT_INPUT_BYTES, dateFrom, dateTo, version]
   );
   if (result.rows.length > 2000) throw new HttpError(422, 'This protocol requires paginated analysis: the 2000-session limit was exceeded', 'analytics_session_limit');
+  if (result.rows[0]?.over_budget) throw new HttpError(422, 'The selection contains too much data. Narrow the date range or select fewer sessions.', 'analytics_payload_limit');
   return result.rows;
 }
 
@@ -270,7 +296,11 @@ async function createSnapshot(pool, query, userId) {
     const protocol = await resolveProtocolVersion(client, current, query.protocolVersion);
     // Keep erasure behind this transaction until it can remove the newly saved
     // snapshot too. Lock only sessions, not nullable joined measurement rows.
-    const candidates = await loadCandidateSessions(client, query.projectId, query.protocolId, { lock: true });
+    const refs = query.comparison?.design !== 'independent' && query.filters.sessionIds.length
+      ? query.filters.sessionIds.map(String) : null;
+    const version = /^(publication|invitation):/.test(query.protocolVersion) || query.protocolVersion === 'legacy' ? query.protocolVersion : null;
+    const candidates = await loadCandidateSessions(client, query.projectId, query.protocolId,
+      { lock: true, refs, dateFrom: query.filters.dateFrom, dateTo: query.filters.dateTo, version });
     if (query.comparison?.design === 'independent') {
       const roster = new Set(candidates.filter(row => !sessionMatchesQuery(row, { ...query, comparison: null,
         filters: { ...query.filters, sessionIds: [], participantIds: [], qcMode: 'all', minValidFraction: null, minSignalConfidence: null,
@@ -330,7 +360,7 @@ async function loadSnapshot(pool, snapshotId) {
   return result.rows[0] || null;
 }
 
-async function hydrateSnapshot(pool, snapshotRow, { includedOnly = false } = {}) {
+async function hydrateSnapshot(pool, snapshotRow, { featureRef = null } = {}) {
   if (snapshotRow.versions?.backend !== ANALYTICS_BACKEND_VERSION) {
     throw new HttpError(409, 'Analytics methods changed; apply the selection again', 'analytics_snapshot_stale');
   }
@@ -338,7 +368,7 @@ async function hydrateSnapshot(pool, snapshotRow, { includedOnly = false } = {})
   if (!current) throw new HttpError(409, 'Snapshot protocol is unavailable', 'analytics_snapshot_stale');
   const protocol = await resolveProtocolVersion(pool, current, snapshotRow.query.protocolVersion);
   const allRows = await loadCandidateSessions(pool, snapshotRow.project_id, snapshotRow.protocol_id,
-    { includedIds: includedOnly ? (snapshotRow.included_session_ids || []) : null });
+    { includedIds: snapshotRow.included_session_ids || [], featureRef });
   const ids = new Set((snapshotRow.included_session_ids || []).map(Number));
   const sessionRows = allRows.filter(row => ids.has(Number(row.id)));
   if (sessionRows.length !== ids.size) {

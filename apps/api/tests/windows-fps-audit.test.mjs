@@ -119,12 +119,34 @@ test('changed model loaders and transport owners invalidate their entire public 
         'continuous-body-pose.js', 'frame-pipeline.js', 'frame-scheduling.mjs', 'delegate-probe.mjs',
         'ingest-transport.mjs', 'ingest-validation.mjs', 'ingest-validation-fields.mjs', 'delivery.mjs',
         'data-sender.js', 'researcher-analytics-production.js'];
+    const captureOwners = new Set([
+        'apps/participant-web/js/precheck-analyzer.js',
+        'apps/participant-web/js/face-segmenter.js',
+        'apps/participant-web/js/precheck-analyzer/PrecheckAnalyzer.js',
+        'apps/participant-web/js/face-segmenter/FaceSegmenter.js',
+        'apps/participant-web/js/precheck-analyzer/index.js',
+        'apps/participant-web/js/face-segmenter/index.js',
+        'apps/participant-web/js/session-runtime/vision-worker-client.mjs',
+        'apps/participant-web/js/session-runtime/vision-worker.js',
+        'apps/participant-web/js/session-runtime/continuous-body-pose.js',
+        'apps/participant-web/js/session-runtime/frame-pipeline.js',
+        'apps/participant-web/js/session-runtime/ingest-transport.mjs',
+        'apps/participant-web/js/session-runtime/ingest-validation.mjs',
+        'apps/participant-web/js/session-runtime/ingest-validation-fields.mjs',
+        'apps/participant-web/js/session-runtime/delivery.mjs',
+        'apps/participant-web/js/web-page/data-sender.js',
+        'apps/web/researcher-analytics-production.js',
+    ].map(file => new URL(file, root).href));
     let checked = 0;
     for (const file of manifest.files.filter(file => /\.(?:html|js|mjs)$/.test(file) && !file.includes('/vendor/'))) {
         const source = readFileSync(new URL(file, root), 'utf8');
         for (const [, ref, version] of source.matchAll(/([A-Za-z0-9_./-]+\.(?:mjs|js))\?v=([A-Za-z0-9_.-]+)/g)) {
             if (!owners.some(name => ref === name || ref.endsWith('/' + name))) continue;
-            assert.equal(version, '20261130-fpsaudit1', `${file}: cached ${ref} must not retain old imports`);
+            const target = new URL(ref, new URL(file, root));
+            target.search = ''; target.hash = '';
+            const expected = target.href.endsWith('/apps/web/researcher-analytics-production.js') ? '20261204-coverage2'
+                : captureOwners.has(target.href) ? '20261204-capacity1' : '20261201-recovery1';
+            assert.equal(version, expected, `${file}: cached ${ref} must not retain old imports`);
             checked++;
         }
     }

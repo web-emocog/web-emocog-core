@@ -292,6 +292,16 @@ describe('Protocol persistence and project boundaries', { skip: !process.env.S2_
       respiration: { mean: 14, count: 55, observedMs: 44000 } };
     const physiology = { schemaVersion: 'physiology_intervals.v1', throughMs: 60000, truncated: false,
       minutes: [interval], blocks: [{ ...interval, blockId: 'instruction', attempt: 1, status: 'accepted' }] };
+    const codec = require('../../shared/physiology-series');
+    const hr = new codec.ChannelRecorder('heartRate');
+    const rr = new codec.ChannelRecorder('respiration');
+    for (const [t,rate,c] of [[0,80,.8],[500,80,.8],[1000,90,.5],[1500,100,.9],[2000,110,.8],[2500,120,.21]])
+      hr.record(t, rate, c, 750, 'research.pos_candidate_envelope.v1');
+    for (const [t, rate, c] of [[0,12,0],[1000,14,.12],[2000,16,.22]]) rr.record(t, rate, c, 1500, codec.TORSO_METHOD);
+    physiology.physiologySeries = { schemaVersion: codec.VERSION, heartRate: hr.snapshot(), respiration: rr.snapshot() };
+    physiology.gapLog = { truncated: false, spans: [
+      { channel: 'respiration', startMs: 2000, endMs: 4000, reason: 'chest_out_of_frame' }
+    ] };
     const payload = { schemaVersion: 'session_feature.v1', ids, events: [],
       delivery: { schemaVersion: 'session_delivery.v1', sequence: 1, kind: 'final' },
       lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'completed', status: 'completed',
@@ -323,19 +333,70 @@ describe('Protocol persistence and project boundaries', { skip: !process.env.S2_
     const data = (await response.json()).data;
     const { metrics } = data;
     assert.deepEqual(data.physiologyIntervals, physiology);
-    assert.equal(metrics.length, 9);
+    assert.equal(metrics.length, 13);
     assert.ok(metrics.every(metric => metric.status === 'computed'));
     assert.equal(metrics.find(metric => metric.metricId === 'physiology.respiration_mean').value, 12);
+    assert.deepEqual(['physiology.hr_candidates_all','physiology.hr_candidates_medium','physiology.hr_candidates_high','physiology.rr_saved_series']
+      .map(id => metrics.find(metric => metric.metricId === id).value), [96,91.25,92.5,14]);
     assert.equal(metrics.find(metric => metric.metricId === 'blink.count').value, 0);
     const exported = await (await request(`/analytics/v1/exports?snapshot_id=${snapshot.id}`)).json();
     assert.equal(exported.summary.session.metrics.find(metric => metric.metricId === 'physiology.bpm_mean').value, 80);
     assert.deepEqual(exported.summary.session.physiologyIntervals, physiology);
+    assert.equal(exported.summary.session.metrics.find(m => m.metricId === 'physiology.rr_saved_series').value, 14);
     assert.equal(exported.longData.find(metric => metric.sourceKind === 'physiology_minute'
       && metric.metricId === 'physiology.bpm_mean').coveragePct, 75);
     const csv = await (await request(`/analytics/v1/exports?snapshot_id=${snapshot.id}&format=csv`)).text();
     assert.match(csv, /physiology_block.*coveragePct/);
+    const groupSnapshotResponse = await request('/analytics/v1/snapshots', 'POST', { ...query, mode: 'group' });
+    assert.equal(groupSnapshotResponse.status, 201, await groupSnapshotResponse.clone().text());
+    const groupSnapshot = await groupSnapshotResponse.json();
+    const groupResponse = await request(`/analytics/v1/groups/summary?snapshot_id=${groupSnapshot.id}`);
+    assert.equal(groupResponse.status, 200, await groupResponse.clone().text());
+    const matrix = (await groupResponse.json()).data.physiologyCoverage;
+    assert.equal(matrix.entries.length, 1);
+    assert.deepEqual(matrix.entries[0].heartRate.all, { percent: 4.2, observedMs: 2500, measuredDurationMs: 60000, partial: false });
+    assert.deepEqual(matrix.entries[0].respiration, { percent: 3.3, observedMs: 2000, measuredDurationMs: 60000, partial: false });
+    assert.equal((await request(`/analytics/v1/groups/summary?snapshot_id=${groupSnapshot.id}`, 'GET', undefined, 'outsider')).status, 404);
     assert.equal((await request(endpoint, 'GET', undefined, 'outsider')).status, 404);
     assert.equal((await request(`/analytics/v1/exports?snapshot_id=${snapshot.id}`, 'GET', undefined, 'outsider')).status, 404);
+  });
+
+  it('bounds aggregate analytics payload memory while a narrow session report still works', async () => {
+    const protocol = await create('Bounded report data');
+    const invitation = await (await request('/invitations', 'POST', { protocol_id: protocol.id })).json();
+    const ids = [];
+    for (let i = 0; i < 8; i++) {
+      const { rows } = await pool.query(`INSERT INTO sessions(session_id,project_id,protocol_id,invitation_id,participant_id,started_at,stopped_at)
+        VALUES($1,$2,$3,$4,$5,$6,NOW()) RETURNING id`, [randomUUID(), projectId, protocol.id, invitation.id,
+        'synthetic-' + i, i ? '2026-01-01T10:00:00Z' : '2026-07-01T10:00:00Z']);
+      ids.push(rows[0].id);
+      if (i) await pool.query(`INSERT INTO session_features(session_id,payload)
+        VALUES($1,jsonb_build_object('padding',repeat('x',10*1024*1024)))`, [rows[0].id]);
+    }
+    const query = { schemaVersion: '1.0', mode: 'group', analysisLevel: 'level_1', projectId,
+      protocolId: protocol.id, protocolVersion: 'publication:1', metricIds: ['physiology.bpm_mean'],
+      filters: { qcMode: 'all', qcChannels: [], includeIncompleteSessions: false } };
+    const wide = await request('/analytics/v1/snapshots', 'POST', query);
+    assert.equal(wide.status, 422, await wide.clone().text());
+    assert.equal((await wide.json()).code, 'analytics_payload_limit');
+    const byDate = await request('/analytics/v1/snapshots', 'POST', { ...query, filters: { ...query.filters, dateFrom: '2026-06-01T00:00:00Z' } });
+    assert.equal(byDate.status, 201, await byDate.clone().text());
+    const filtered = await byDate.json();
+    assert.deepEqual(filtered.includedSessionIds, [ids[0]]);
+    assert.equal(filtered.excludedSessions.length, 7);
+    assert.ok(filtered.excludedSessions.every(item => item.reasonCode === 'date_before_range'));
+    const narrow = await request('/analytics/v1/snapshots', 'POST', { ...query, mode: 'session', filters: { ...query.filters, sessionIds: [ids[0]] } });
+    assert.equal(narrow.status, 201, await narrow.clone().text());
+    const snapshot = await narrow.json();
+    assert.deepEqual(snapshot.includedSessionIds, [ids[0]]);
+    assert.equal((await request(`/analytics/v1/sessions/${ids[0]}/summary?snapshot_id=${snapshot.id}`)).status, 200);
+    assert.equal((await request(`/analytics/v1/sessions/${ids[1]}/summary?snapshot_id=${snapshot.id}`)).status, 404);
+    await pool.query('UPDATE sessions SET invitation_id=NULL WHERE id = ANY($1::int[])', [ids.slice(1)]);
+    const byPublication = await request('/analytics/v1/snapshots', 'POST', query);
+    assert.equal(byPublication.status, 201, await byPublication.clone().text());
+    const published = await byPublication.json();
+    assert.deepEqual(published.includedSessionIds, [ids[0]]);
+    assert.ok(published.excludedSessions.every(item => item.reasonCode === 'protocol_version_filter'));
   });
 
   it('renders the built-in square in session, AOI and group heatmaps without a database media file', async () => {

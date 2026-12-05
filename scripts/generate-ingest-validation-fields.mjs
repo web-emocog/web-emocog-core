@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const { TOP_LEVEL_FIELDS } = require('../apps/api/security/payload-policy.js');
 const schema = require('../packages/shared/contracts/session-feature-data.v1.schema.json');
 const lifecycle = require('../packages/shared/contracts/session-lifecycle.v1.schema.json');
+const physiology = require('../packages/shared/contracts/physiology-intervals.v1.schema.json');
 const fields = new Set(['session', 'participant', 'participantAlias', 'invitationCode', 'sequence', 'kind']);
 function collect(rule) {
     for (const [key, child] of Object.entries(rule.properties || {})) { fields.add(key); collect(child); }
@@ -13,7 +14,7 @@ function collect(rule) {
     if (rule.items) collect(rule.items);
     if (typeof rule.additionalProperties === 'object') collect(rule.additionalProperties);
 }
-collect(schema); collect(lifecycle);
+collect(schema); collect(lifecycle); collect(physiology);
 for (const key of TOP_LEVEL_FIELDS) fields.add(key);
 const lines = [];
 for (const field of [...fields].sort()) {

@@ -200,8 +200,10 @@ class QCMetricsInline {
         
         // === Pose (LEGACY-compatible) ===
         if (pr.pose) {
-            f.poseOk = (pr.pose.status === 'stable') || 
-                       (pr.pose.isStable === true && pr.pose.isTilted !== true);
+            f.poseOk = pr.pose.status === 'stable' && pr.pose.isStable !== false && pr.pose.isTilted !== true
+                && ['yaw', 'pitch', 'roll'].every(axis => typeof pr.pose[axis] === 'number'
+                    && Number.isFinite(pr.pose[axis]) && Math.abs(pr.pose[axis]) <= (axis === 'roll' ? 6 : 8))
+                && pr.pose.eyesCentering?.centered !== false;
         }
         
         // === Illumination ===
@@ -577,7 +579,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (typeof window !== 'undefined') {
     window.QCMetrics = QCMetricsInline;
-    window.QCMetricsReady = import('./qc-metrics/index.js?v=20261122-validtime1')
+    window.QCMetricsReady = import('./qc-metrics/index.js?v=20261204-capacity1')
         .then(module => {
             const Model = module.QCMetrics || module.default;
             if (typeof Model !== 'function') throw new Error('qc_export_missing');

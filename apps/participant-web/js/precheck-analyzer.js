@@ -1,3 +1,4 @@
+let strictInlineCapture = null;
 // Classic loader; consumers await the canonical module before constructing the model.
 let faceInlineDiagnostic;
 
@@ -14,12 +15,13 @@ class PrecheckAnalyzerInline {
         this.lastFaceTime = 0;
         
         this.thresholds = {
-            illumination: { tooDark: 30, tooBright: 220 },
-            face: { minSize: 5, maxSize: 72, validZone: { minX: 0.15, maxX: 0.85, minY: 0.10, maxY: 0.90 } },
-            pose: { maxYaw: 10, maxPitch: 10, maxRoll: 8, eyesCenterMaxDeviation: 0.15 },
+            illumination: { tooDark: 55, tooBright: 205 },
+            face: { minSize: 1.5, maxSize: 72, validZone: { minX: 0.15, maxX: 0.85, minY: 0.10, maxY: 0.90 } },
+            pose: { maxYaw: 8, maxPitch: 8, maxRoll: 6, eyesCenterMaxDeviation: 0.10 },
             eyes: { earThreshold: 0.2 }
         };
         
+        if (strictInlineCapture) this.thresholds = strictInlineCapture.limits.createThresholds(options);
         this.LANDMARKS = {
             LEFT_EYE: [362, 385, 387, 263, 373, 380],
             RIGHT_EYE: [33, 160, 158, 133, 153, 144],
@@ -160,66 +162,9 @@ class PrecheckAnalyzerInline {
     }
 
     _analyzeIllumination(imageData, landmarks = null) {
-        const data = imageData.data;
-        const width = imageData.width;
-        const height = imageData.height;
-
-        // Если есть landmarks — считаем яркость только по face ROI (bbox лэндмарок
-        // с небольшим padding'ом). Это устойчивее к тёмному/светлому фону.
-        let sx = 0, sy = 0, ex = width, ey = height;
-        let roiKind = 'full_frame';
-        if (landmarks && landmarks.length > 0) {
-            let minX = 1, maxX = 0, minY = 1, maxY = 0;
-            for (const p of landmarks) {
-                if (!p) continue;
-                if (p.x < minX) minX = p.x;
-                if (p.x > maxX) maxX = p.x;
-                if (p.y < minY) minY = p.y;
-                if (p.y > maxY) maxY = p.y;
-            }
-            if (maxX > minX && maxY > minY) {
-                const padX = (maxX - minX) * 0.05;
-                const padY = (maxY - minY) * 0.05;
-                minX = Math.max(0, minX - padX);
-                maxX = Math.min(1, maxX + padX);
-                minY = Math.max(0, minY - padY);
-                maxY = Math.min(1, maxY + padY);
-                sx = Math.max(0, Math.floor(minX * width));
-                sy = Math.max(0, Math.floor(minY * height));
-                ex = Math.min(width, Math.ceil(maxX * width));
-                ey = Math.min(height, Math.ceil(maxY * height));
-                if (ex > sx && ey > sy) roiKind = 'face';
-                else { sx = 0; sy = 0; ex = width; ey = height; }
-            }
-        }
-
-        let total = 0;
-        let count = 0;
-        if (roiKind === 'face') {
-            for (let y = sy; y < ey; y++) {
-                for (let x = sx; x < ex; x++) {
-                    const i = (y * width + x) * 4;
-                    total += 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
-                    count++;
-                }
-            }
-        } else {
-            for (let i = 0; i < data.length; i += 4) {
-                total += 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
-                count++;
-            }
-        }
-
-        const avg = count > 0 ? total / count : 0;
-        let status = 'optimal';
-        if (avg < this.thresholds.illumination.tooDark) status = 'too_dark';
-        else if (avg > this.thresholds.illumination.tooBright) status = 'too_bright';
-        return {
-            value: Math.round((avg/255)*100),
-            rawValue: Math.round(avg),
-            status,
-            roi: roiKind
-        };
+        if (!strictInlineCapture) return { value: 0, rawValue: 0, status: 'error', issues: ['capture_policy_unavailable'] };
+        return strictInlineCapture.lighting.analyzeIllumination(imageData,
+            this.thresholds.illumination, landmarks, { left: this.LANDMARKS.LEFT_EYE, right: this.LANDMARKS.RIGHT_EYE });
     }
 
     _parseFaceResults(mpResults, w, h) {
@@ -249,7 +194,7 @@ class PrecheckAnalyzerInline {
         if (centerX < zone.minX || centerX > zone.maxX) issues.push('out_of_zone_horizontal');
         if (centerY < zone.minY || centerY > zone.maxY) issues.push('out_of_zone_vertical');
         let sizeStatus = 'optimal';
-        if (sizePercent < tf.minSize) {
+        if (sizePercent + 1e-6 < tf.minSize) {
             sizeStatus = 'too_small';
             issues.push('face_too_small');
         } else if (sizePercent > tf.maxSize) {
@@ -290,22 +235,9 @@ class PrecheckAnalyzerInline {
     }
 
     _analyzePose(mpResults) {
-        if (!mpResults.facialTransformationMatrixes?.length) {
-            return { yaw: null, pitch: null, roll: null, status: 'no_face' };
-        }
-        const m = mpResults.facialTransformationMatrixes[0].data;
-        const pitch = Math.asin(-m[8]) * (180/Math.PI);
-        const yaw = Math.atan2(m[9], m[10]) * (180/Math.PI);
-        const roll = Math.atan2(m[4], m[0]) * (180/Math.PI);
-        const issues = [];
-        if (Math.abs(yaw) > this.thresholds.pose.maxYaw) issues.push('yaw_exceeded');
-        if (Math.abs(pitch) > this.thresholds.pose.maxPitch) issues.push('pitch_exceeded');
-        if (Math.abs(roll) > this.thresholds.pose.maxRoll) issues.push('roll_exceeded');
-        return {
-            yaw: Math.round(yaw*10)/10, pitch: Math.round(pitch*10)/10, roll: Math.round(roll*10)/10,
-            isStable: true, isTilted: issues.length > 0,
-            status: issues.length > 0 ? 'tilted' : 'stable', issues
-        };
+        if (strictInlineCapture) return strictInlineCapture.pose.analyzePose(mpResults, this.thresholds.pose);
+        return { yaw: null, pitch: null, roll: null, isStable: false, isTilted: true,
+            status: 'error', issues: ['capture_policy_unavailable'] };
     }
 
     _analyzeEyes(mpResults) {
@@ -395,7 +327,13 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (typeof window !== 'undefined') {
     window.PrecheckAnalyzer = PrecheckAnalyzerInline;
-    window.PrecheckAnalyzerReady = import('./precheck-analyzer/index.js?v=20261130-fpsaudit1')
+    window.PrecheckAnalyzerReady = Promise.all([
+        import('./precheck-analyzer/illumination.js?v=20261204-capacity1'), import('./precheck-analyzer/pose-analyzer.js?v=20261204-capacity1'),
+        import('./precheck-analyzer/thresholds.js?v=20261204-capacity1')
+    ]).then(([lighting, pose, limits]) => {
+        strictInlineCapture = { lighting, pose, limits };
+        return import('./precheck-analyzer/index.js?v=20261204-capacity1');
+    })
         .then(module => {
             const Model = module.PrecheckAnalyzer || module.default;
             if (typeof Model !== 'function') throw new Error('face_export_missing');

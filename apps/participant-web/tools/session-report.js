@@ -1,3 +1,5 @@
+import { movementStreamSummary } from '../js/gaze-tracker/attention-metrics.js?v=20261204-capacity1';
+
 const elements = {
     fileInput: document.getElementById('fileInput'),
     status: document.getElementById('status'),
@@ -231,15 +233,16 @@ function drawBarChart(canvas, bars) {
     }
 }
 
-function renderAttention(metrics) {
+function renderAttention(metrics, stream = null) {
     clearNode(elements.attentionText);
 
-    if (!metrics || !metrics.global) {
+    if ((!metrics || !metrics.global) && !stream) {
         elements.attentionText.innerHTML = '<div class="muted">attentionMetrics отсутствуют в сессии</div>';
         return;
     }
 
-    const global = metrics.global;
+    const global = metrics?.global || {};
+    const movements = stream || global.saccadesAndFixations;
     const focusCognitive = metrics?.focus?.cognitiveStimulus || null;
     const perclos = global?.perclos || {};
     const perclosCriteria = perclos.criteria || {};
@@ -253,14 +256,22 @@ function renderAttention(metrics) {
     ], 100);
 
     const bars = [
-        { label: 'Blink/min', value: global?.blinkDynamics?.blinkRatePerMin || 0 },
-        { label: 'Sacc/min', value: global?.saccadesAndFixations?.saccadeRatePerMin || 0 },
+        { label: 'Legacy closure/min', value: global?.blinkDynamics?.blinkRatePerMin },
+        { label: 'Fast runs/min', value: movements?.saccadeRatePerMin },
         { label: 'Hippus std', value: global?.hippusProxy?.hippusStd || 0 },
         { label: 'PERCLOS60 max%', value: global?.perclos?.windows?.['60s']?.maxPct || 0 }
     ];
-    drawBarChart(elements.globalMetricsChart, bars);
+    drawBarChart(elements.globalMetricsChart, bars.filter(bar => Number.isFinite(bar.value)));
 
-    appendSummaryItem(elements.attentionText, 'Blink count', global?.blinkDynamics?.blinkCount ?? 'n/a');
+    appendSummaryItem(elements.attentionText, 'Legacy merged closure count (not bilateral blinks)', global?.blinkDynamics?.blinkCount ?? 'n/a');
+    for (const key of ['blinkObservedMs', 'bilateralEyeObservedMs', 'bilateralBlinkCount',
+        'bilateralBlinkRatePerMin', 'unilateralClosureCount', 'unclassifiedClosureCount']) {
+        appendSummaryItem(elements.attentionText, key, global?.blinkDynamics?.[key] ?? 'n/a');
+    }
+    appendSummaryItem(elements.attentionText, 'Eye history coverage', metrics?.coverage?.eyeSignals ?? 'unknown');
+    appendSummaryItem(elements.attentionText, 'Movement history scope', stream?.scope ?? metrics?.coverage?.gaze ?? 'unknown');
+    appendSummaryItem(elements.attentionText, 'Movement observed ms (gaps excluded)', movements?.gazeDurationMs ?? global?.gazeDurationMs ?? 'n/a');
+    appendSummaryItem(elements.attentionText, 'Fast movement runs', movements?.saccadeCount ?? 'n/a');
     appendSummaryItem(elements.attentionText, 'Blink detection', global?.blinkDynamics?.blinkDetection?.mode ?? 'n/a');
     appendSummaryItem(
         elements.attentionText,
@@ -280,8 +291,8 @@ function renderAttention(metrics) {
     appendSummaryItem(elements.attentionText, 'PERCLOS rejected', perclos?.rejectedCount ?? 'n/a');
     appendSummaryItem(elements.attentionText, 'PERCLOS reject reasons (top)', formatReasonStats(perclos?.rejectReasons));
     appendSummaryItem(elements.attentionText, 'Blink mean duration (ms)', n(global?.blinkDynamics?.durationMs?.mean, 1));
-    appendSummaryItem(elements.attentionText, 'Fixation count', global?.saccadesAndFixations?.fixationCount ?? 'n/a');
-    appendSummaryItem(elements.attentionText, 'Fixation mean duration (ms)', n(global?.saccadesAndFixations?.fixationMeanDurationMs, 1));
+    appendSummaryItem(elements.attentionText, 'Fixation count', movements?.fixationCount ?? 'n/a');
+    appendSummaryItem(elements.attentionText, 'Fixation mean duration (ms)', n(movements?.fixationMeanDurationMs, 1));
     appendSummaryItem(elements.attentionText, 'Micro-shift rate (/min)', n(global?.microShiftProxy?.microShiftRatePerMin, 2));
     appendSummaryItem(elements.attentionText, 'Hippus dominant freq (Hz)', n(global?.hippusProxy?.hippusDominantFreq, 3));
     appendSummaryItem(elements.attentionText, 'Hippus quality reason', global?.hippusProxy?.qualityReason ?? 'ok');
@@ -371,7 +382,8 @@ function renderSummary(session) {
 function renderSession(session) {
     renderSummary(session);
     renderHeatmaps(session?.heatmaps);
-    renderAttention(session?.attentionMetrics);
+    renderAttention(session?.attentionMetrics, session?.gaze_analytics?.streamMovements
+        || movementStreamSummary(session?.gazeMovementState, session?.ids?.session ?? null));
     renderTimeline(session?.events || []);
 }
 

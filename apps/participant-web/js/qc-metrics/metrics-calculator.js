@@ -9,7 +9,7 @@
 
 import { DEFAULT_THRESHOLDS, QC_WEIGHTS, QC_PENALTIES } from './constants.js';
 import { round1, round3, clamp01 } from './helpers.js';
-import { computePercentages } from './frame-analysis.js?v=20261025-1';
+import { computePercentages } from './frame-analysis.js?v=20261204-capacity1';
 import { getValidationMetrics, getTrackingDeviationMetrics } from './validation.js';
 
 /**
@@ -109,6 +109,12 @@ export function getCurrentMetrics(counters, gazeState, fpsMonitor, startTime, th
     const durationMs = elapsedMs ?? (Date.now() - startTime);
     const validation = validationState ? getValidationMetrics(validationState) : null;
     const qcScore = computeQcScore(percentages, thresholds, QC_WEIGHTS, counters, durationMs, validation);
+    const fpsDiagnostics = fpsMonitor?.getDiagnostics?.() || null;
+    const analysis = fpsDiagnostics?.analysis;
+    let analysisFps = fpsMonitor?.getCurrentFps() || 0;
+    if (analysis?.status === 'measured' && Number.isFinite(analysis.frames) && analysis.durationMs > 0) {
+        analysisFps = analysis.frames * 1000 / analysis.durationMs;
+    } else if (analysis?.status === 'stale') analysisFps = null;
 
     return {
         durationMs,
@@ -125,10 +131,10 @@ export function getCurrentMetrics(counters, gazeState, fpsMonitor, startTime, th
         gazeValidPct: round1(percentages.gazeValidPct),
         gazeOnScreenPct: round1(percentages.gazeOnScreenPct),
 
-        analysisFps: fpsMonitor?.getCurrentFps() || 0,
+        analysisFps,
         cameraFps: fpsMonitor?.getCameraFps?.() || 0,
         baselineFps: fpsMonitor?.getBaselineFps() || null,
-        fpsDiagnostics: fpsMonitor?.getDiagnostics?.() || null,
+        fpsDiagnostics,
         lowFpsPct: round1(percentages.lowFpsPct),
 
         gazeValidTimeMs: gazeState.validTimeMs,

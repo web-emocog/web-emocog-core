@@ -59,7 +59,7 @@ for (const language of ['ru', 'en']) test(`session exposes real background metri
   await page.locator('#analyticsApplyFilters').click();
   await page.locator('.ab-disclosure > summary').filter({ hasText: /Физиология и другие сигналы|Physiology and other signals/ }).click();
   const signals = page.locator('#analyticsPassiveSignals');
-  await expect(signals.locator('[data-passive-metric]')).toHaveCount(9);
+  await expect(signals.locator('[data-passive-metric]')).toHaveCount(definitions.length);
   await expect(signals.locator('[data-passive-metric="physiology.bpm_mean"]')).toContainText('80');
   await expect(signals.locator('[data-passive-metric="physiology.bpm_mean"]')).toContainText('continuous_signals.v2');
   await expect(signals.locator('[data-passive-metric="physiology.respiration_mean"]')).toContainText('12');
@@ -91,7 +91,19 @@ test('group background metrics give each participant equal weight, not each fram
   await page.evaluate(metrics => {
     const api = (window as any).EmocogAnalyticsProduction, load = api.api.groupSummary;
     api.api.groupSummary = async (...args: any[]) => {
-      const response = await load(...args); response.data.metrics = metrics; return response;
+      const response = await load(...args); response.data.metrics = metrics;
+      const rate = (percent: number) => ({ percent, observedMs: 10 * percent, measuredDurationMs: 1000, partial: false });
+      response.data.physiologyCoverage = { truncated: false, entries: [{
+        participantId: 'synthetic', blockId: 'passive-synthetic', durationMs: 1000,
+        heartRate: { all: rate(90), medium: rate(70), high: rate(40) }, respiration: rate(75)
+      }, {
+        participantId: 'zero', blockId: 'passive-synthetic', durationMs: 2000,
+        heartRate: { all: rate(0), medium: rate(0), high: rate(0) }, respiration: { ...rate(90), partial: true }
+      }, {
+        participantId: 'missing', blockId: 'passive-synthetic', durationMs: 1000,
+        heartRate: { all: null, medium: null, high: null }, respiration: null
+      }] };
+      return response;
     };
   }, buildGroupSummary([measured, second], query).metrics);
   await page.locator('#analyticsApplyFilters').click();
@@ -99,6 +111,64 @@ test('group background metrics give each participant equal weight, not each fram
   const pulse = page.locator('#analyticsPassiveSignals [data-passive-metric="physiology.bpm_mean"]');
   await expect(pulse).toContainText('90');
   await expect(pulse).toContainText('Участников: 2');
+  const chooser = page.locator('#analyticsPassiveSignals select[data-hr-group-profile]');
+  const matrix = page.locator('[data-physio-matrix]');
+  await matrix.locator(':scope > summary').click();
+  const member = (name: string) => matrix.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+  await expect(member('synthetic').locator('[data-physio-matrix-hr]')).toContainText('90%');
+  await expect(member('synthetic').locator('[data-physio-matrix-rr]')).toContainText('75%');
+  await expect(member('zero').locator('[data-physio-matrix-hr] meter')).toHaveAttribute('value', '0');
+  await expect(member('zero').locator('[data-physio-matrix-rr]')).toContainText('Часть попыток: 00:01 / 00:02');
+  await expect(member('missing').locator('[data-physio-matrix-hr]')).toContainText('Нет данных');
+  await expect(member('missing').locator('meter')).toHaveCount(0);
+  await matrix.locator('[data-physio-sort]').selectOption('hr');
+  await expect(matrix.getByRole('rowheader')).toHaveText(['zero', 'synthetic', 'missing']);
+  await matrix.locator('[data-physio-sort]').selectOption('rr');
+  await expect(matrix.getByRole('rowheader')).toHaveText(['synthetic', 'zero', 'missing']);
+  await expect(member('synthetic').getByRole('rowheader')).toHaveCSS('position', 'sticky');
+  await expect(matrix.getByRole('columnheader').last()).toHaveCSS('position', 'sticky');
+  await chooser.selectOption('high');
+  await expect(member('synthetic').locator('[data-physio-matrix-hr]')).toContainText('40%');
+  await expect(member('synthetic').locator('[data-physio-matrix-rr]')).toContainText('75%');
+  await expect(page.locator('[data-hr-group-card="high"]')).toBeVisible();
+  await expect(page.locator('[data-hr-group-card="all"]')).toBeHidden();
+});
+
+test('coverage matrix pages reset scrolling and retain keyboard focus at both ends', async ({ page }) => {
+  await page.route('**/matrix-harness', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><main></main>' }));
+  await page.goto('/matrix-harness');
+  await page.addStyleTag({ url: '/apps/web/researcher-physiology-explorer.css' });
+  await page.addScriptTag({ url: '/apps/shared/physiology-explorer.js' });
+  await page.addScriptTag({ url: '/apps/web/researcher-physiology-explorer.js' });
+  await page.evaluate(() => {
+    const w = window as any, explorer = w.ResearcherPhysiologyExplorer;
+    const main = document.querySelector('main')!;
+    const tr = (_ru: string, en: string) => en;
+    main.innerHTML = explorer.groupHtml(tr);
+    const host = main.querySelector('details')!;
+    host.open = true;
+    const rate = { percent: 40, observedMs: 400, measuredDurationMs: 1000, partial: false };
+    const entries = Array.from({ length: 48 }, (_, i) => ({
+      participantId: 'P' + (i + 1), blockId: 'Block A', durationMs: 1000,
+      heartRate: { all: rate, medium: null, high: null }, respiration: rate
+    }));
+    explorer.bindGroup(host, { entries }, { tr, escapeHtml: String, formatMetricNumber: String, blockName: String });
+  });
+  const viewport = page.getByRole('region', { name: 'Coverage table by block' });
+  const status = page.locator('[data-physio-matrix-page]');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const previous = page.getByRole('button', { name: 'Previous', exact: true });
+  await next.focus();
+  await viewport.evaluate(el => { el.scrollTop = 500; });
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('25–48 / 48 participants');
+  await expect(previous).toBeFocused();
+  expect(await viewport.evaluate(el => el.scrollTop)).toBe(0);
+  await viewport.evaluate(el => { el.scrollTop = 500; });
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('1–24 / 48 participants');
+  await expect(next).toBeFocused();
+  expect(await viewport.evaluate(el => el.scrollTop)).toBe(0);
 });
 
 test('active physiology reaches the aggregate worker once, before and after finalization', async ({ page }) => {

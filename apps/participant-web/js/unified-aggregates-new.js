@@ -3,6 +3,7 @@ import '../../shared/rt-alignment.js?v=20261025-1';
 import '../../shared/metric-quality.js?v=20261122-validtime1';
 import '../../shared/task-response-semantics.js?v=20261122-validtime1';
 import { SESSION_CONTRACT_VERSION, normalizeSessionEventCategory } from './session-runtime/contracts.mjs';
+import { movementStreamSummary } from './gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 
 /**
  * Формирование payload агрегатов для отправки на сервер (Фаза 0.1).
@@ -272,7 +273,8 @@ function buildBpmSummary(sessionData) {
 function collectRespRatesFromSessionJson(sessionJson) {
     if (!sessionJson || typeof sessionJson !== 'object') return [];
     const samples = Array.isArray(sessionJson.samples) ? sessionJson.samples : [];
-    return samples.map((s) => s?.resp_rate).filter(Number.isFinite);
+    return samples.filter(s => s?.resp_published !== false && s?.resp_held !== true && s?.resp_pending !== true)
+        .map(s => s?.resp_rate).filter(Number.isFinite);
 }
 
 function collectRespRates(sessionData) {
@@ -283,15 +285,13 @@ function collectRespRates(sessionData) {
         }
     };
 
-    if (Array.isArray(sessionData?.respirationRuns)) {
-        for (const run of sessionData.respirationRuns) {
-            addRates(collectRespRatesFromSessionJson(run?.rppgSession));
-        }
-    }
-    if (Array.isArray(sessionData?.bpmRuns)) {
-        for (const run of sessionData.bpmRuns) {
-            addRates(collectRespRatesFromSessionJson(run?.rppgSession));
-        }
+    // Older exports often mirror the shared reporter under both run lists.
+    // Use the canonical list once; standalone legacy respiration reports can still be read.
+    const shared = (Array.isArray(sessionData?.bpmRuns) ? sessionData.bpmRuns : [])
+        .filter(run => Array.isArray(run?.rppgSession?.samples));
+    const runs = shared.length ? shared : (Array.isArray(sessionData?.respirationRuns) ? sessionData.respirationRuns : []);
+    for (const run of runs) {
+        addRates(collectRespRatesFromSessionJson(run?.rppgSession));
     }
     return rates;
 }
@@ -448,6 +448,7 @@ export function trimEventsForIngest(events) {
 }
 
 function buildGazeAnalyticsPayload(sessionData) {
+    const streamMovements = movementStreamSummary(sessionData.gazeMovementState, sessionData.ids?.session ?? null);
     const samples = Array.isArray(sessionData?.eyeTracking) ? sessionData.eyeTracking : [];
     const allPresentations = Array.isArray(sessionData?.heatmaps?.perStimulus)
         ? sessionData.heatmaps.perStimulus
@@ -501,6 +502,7 @@ function buildGazeAnalyticsPayload(sessionData) {
     return {
         schemaVersion: 'gaze_analytics.v1',
         coordinateSpace: 'stimulus_normalized_0_1',
+        ...(streamMovements ? { streamMovements } : {}),
         summary: {
             sampleCountTotal: cumulative?.sampleCountTotal ?? samples.length,
             sampleCountValid: cumulative?.sampleCountValid ?? validSamples.length,

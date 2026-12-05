@@ -1,7 +1,7 @@
 /**
  * PreCheck Analyzer Thresholds
  * 
- * Пороговые значения для анализа (ISO 19794-5)
+ * Engineering capture-condition limits; not a certification of signal accuracy.
  * 
  * @module precheck-analyzer/thresholds
  */
@@ -10,15 +10,22 @@
  * Пороги освещения
  */
 export const ILLUMINATION_THRESHOLDS = {
-    tooDark: 30,
-    tooBright: 220
+    tooDark: 55,
+    tooBright: 205,
+    maxRegionalRatio: 1.45,
+    maxSideDifference: 0.15,
+    maxClippedFraction: 0.02,
+    brightPixelThreshold: 251,
+    minEyeToCheekRatio: 0.70,
+    minRegionalPixels: 12,
+    sampleStep: 3
 };
 
 /**
  * Пороги для лица
  */
 export const FACE_THRESHOLDS = {
-    minSize: 5,        // % от кадра
+    minSize: 1.5,      // % от кадра; дополнительно проверяется высота лица
     maxSize: 72,       // % от кадра (чуть выше — комфортная дистанция + предчек)
     minConfidence: 0.5,
     validZone: {
@@ -33,14 +40,14 @@ export const FACE_THRESHOLDS = {
  * Пороги для позы головы
  */
 export const POSE_THRESHOLDS = {
-    maxYaw: 10,        // градусы
-    maxPitch: 10,      // градусы
-    maxRoll: 8,        // градусы
+    maxYaw: 8,
+    maxPitch: 8,
+    maxRoll: 6,
     stabilityThreshold: 0.05,
     stabilityWindow: 500,  // ms
     // Пороги для центрирования глаз
-    eyesCenterMaxDeviation: 0.15,
-    eyesCenterOptimalDeviation: 0.08
+    eyesCenterMaxDeviation: 0.10,
+    eyesCenterOptimalDeviation: 0.06
 };
 
 /**
@@ -64,6 +71,7 @@ export const HISTORY_SIZE = 15;
 export function createThresholds(options = {}) {
     return {
         illumination: {
+            ...ILLUMINATION_THRESHOLDS,
             tooDark: options.illuminationTooDark ?? ILLUMINATION_THRESHOLDS.tooDark,
             tooBright: options.illuminationTooBright ?? ILLUMINATION_THRESHOLDS.tooBright
         },

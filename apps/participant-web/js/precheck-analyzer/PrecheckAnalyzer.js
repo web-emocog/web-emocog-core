@@ -8,16 +8,16 @@
  */
 
 import { LANDMARKS, EYE_LANDMARK_INDICES } from './constants.js';
-import { createThresholds, HISTORY_SIZE } from './thresholds.js';
+import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261204-capacity1';
 import { createFaceModel } from './face-model.mjs';
-import { FaceDelegateProbe } from './delegate-probe.mjs?v=20261130-fpsaudit1';
-import { analyzeIllumination } from './illumination.js';
-import { parseFaceResults, extractBlendShapes } from './face-parser.js';
-import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js';
-import { analyzeEyes } from './eyes-analyzer.js';
-import { analyzeMouth } from './mouth-analyzer.js';
+import { FaceDelegateProbe } from './delegate-probe.mjs?v=20261201-recovery1';
+import { analyzeIllumination } from './illumination.js?v=20261204-capacity1';
+import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261204-capacity1';
+import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261204-capacity1';
+import { analyzeEyes } from './eyes-analyzer.js?v=20261204-capacity1';
+import { analyzeMouth } from './mouth-analyzer.js?v=20261204-capacity1';
 import { createAnalysisCanvas, rememberFramePixels } from '../session-runtime/frame-pixels.mjs';
-import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261130-fpsaudit1';
+import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261204-capacity1';
 
 import { participantDebug as dbg, participantDebugErrorOnce as dbgErrorOnce,
     notifyParticipantCallback, resetParticipantDiagnostics } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
@@ -251,15 +251,16 @@ class PrecheckAnalyzer {
                 }
             }
             
-            if (faceData.detected && pose.yaw !== null) {
+            const poseMeasured = faceData.detected && ['yaw', 'pitch', 'roll'].every(axis => Number.isFinite(pose[axis]));
+            if (poseMeasured) {
                 this.poseHistory = addToHistory(this.poseHistory, pose, faceData, this.HISTORY_SIZE);
                 this.lastFaceTime = Date.now();
-            }
+            } else this.poseHistory = [];
             
             const stability = checkStability(this.poseHistory);
-            pose.isStable = stability.isStable;
+            pose.isStable = poseMeasured && stability.isStable;
             
-            if (pose.status !== 'off_center' && pose.status !== 'tilted') {
+            if (poseMeasured && pose.status !== 'off_center' && pose.status !== 'tilted') {
                 pose.status = stability.isStable ? 'stable' : 'unstable';
             }
             

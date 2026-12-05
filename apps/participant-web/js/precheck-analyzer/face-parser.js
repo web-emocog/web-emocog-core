@@ -6,7 +6,7 @@
  * @module precheck-analyzer/face-parser
  */
 
-import { FACE_THRESHOLDS } from './thresholds.js';
+import { FACE_THRESHOLDS } from './thresholds.js?v=20261204-capacity1';
 
 /**
  * Парсинг результатов MediaPipe Face Landmarker
@@ -66,7 +66,7 @@ export function parseFaceResults(mpResults, frameWidth, frameHeight, thresholds 
     
     // Проверка размера
     let sizeStatus = 'optimal';
-    if (sizePercent < thresholds.minSize) {
+    if (sizePercent + 1e-6 < thresholds.minSize) {
         sizeStatus = 'too_small';
         issues.push('face_too_small');
     } else if (sizePercent > thresholds.maxSize) {

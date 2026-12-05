@@ -87,7 +87,7 @@ test('an observed five seconds never grows by extrapolating the last frame into 
 });
 
 test('valid-time checks use fresh frame/gaze and current analysis FPS, not camera FPS or old cumulative percentages', () => {
-    const input = { frame: { face: { detected: true }, pose: { isStable: true }, illumination: { status: 'optimal' } },
+    const input = { frame: { face: { detected: true }, pose: { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 }, illumination: { status: 'optimal' } },
         segmentation: { isComplete: true, faceVisibility: { isComplete: true } },
         gaze: { valid: true, correctedX: 10, correctedY: 10 }, viewport: { width: 100, height: 100 },
         metrics: { analysisFps: 16, cameraFps: 29, gazeValidPct: 99 },

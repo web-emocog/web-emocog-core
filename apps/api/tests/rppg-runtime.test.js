@@ -52,10 +52,13 @@ describe('BPM publication gate', () => {
     assert.equal(accepted.classification, 'elevated');
   });
 
-  it('keeps a finite engine-held value visible but never promotes an arbitrary candidate', async () => {
+  it('keeps only a locally confirmed engine-held value visible, never an arbitrary candidate', async () => {
     const { BpmPublicationGate } = await import(pathToFileURL(publicationGatePath).href);
     const gate = new BpmPublicationGate();
-    const held = gate.evaluate({ published:false, bpmPublished:74, bpmCandidate:130, publishReason:'hold_low_conf', confidence:0.62 });
+    const output = { published:false, bpmPublished:74, bpmCandidate:130, publishReason:'hold_low_conf', confidence:0.62 };
+    assert.equal(gate.evaluate(output, 900).accepted, false);
+    gate.evaluate({ published:true, bpmPublished:74, confidence:.9 }, 1000);
+    const held = gate.evaluate(output, 1500);
     assert.equal(held.accepted, true);
     assert.equal(held.bpm, 74);
     assert.equal(held.held, true);

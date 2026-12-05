@@ -1,10 +1,11 @@
-import { precheckContourStatus } from '../precheck-status.mjs';
+import { precheckContourStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261204-capacity1';
+import { evaluateFacePositionWarning, facePositionWarningDeviation } from '../session-runtime/face-position-warning.mjs?v=20261204-capacity1';
 
 const IDEAL_REFERENCE = Object.freeze({
     centerX: 0.5,
     centerY: 0.5,
-    width: 0.36,
-    height: 0.54,
+    width: PRECHECK_FRAMING_LIMITS.guideWidth,
+    height: PRECHECK_FRAMING_LIMITS.guideHeight,
     yaw: 0,
     pitch: 0,
     roll: 0
@@ -19,25 +20,24 @@ let guideMode = 'hidden';
 let precheckStatus = 'pending';
 let paintedPrecheckCanvas = null;
 
-function finite(value, fallback = 0) {
-    return Number.isFinite(value) ? Number(value) : fallback;
-}
-
 function normalizeFrame(frame) {
     const bbox = frame?.face?.bbox;
-    if (!frame?.face?.detected || !bbox) return null;
-    const width = finite(bbox.width, 0);
-    const height = finite(bbox.height, 0);
+    if (frame?.error || frame?.errorMessage || frame?.face?.detected !== true || !bbox
+        || ((frame?.pose?.status || frame.wallTimestamp !== undefined) && evaluateFacePositionWarning(frame).state === 'unknown')
+        || !['x', 'y', 'width', 'height'].every(key => Number.isFinite(bbox[key]))
+        || !['yaw', 'pitch', 'roll'].every(key => Number.isFinite(frame?.pose?.[key]))) return null;
+    const width = bbox.width;
+    const height = bbox.height;
     if (!(width > 0) || !(height > 0)) return null;
     return {
         // The participant preview is mirrored, so the overlay must be mirrored too.
-        centerX: 1 - finite(bbox.x, 0) - width / 2,
-        centerY: finite(bbox.y, 0) + height / 2,
+        centerX: 1 - bbox.x - width / 2,
+        centerY: bbox.y + height / 2,
         width,
         height,
-        yaw: finite(frame?.pose?.yaw),
-        pitch: finite(frame?.pose?.pitch),
-        roll: finite(frame?.pose?.roll)
+        yaw: frame.pose.yaw,
+        pitch: frame.pose.pitch,
+        roll: frame.pose.roll
     };
 }
 
@@ -53,19 +53,7 @@ function smoothPose(current) {
 }
 
 function deviation(current, reference) {
-    if (!current) return { status: 'missing', score: Infinity };
-    const scaleDelta = Math.abs(current.height / Math.max(reference.height, 0.01) - 1);
-    const centerDelta = Math.hypot(
-        current.centerX - reference.centerX,
-        current.centerY - reference.centerY
-    );
-    const angleDelta = Math.max(
-        Math.abs(current.yaw - reference.yaw) / 18,
-        Math.abs(current.pitch - reference.pitch) / 18,
-        Math.abs(current.roll - reference.roll) / 14
-    );
-    const score = Math.max(centerDelta / 0.10, scaleDelta / 0.22, angleDelta);
-    return { status: score <= 1 ? 'aligned' : (score <= 1.55 ? 'near' : 'away'), score };
+    return facePositionWarningDeviation(current, reference);
 }
 
 function prepareCanvas(canvas) {
@@ -112,6 +100,7 @@ function drawContour(ctx, pose, width, height, options) {
 }
 
 function statusColor(current, reference) {
+    if (precheckStatus === 'failed') return '#ef4444';
     const currentDeviation = deviation(current, reference);
     if (currentDeviation.status === 'aligned') return '#22d3ee';
     if (currentDeviation.status === 'near') return '#f59e0b';
@@ -147,11 +136,12 @@ function drawPrecheckOverlay(canvas, current) {
     const video = document.getElementById('precheckVideo');
     const videoWidth = video?.videoWidth || width;
     const videoHeight = video?.videoHeight || height;
-    const scale = Math.max(width / videoWidth, height / videoHeight);
+    const fit = video && typeof getComputedStyle === 'function' ? getComputedStyle(video).objectFit : 'cover';
+    const scale = (fit === 'contain' ? Math.min : Math.max)(width / videoWidth, height / videoHeight);
     const renderedWidth = videoWidth * scale;
     const renderedHeight = videoHeight * scale;
     ctx.save();
-    // Match the mirrored video's object-fit: cover, including the cropped edges.
+    // Keep source-space contours aligned with either letterboxing or legacy cover.
     ctx.translate((width - renderedWidth) / 2, (height - renderedHeight) / 2);
     if (referencePose) {
         drawContour(ctx, referencePose, renderedWidth, renderedHeight, {
@@ -198,7 +188,7 @@ function renderCurrentMode() {
         : { status: 'missing' };
     const fixedVisible = FIXED_GUIDE_MODES.has(guideMode)
         && Boolean(referencePose)
-        && currentDeviation.status !== 'aligned';
+        && (currentDeviation.status !== 'aligned' || precheckStatus === 'failed');
     if (fixedVisible) {
         const root = ensureCalibrationGuide();
         if (!root.classList.contains('active')) root.classList.add('active');
@@ -222,11 +212,16 @@ export function updateHeadPoseGuide(frame) {
     return getHeadPoseGuideSnapshot();
 }
 
-export function captureHeadPoseReference(frame) {
+export function captureHeadPoseReference(frame, stableFrames = []) {
     const normalized = normalizeFrame(frame);
     if (!normalized) return null;
-    referencePose = { ...normalized };
-    lastPose = { ...normalized };
+    const poses = stableFrames.slice(-5).map(normalizeFrame).filter(Boolean);
+    referencePose = poses.length >= 3 ? Object.fromEntries(POSE_KEYS.map(key => {
+        const values = poses.map(pose => pose[key]).sort((a, b) => a - b);
+        const i = Math.floor(values.length / 2);
+        return [key, values.length % 2 ? values[i] : (values[i - 1] + values[i]) / 2];
+    })) : { ...normalized };
+    lastPose = { ...referencePose };
     renderCurrentMode();
     return { ...referencePose };
 }

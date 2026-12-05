@@ -17,7 +17,7 @@ function run(rateAt, warmupMs = 0) {
     const qc = new QCMetrics();
     try {
         qc.start({ analysisFpsThreshold: 23 });
-        const frame = { face: { detected: true }, pose: { isStable: true }, illumination: { status: 'optimal' } };
+        const frame = { face: { detected: true }, pose: { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 }, illumination: { status: 'optimal' } };
         const segmentation = { isComplete: true, faceVisibility: { isComplete: true } };
         const gaze = { valid: true, correctedX: 50, correctedY: 50, onScreen: true };
         const observe = () => {
