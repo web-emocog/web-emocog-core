@@ -1,12 +1,13 @@
 import { createCheckpointRequest, isCheckpointRequest, isCheckpointResponse } from './checkpoint-messages.mjs?v=20261025-1';
 import { CHECKPOINT_SERIES, describeSeries } from './long-session-retention.mjs';
-import { assertSessionSourceLimits, assertFinalPayloadLimits, SessionBuildLimitError, MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261130-size1';
+import { assertSessionSourceLimits, assertFinalPayloadLimits, SessionBuildLimitError, MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261204-capacity1';
+import { attachMovementSummary } from './gaze-history.mjs?v=20261204-capacity1';
 
 const KEYS = ['ids', 'user', 'tech', 'consent', 'precheck', 'qcSummary', 'attentionMetrics', 'blinkSummary', 'perclosSummary',
     'bodyPoseSummary', 'bodyPoseAccumulator', 'audioSummary', 'multimodalSummary', 'multimodalHeatmap', 'emotionSummary', 'emotionAccumulator',
     'bpmSummary', 'bpmRuns', 'respirationRuns', 'physiologyIntervals', 'rppgSession', 'experimentMeta', 'cognitiveResults', 'gazeValidation',
     'bpm', 'bpmData', 'rppg', 'rppgSummary', 'rppg_summary', 'bpm_summary', 'respirationSummary', 'respiration_summary', 'continuousSignalState',
-    'heatmapState', 'heatmaps', 'emotion_summary', 'emotionEvents', 'eyeTracking', 'eyeSignals', 'emotionSamples', 'bodyPoseSamples', 'events', 'lifecycle', 'startTime', 'testHub', 'gazeTests'];
+    'heatmapState', 'gazeMovementState', 'heatmaps', 'emotion_summary', 'emotionEvents', 'eyeTracking', 'eyeSignals', 'emotionSamples', 'bodyPoseSamples', 'events', 'lifecycle', 'startTime', 'testHub', 'gazeTests'];
 
 export class CheckpointBuilder {
     constructor({ maxSourceSamples = 1000000, timeoutMs = 10000, maxPayloadBytes = MAX_INGEST_BODY_BYTES } = {}) {
@@ -36,6 +37,10 @@ export class CheckpointBuilder {
         // Durable local delta chunks retain the complete source. Periodic server
         // backups during measurement contain bounded summaries, not a growing
         // clone/reanalysis of every captured eye frame on the RT thread.
+        if (source.physiologyIntervals?.heartRateCandidates || source.physiologyIntervals?.physiologySeries || source.physiologyIntervals?.gapLog) {
+            const { heartRateCandidates, physiologySeries, gapLog, ...summary } = source.physiologyIntervals;
+            source.physiologyIntervals = summary;
+        }
         if (activeMeasurement) {
             for (const key of ['eyeTracking', 'eyeSignals', 'emotionSamples', 'bodyPoseSamples']) source[key] = [];
             for (const key of ['attentionMetrics', 'blinkSummary', 'perclosSummary']) delete source[key];
@@ -52,7 +57,7 @@ export class CheckpointBuilder {
                 const request = createCheckpointRequest(source);
                 if (!isCheckpointRequest(request)) throw new Error('checkpoint_worker_invalid_request');
                 const packet = await new Promise((resolve, reject) => {
-                    this.worker = new Worker(new URL('./aggregate-worker.mjs?v=20261130-fixations1', import.meta.url), { type: 'module' });
+                    this.worker = new Worker(new URL('./aggregate-worker.mjs?v=20261204-capacity1', import.meta.url), { type: 'module' });
                     const timer = setTimeout(() => reject(new Error('checkpoint_worker_timeout')), this.timeoutMs);
                     this.cancel = () => { clearTimeout(timer); reject(new Error('checkpoint_worker_cancelled')); };
                     this.worker.onmessage = event => {
@@ -66,7 +71,7 @@ export class CheckpointBuilder {
                     this.worker.postMessage(request);
                 });
                 this.stop();
-                return assertFinalPayloadLimits(packet, this.maxPayloadBytes);
+                return assertFinalPayloadLimits(attachMovementSummary(packet, source), this.maxPayloadBytes);
             } catch (error) {
                 this.stop();
                 if (error instanceof SessionBuildLimitError) throw error;
@@ -75,13 +80,14 @@ export class CheckpointBuilder {
         }
         // Unsupported workers must not run full gaze/alignment calculations
         // on the active RT thread or fabricate empty-signal measurements.
-        const { buildAggregatesPayload } = await import('../unified-aggregates-new.js?v=20261122-validtime1');
+        const { buildAggregatesPayload } = await import('../unified-aggregates-new.js?v=20261204-capacity1');
         if (source.heatmapState) {
-            const { buildCheckpointHeatmaps } = await import('./gaze-history.mjs?v=20261130-fixations1');
+            const { buildCheckpointHeatmaps } = await import('./gaze-history.mjs?v=20261204-capacity1');
             source.heatmaps = buildCheckpointHeatmaps(source);
         }
         const packet = buildAggregatesPayload({ ...source, eyeTracking: [], eyeSignals: [], emotionSamples: [], bodyPoseSamples: [] }, { forIngest: true });
-        if (!source.heatmapState && !source.heatmaps) delete packet.gaze_analytics;
+        attachMovementSummary(packet, source);
+        if (!source.heatmapState && !source.heatmaps && !packet.gaze_analytics?.streamMovements) delete packet.gaze_analytics;
         delete packet.rt_alignment;
         packet.experimentMeta = { ...packet.experimentMeta, backupScope: 'light_summary_without_signal_series',
             checkpointBuild: { schemaVersion: 'checkpoint_build.v1', signalSeriesIncomplete: true,

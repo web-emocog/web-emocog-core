@@ -1,5 +1,6 @@
 const express = require('express');
 const { ipKeyGenerator, rateLimit } = require('express-rate-limit');
+const { admissionBodyBytes } = require('../../shared/session-delivery-limits');
 
 function classifyRoute(pathname) {
   const path = String(pathname || '').toLowerCase();
@@ -66,10 +67,16 @@ function createRouteAwareJsonParser(bodyLimits) {
   const parsers = {
     auth: express.json({ limit: bodyLimits.auth, strict: true }),
     ingest: express.json({ limit: bodyLimits.ingest, strict: true }),
+    admission: express.json({ limit: admissionBodyBytes, strict: true }),
     default: express.json({ limit: bodyLimits.default, strict: true }),
   };
-  return (req, res, next) => /^\/(identity|workspace)(?:\/|$)/i.test(req.path)
-    ? identityParser(req, res, next) : parsers[classifyRoute(req.path)](req, res, next);
+  return (req, res, next) => {
+    if (/^\/(identity|workspace)(?:\/|$)/i.test(req.path)) return identityParser(req, res, next);
+    const profile = classifyRoute(req.path);
+    if (profile === 'ingest' && (req.method !== 'POST' || !/^\/ingest\/?$/i.test(req.path)))
+      return parsers.admission(req, res, next);
+    return parsers[profile](req, res, next);
+  };
 }
 
 function buildRouteRateLimitOptions(rateLimits, options = {}) {

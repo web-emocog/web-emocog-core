@@ -463,7 +463,8 @@ test('optional microphone startup is not awaited by the continuous video pipelin
     source.indexOf('isAnalysisRunning()', source.indexOf('async startContinuousModules()'))
   );
   assert.match(startMethod, /this\.startAudioModule\(\);/);
-  assert.match(startMethod, /await this\.framePipeline\.start\(\)/);
+  assert.match(startMethod, /await pipeline\.start\(\)/);
+  assert.doesNotMatch(startMethod, /await this\.startAudioModule\(\)/);
   assert.doesNotMatch(startMethod, /Promise\.all/);
 });
 

@@ -304,6 +304,7 @@ export class SessionAudioCollector {
         this.stopRequested = false;
         this.paused = false;
         this.stopPromise = null;
+        this.startPromise = null;
         this.sampleRate = null;
         this.permission = 'not_requested';
         this.status = this.enabled ? 'idle' : 'disabled';
@@ -313,7 +314,26 @@ export class SessionAudioCollector {
         return this.state?.sessionData?.audioConsent?.granted === true;
     }
 
-    async start() {
+    async restart(isCurrent = () => true) {
+        if (this.stopPromise) await this.stopPromise;
+        // A permission request can outlive stop(). Let its old graph clean up
+        // before clearing stopRequested or opening a replacement microphone.
+        if (this.startPromise) await this.startPromise;
+        if (!isCurrent()) return false;
+        this.stopPromise = null;
+        this.stopRequested = false;
+        this.workerStalled = false;
+        return this.start();
+    }
+
+    start() {
+        if (this.startPromise) return this.startPromise;
+        const pending = this._start();
+        this.startPromise = pending;
+        return pending.finally(() => { if (this.startPromise === pending) this.startPromise = null; });
+    }
+
+    async _start() {
         if (this.started) return true;
         if (this.stopRequested) return false;
         if (!this.enabled) {

@@ -1,12 +1,18 @@
 import { SESSION_CONTRACT_VERSION } from './contracts.mjs';
-import { MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261130-size1';
+import { MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261204-capacity1';
 import { resolveParticipantApiBase } from './api-base.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted, waitForRequestDelay } from './http.mjs?v=20261110-integration1';
-import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261130-fpsaudit1';
+import { ingestValidationDiagnostics } from './ingest-validation.mjs?v=20261204-capacity1';
 
 const DEFAULT_RETRIES = 4;
 const DEFAULT_BACKOFF_MS = 1500;
 const REQUEST_TIMEOUT_MS = 30000;
+const MAX_AGGREGATE_TIMEOUT_MS = 110000;
+
+export function aggregateUploadTimeout(bytes) {
+    // Allow time for a large body on a slow uplink, in addition to response processing.
+    return Math.min(MAX_AGGREGATE_TIMEOUT_MS, Math.max(REQUEST_TIMEOUT_MS, 10000 + Math.ceil(bytes / 262144) * 1000));
+}
 const retryCooldowns = new Map();
 
 function cooldownKey(apiBase, payload) {
@@ -203,7 +209,9 @@ export async function sendSessionFeature(payload, options = {}) {
     const random = typeof options.random === 'function' ? options.random : Math.random;
     const sleep = typeof options.sleep === 'function' ? options.sleep : wait;
     const body = JSON.stringify(payload);
-    if (new TextEncoder().encode(body).byteLength > MAX_INGEST_BODY_BYTES) {
+    const bytes = new Blob([body]).size;
+    notify(options.onBodySized, bytes);
+    if (bytes > MAX_INGEST_BODY_BYTES) {
         const error = Object.assign(new Error('Aggregate request exceeds the session delivery limit'), {
             httpStatus: 413, code: 'payload_too_large'
         });
@@ -214,7 +222,7 @@ export async function sendSessionFeature(payload, options = {}) {
             validation: null, error: error.message, retryAfterMs: null };
     }
     const timeoutMs = Number.isFinite(options.requestTimeoutMs)
-        ? Math.max(50, Math.min(REQUEST_TIMEOUT_MS, options.requestTimeoutMs)) : REQUEST_TIMEOUT_MS;
+        ? Math.max(50, Math.min(MAX_AGGREGATE_TIMEOUT_MS, options.requestTimeoutMs)) : aggregateUploadTimeout(bytes);
     let lastError = null;
     let forceTokenRefresh = false;
     let lastAttempt = 0;

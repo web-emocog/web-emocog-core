@@ -1,4 +1,5 @@
 const schema = require('../../../packages/shared/contracts/physiology-intervals.v1.schema.json');
+const { validSeries, validGapLog } = require('../../shared/physiology-series');
 const MINUTE_MS = 60000;
 const { maxItems: maxMinutes } = schema.properties.minutes;
 const { maxItems: maxBlocks } = schema.properties.blocks;
@@ -35,14 +36,38 @@ function validRow(row, def, throughMs) {
     && validChannel(row.respiration, duration, 6, 24);
 }
 
+function validHeartRateCandidates(series, throughMs) {
+  const { heartRateCandidates: spec, heartRateCandidate: sample } = schema.$defs;
+  if (!hasExactKeys(series, spec.required) || series.schemaVersion !== spec.properties.schemaVersion.const
+      || series.methodVersion !== spec.properties.methodVersion.const || typeof series.truncated !== 'boolean'
+      || !Array.isArray(series.samples) || series.samples.length > spec.properties.samples.maxItems) return false;
+  let previous = -Infinity;
+  for (const row of series.samples) {
+    if (!hasExactKeys(row, sample.required) || !int(row.tMs, 0, throughMs - 1) || row.tMs <= previous
+        || !Number.isFinite(row.bpm) || row.bpm < sample.properties.bpm.minimum || row.bpm > sample.properties.bpm.maximum
+        || !Number.isFinite(row.confidence) || row.confidence <= sample.properties.confidence.exclusiveMinimum
+        || row.confidence > sample.properties.confidence.maximum || typeof row.connectsPrevious !== 'boolean'
+        || (row.connectsPrevious && row.tMs - previous > 750)) return false;
+    previous = row.tMs;
+  }
+  return true;
+}
+
 function validatePhysiologyIntervals(data) {
   const invalid = suffix => [{ path: '/physiology_intervals' + suffix, keyword: 'contract',
     message: 'invalid physiology interval data' }];
-  if (!hasExactKeys(data, schema.required) || data.schemaVersion !== schema.$id
+  if (!hasExactKeys(data, schema.required, ['sampleScope', 'heartRateCandidates', 'physiologySeries', 'gapLog']) || data.schemaVersion !== schema.$id
+      || (Object.hasOwn(data, 'sampleScope') && !schema.properties.sampleScope.enum.includes(data.sampleScope))
       || typeof data.truncated !== 'boolean' || !int(data.throughMs, 0, maxTime)
       || !Array.isArray(data.minutes) || !Array.isArray(data.blocks) || data.blocks.length > maxBlocks
       || data.minutes.length !== Math.min(maxMinutes, Math.ceil(data.throughMs / MINUTE_MS))
       || (data.throughMs > maxMinutes * MINUTE_MS && !data.truncated)) return invalid('');
+  if (Object.hasOwn(data, 'heartRateCandidates') && !validHeartRateCandidates(data.heartRateCandidates, data.throughMs)) {
+    return invalid('/heartRateCandidates');
+  }
+  if (Object.hasOwn(data, 'physiologySeries') && (Object.hasOwn(data, 'heartRateCandidates')
+    || !validSeries(data.physiologySeries, data.throughMs))) return invalid('/physiologySeries');
+  if (Object.hasOwn(data, 'gapLog') && !validGapLog(data.gapLog, data.throughMs)) return invalid('/gapLog');
   for (let i = 0; i < data.minutes.length; i++) {
     const row = data.minutes[i];
     if (!validRow(row, schema.$defs.minute, data.throughMs) || row.startMs !== i * MINUTE_MS

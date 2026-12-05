@@ -3,7 +3,7 @@ import * as stimulusModule from './standard-stimuli.js';
 import * as passiveValidTimeModule from './passive-valid-time.js?v=20261122-validtime1';
 import * as qualityModule from './protocol-quality.js?v=20261122-validtime1';
 import './keyboard-responses.js?v=20261025-1';
-import { physiologyMethodsSource, validatePhysiologyMethods, RESPIRATION_METHODS, HEART_RATE_METHODS } from './physiology-methods.mjs';
+import { physiologyMethodsSource, validatePhysiologyMethods } from './physiology-methods.mjs';
 
 export const PREFLIGHT_VERSION = 'protocol_preflight.v1';
 // Transport/runtime bounds, not scientific acceptance thresholds.
@@ -48,8 +48,8 @@ export function inspectProtocolPreflight(definition, { mediaReport = null } = {}
   const physiologyMethods = physiologyMethodsSource(definition);
   if (validatePhysiologyMethods(physiologyMethods).length)
     fail('physiology_method_unsupported', '/settings/physiologyMethods', 'Неизвестный метод оценки ЧСС или дыхания.', 'Unsupported heart-rate or respiration method.');
-  else if (HEART_RATE_METHODS[physiologyMethods?.heartRate]?.experimental || RESPIRATION_METHODS[physiologyMethods?.respiration]?.experimental)
-    warn('physiology_method_experimental', '/settings/physiologyMethods', 'Выбран экспериментальный метод ЧСС или дыхания: он не валидирован против ЭКГ и дыхательного пояса.', 'An experimental heart-rate or respiration method is selected; it is not validated against ECG or a respiration belt.');
+  else if (physiologyMethods && Object.keys(physiologyMethods).length)
+    warn('physiology_legacy_methods_ignored', '/settings/physiologyMethods', 'Старая настройка методов не влияет на запись. Используются текущие исследовательские методы ЧСС и дыхания.', 'Legacy method settings do not affect recording. Current research methods are used for heart rate and respiration.');
   if (definition.testHubMetrics != null && (!Array.isArray(definition.testHubMetrics)
     || definition.testHubMetrics.some(id => !['rt', 'tracking', 'vpc', 'visuospatial'].includes(id))))
     fail('hub_test_unsupported', '/testHubMetrics', 'Выбран неподдерживаемый тест.', 'An unsupported hub test is selected.');
@@ -208,7 +208,7 @@ export function inspectProtocolPreflight(definition, { mediaReport = null } = {}
   if (trialCount > PUBLICATION_LIMITS.trials)
     fail('trial_limit', '/blocks', 'Превышен лимит 5000 результатов проб. Разделите протокол.', 'The plan exceeds 5000 trial results. Split the protocol.');
   else if (trialCount * 3 > PUBLICATION_LIMITS.trials)
-    warn('retry_payload_capacity', '/blocks', 'Повторные попытки могут превысить лимит итогового пакета 5000 проб. Разделите протокол.', 'Retries may exceed the final packet limit of 5000 trials. Split the protocol.');
+    fail('retry_payload_capacity', '/blocks', 'Не хватает места для повторов: максимум 1666 плановых проб при лимите 5000 записей. Разделите протокол.', 'Insufficient space for retries: at most 1666 planned trials within the 5000-record limit. Split the protocol.');
   if (mediaReport && !mediaReport.ok) {
     // Only known reasons cross the API boundary; never forward names, paths or decoder errors.
     const reasons = {

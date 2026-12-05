@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Локальный пилот дыхания</title>
+<link rel="stylesheet" href="./torso-expansion.css">
+<script type="module" src="./torso-expansion-page.mjs"></script>
+</head>
+<body>
+<main>
+  <h1>Пилот дыхания по движению грудной клетки</h1>
+  <p>Выберите локальный видеофайл. Камера не включается, видео не отправляется. Оценки исследовательские, не замена измерению дыхательным поясом.</p>
+  <label>Видео <input type="file" id="file" accept="video/*"></label>
+  <p>Переместите выделенные участки на грудную клетку. При смене областей, паузе или перемотке накопление 20-секундного окна начнётся заново.</p>
+  <div class="controls">
+    <label>Расчёт <select id="method">
+      <option value="baseline">Исходный</option>
+      <option value="multiscale">Многомасштабный, эксперимент</option>
+    </select></label>
+    <label>Горизонтальный сдвиг <input type="range" id="x" min="-130" max="110" step="1" value="0"></label>
+    <label>Вертикальный сдвиг <input type="range" id="y" min="-104" max="17" step="1" value="0"></label>
+  </div>
+  <div class="preview">
+    <video id="video" playsinline controls muted></video>
+    <svg viewBox="0 0 320 180" preserveAspectRatio="none" aria-hidden="true">
+      <g id="regions"><rect x="137" y="115" width="39" height="45"/><rect x="157" y="115" width="43" height="45"/></g>
+    </svg>
+  </div>
+  <p id="status" role="status">Видео не выбрано.</p>
+  <button type="button" id="download" disabled>Скачать оценки JSON</button>
+</main>
+</body>
+</html>

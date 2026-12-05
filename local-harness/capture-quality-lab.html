@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Локальная проверка камеры</title>
+  <style>
+    :root { --ink:#24332f; --muted:#586c64; --line:#c3cec6; --paper:#f5f4ed; --accent:#215d49; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:linear-gradient(125deg,#e1e9e1,var(--paper) 60%); font:16px/1.5 Georgia,serif; }
+    main { max-width:1100px; margin:auto; padding:24px; }
+    h1 { margin:0 0 12px; font-size:clamp(24px,4vw,36px); font-weight:normal; }
+    h2 { font-size:20px; margin:0 0 12px; }
+    p { margin:10px 0; }
+    .note { color:var(--muted); font-size:14px; }
+    .layout { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+    section { border:1px solid var(--line); padding:18px; background:#ffffffa8; margin-bottom:18px; border-radius:8px; min-width:0; }
+    video { display:block; width:100%; aspect-ratio:4/3; object-fit:contain; background:#263c35; border-radius:5px; }
+    .controls { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0; }
+    button { font:inherit; border:1px solid var(--accent); border-radius:4px; background:var(--accent); color:white; padding:10px 16px; cursor:pointer; }
+    button:disabled { opacity:.5; cursor:default; }
+    button:focus-visible { outline:3px solid #a35422; outline-offset:3px; }
+    table { border-collapse:collapse; width:100%; font-size:14px; font-variant-numeric:tabular-nums; }
+    th,td { text-align:left; border-bottom:1px solid var(--line); padding:7px 4px; }
+    dt { color:var(--muted); }
+    dd { margin:0 0 10px; font-variant-numeric:tabular-nums; }
+    #status { min-height:1.5em; font-weight:bold; }
+    ol { padding-left:22px; }
+    @media(max-width:740px) { main { padding:16px; } .layout { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Пречек и измерение ЧСС / дыхания</h1>
+  <p>Только на этом компьютере, не более 15 минут. Без калибровки, заданий, микрофона, записи видео и отправки результатов.</p>
+  <ol>
+    <li>В кадре должен быть только один человек. Попросите остальных выйти из поля зрения камеры.</li>
+    <li>Расположите камеру на уровне глаз. Держите лицо прямо, параллельно плоскости камеры.</li>
+    <li>Используйте мягкий фронтальный свет. Уберите боковые тени, блики и яркий источник позади. При предупреждении о засвете рассеяйте или переместите источник, а не затемняйте комнату.</li>
+    <li>Сидите спокойно, не разговаривайте. Проверьте лицо, область глаз и обе щеки в видео.</li>
+  </ol>
+  <p class="note">Высота камеры и мягкость света напрямую не измеряются. Статусы ниже являются инженерными проверками, а не доказательством медицинской точности. ЧДД по яркости кожи может реагировать на изменение света; независимый эталон здесь отсутствует.</p>
+  <div class="controls">
+    <button id="start" type="button">1. Начать пречек</button>
+    <button id="measure" type="button" disabled>2. Начать измерение</button>
+    <button id="stop" type="button" disabled>Стоп</button>
+    <button id="download" type="button" disabled>Скачать JSON</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Камера выключена. Нажмите «Старт» для разрешения захвата.</p>
+  <p id="precheck-state" role="status">Пречек ещё не запущен.</p>
+  <p class="note" id="precheck-reasons">Проверяются лицо, поза, открытые глаза, освещение и доставка кадров. Калибровка взгляда и задания не запускаются.</p>
+  <div class="layout">
+    <div>
+      <section>
+        <h2>Текущее видео, без записи</h2>
+        <video id="video" muted playsinline aria-label="Текущее видео камеры, без зеркального отражения"></video>
+        <p class="note">Превью не зеркальное. Скрытие вкладки останавливает камеру; автоматического возобновления нет.</p>
+      </section>
+      <section>
+        <h2>Темп обработки</h2>
+        <dl>
+          <dt>Время наблюдения</dt><dd id="elapsed">0 с</dd>
+          <dt>FPS анализа: завершённые кадры / время наблюдения</dt><dd id="analysis-fps">Нет данных</dd>
+          <dt>FPS доставки: кадры источника / время наблюдения</dt><dd id="delivered-fps">Нет данных</dd>
+        </dl>
+        <h2>Последние принятые публикации</h2>
+        <table aria-label="Последние принятые публикации ЧСС и дыхания">
+          <thead><tr><th>Канал</th><th>Значение / мин</th><th>От старта камеры</th></tr></thead>
+          <tbody id="accepted-publications">
+            <tr><th scope="row">HR</th><td id="accepted-hr-value">Нет публикаций</td><td id="accepted-hr-time">нет данных</td></tr>
+            <tr><th scope="row">RR</th><td id="accepted-rr-value">Нет публикаций</td><td id="accepted-rr-time">нет данных</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Это последние принятые оценки, не обещание текущей свежести. Кандидаты движка и удержанные значения сюда не попадают.</p>
+        <p class="note" id="cadence">Метод подсчёта доставки ещё неизвестен.</p>
+      </section>
+    </div>
+    <div>
+      <section>
+        <h2>Индикаторы подготовки</h2>
+        <p id="quality">Нет свежего кадра</p>
+        <p class="note" id="framing"></p>
+        <p id="angles">Yaw: нет данных; pitch: нет данных; roll: нет данных</p>
+        <p class="note">Пречек: |yaw| ≤ 8°, |pitch| ≤ 8°, |roll| ≤ 6°, стабильность и центрирование глаз. После старта это не повторный допуск к каждой оценке ЧСС/дыхания.</p>
+        <p id="lighting">Освещение: нет данных</p>
+        <table>
+          <thead><tr><th>Область ROI</th><th>Яркость 0–255</th><th>Статус</th></tr></thead>
+          <tbody id="regions"></tbody>
+        </table>
+        <p class="note" id="light-details">Тени / равномерность / засвет: нет данных.</p>
+      </section>
+      <section>
+        <h2>Измерение и внутренние проверки</h2>
+        <p class="note" id="signal-state">Ожидание пригодных кадров.</p>
+        <dl>
+          <dt>ЧСС (HR), уд/мин</dt><dd id="hr">Нет свежих данных</dd>
+          <dt>ЧДД (RR), дыханий/мин</dt><dd id="rr">Нет свежих данных</dd>
+          <dt>Свежее наблюдённое время HR</dt><dd id="hr-coverage">0 с</dd>
+          <dt>Свежее наблюдённое время RR</dt><dd id="rr-coverage">0 с</dd>
+        </dl>
+        <p class="note">Модули отдельно проверяют участки кожи, экспозицию, движение и уверенность сигнала. Центрирование глаз и статус освещения пречека сами по себе не сбрасывают измерение.</p>
+        <p class="note">Покрытие: только интервалы между соседними свежими публикациями, без удержания, хвоста после последней оценки и разрывов. Знаменатель — время измерения с прогревом, без времени пречека.</p>
+        <p class="note" id="windows">Production-окна: HR от 5 до 10 с, RR от 10 до 20 с; публикация только при фактической поддержке источника и прохождении всех исходных gates.</p>
+      </section>
+    </div>
+  </div>
+  <p class="note">В памяти: редкие снимки кадров (до 1800, не чаще 2 Гц), отдельные журналы принятых HR и RR и диагностика выходов движка (до 1800 строк каждый). Публикации записываются при фактическом выходе, независимо от снимков. JSON v4 явно указывает счётчики и усечение. Кадры, landmarks и тексты ошибок не сохраняются. Скачивание только по кнопке. Новый старт очищает журнал; обновление страницы удаляет его.</p>
+</main>
+<script type="module" src="./capture-quality-lab.mjs"></script>
+</body>
+</html>

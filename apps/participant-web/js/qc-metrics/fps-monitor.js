@@ -47,7 +47,8 @@ export class VideoFpsMonitor {
         this._frameCount++;
         const elapsed = now - this._lastFrameTime;
         if (elapsed >= 1000) {
-            this._currentFps = Math.round(this._frameCount * 1000 / elapsed);
+            const windowFps = this._frameCount * 1000 / elapsed;
+            this._currentFps = Math.round(windowFps);
             this._analysisWindow = { lastWindowFps: this._currentFps, method: 'completed-analysis-frames',
                 frames: this._frameCount, durationMs: elapsed,
                 startAfterMs: this._lastFrameTime - this._startTime, endAfterMs: now - this._startTime };
@@ -55,7 +56,7 @@ export class VideoFpsMonitor {
             session.frames += this._frameCount;
             session.observedMs += elapsed;
             session.windows++;
-            if (this._analysisThreshold !== null && this._currentFps < this._analysisThreshold) {
+            if (this._analysisThreshold !== null && windowFps < this._analysisThreshold) {
                 session.belowThresholdMs += elapsed;
             }
             this._fpsHistory.push(this._currentFps);
@@ -97,13 +98,20 @@ export class VideoFpsMonitor {
         };
         return { schemaVersion: 'fps_diagnostics.v1', scope: 'last_completed_window', running: this._isRunning,
             analysis: describe(this._analysisWindow), camera: describe(this._cameraWindow),
-            analysisSession: this.getAnalysisSession() };
+            analysisSession: this.getAnalysisSession(now) };
     }
 
-    getAnalysisSession() {
-        const { frames, observedMs, windows, belowThresholdMs } = this._analysisSession;
-        return { frames, observedMs, windows, meanFps: observedMs > 0 ? frames * 1000 / observedMs : null,
-            threshold: this._analysisThreshold, belowThresholdMs: this._analysisThreshold === null ? null : belowThresholdMs };
+    getAnalysisSession(now = this._stoppedAt ?? performance.now()) {
+        // Include the live tail in snapshots without committing it on every read.
+        const end = this._stoppedAt ?? now;
+        const tailMs = this._isRunning || this._stoppedAt !== null ? Math.max(0, end - this._lastFrameTime) : 0;
+        const session = this._analysisSession;
+        const frames = session.frames + this._frameCount;
+        const observedMs = session.observedMs + tailMs;
+        const threshold = this._analysisThreshold;
+        const tailBelow = threshold !== null && this._frameCount * 1000 < threshold * tailMs;
+        return { frames, observedMs, windows: session.windows, meanFps: observedMs > 0 ? frames * 1000 / observedMs : null,
+            threshold, belowThresholdMs: threshold === null ? null : session.belowThresholdMs + (tailBelow ? tailMs : 0) };
     }
 
     restoreAnalysisSession(summary) {

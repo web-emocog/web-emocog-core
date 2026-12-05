@@ -101,6 +101,24 @@ export interface PhysiologyInterval {
 
 export interface PhysiologyIntervalsV1 {
   schemaVersion: 'physiology_intervals.v1';
+  sampleScope?: 'independent_optical' | 'mixed_scope';
+  gapLog?: {
+    truncated: boolean;
+    spans: { channel: 'heartRate' | 'respiration'; startMs: number; endMs: number;
+      reason: 'warming_up' | 'face_missing' | 'face_position' | 'chest_out_of_frame'
+        | 'confidence_below_threshold' | 'no_estimate' | 'analysis_unavailable' | 'paused' }[];
+  };
+  physiologySeries?: {
+    schemaVersion: 'physiology_series.v1';
+    heartRate: { chunks: string[]; truncated: boolean; methodVersion?: string };
+    respiration: { chunks: string[]; truncated: boolean; methodVersion?: string };
+  };
+  heartRateCandidates?: {
+    schemaVersion: 'heart_rate_candidates.v1';
+    methodVersion: 'rppg_raw_engine_score.v1';
+    truncated: boolean;
+    samples: { tMs: number; bpm: number; confidence: number; connectsPrevious: boolean }[];
+  };
   throughMs: number;
   truncated: boolean;
   minutes: PhysiologyInterval[];
@@ -226,6 +244,34 @@ export interface FrameLatencyV1 {
 
 export interface FrameTimingV1 { frames: number; totalMs: number; maxMs: number }
 
+/** Technical observations during gaze-only rejection, never accepted trial time. */
+export interface GazeLossPhysiologyV1 {
+  scope: 'current_segment';
+  segmentStartMs: number;
+  frames: number; captureMs: number;
+  heartCount: number; heartObservedMs: number; meanBpm: number | null;
+  respirationCount: number; respirationObservedMs: number; meanBreathsPerMin: number | null;
+  respirationMethod: 'luma' | 'motion';
+}
+
+export interface GazeMovementStreamV1 {
+  version: 'gaze_movement_stream.v1';
+  scope: 'since_start' | 'retained_from_resume';
+  coordinateSpace: 'viewport_normalized_0_1';
+  throughMs: number | null; gazeDurationMs: number;
+  saccadeCount: number | null; saccadeRatePerMin: number | null; peakSaccadeVelocity: number | null;
+  fixationCount: number | null; fixationMeanDurationMs: number | null; fixationDispersion: number | null;
+}
+
+export interface BlinkClassificationV1 {
+  blinkObservedMs?: number;
+  bilateralEyeObservedMs?: number;
+  bilateralBlinkCount?: number | null;
+  bilateralBlinkRatePerMin?: number | null;
+  unilateralClosureCount?: number | null;
+  unclassifiedClosureCount?: number | null;
+}
+
 export interface FrameSchedulingV1 {
   schemaVersion: 'frame_scheduling.v1';
   scope: 'active_pipeline_run';
@@ -268,7 +314,7 @@ export interface SessionFeatureV1 {
   events: SessionEventV1[];
   meta?: (Record<string, unknown> & {
     tech?: (Record<string, unknown> & { gazeFeatureMethod?: 'same_eye_iris.v2'; gazeCalibrationSampling?: 'open_eye_calibration.v1'; gazeQcSignalMethod?: 'corrected_validity.v1';
-      framePipeline?: Record<string, unknown> & { latency?: FrameLatencyV1; scheduling?: FrameSchedulingV1; faceOutputPolicy?: 'landmarks_matrix.v1' | 'sdk_full.v1' | null; faceDelegateProbe?: FaceDelegateProbeV1 | null; faceTimings?: Partial<Record<
+      framePipeline?: Record<string, unknown> & { gazeLossPhysiology?: GazeLossPhysiologyV1; latency?: FrameLatencyV1; scheduling?: FrameSchedulingV1; faceOutputPolicy?: 'landmarks_matrix.v1' | 'sdk_full.v1' | null; faceDelegateProbe?: FaceDelegateProbeV1 | null; faceTimings?: Partial<Record<
         'modelCallMs' | 'bitmapCaptureMs' | 'workerRoundTripMs' | 'workerWorkMs' | 'pixelDrawMs' | 'pixelReadMs' | 'derivedMs', FrameTimingV1>> }
     }) | null;
   }) | null;
@@ -278,7 +324,7 @@ export interface SessionFeatureV1 {
     fpsDiagnostics?: (Record<string, unknown> & { analysisSession?: AnalysisCadenceSummary }) | null;
   }) | null;
   attentionMetrics?: Record<string, unknown> | null;
-  blink_summary?: Record<string, unknown> | null;
+  blink_summary?: (Record<string, unknown> & BlinkClassificationV1) | null;
   perclos_summary?: Record<string, unknown> | null;
   body_pose_summary?: Record<string, unknown> | null;
   audio_summary?: Record<string, unknown> | null;
@@ -297,6 +343,7 @@ export interface SessionFeatureV1 {
     coordinateSpace: 'stimulus_normalized_0_1';
     summary: Record<string, unknown>;
     presentations: Array<Record<string, unknown> & { presentationStartMs?: number | null }>;
+    streamMovements?: GazeMovementStreamV1;
   } | null;
   rt_alignment?: RtAlignmentV1;
   physiology_intervals?: PhysiologyIntervalsV1;

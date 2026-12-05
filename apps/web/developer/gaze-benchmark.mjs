@@ -3,13 +3,13 @@
 import { createMatchedWindow, observeMatchedWindow, finishMatchedWindow } from './gaze-benchmark-summary.mjs?v=20261108-143m';
 import { benchmarkMetadata, benchmarkFailureReason } from './gaze-benchmark-report.mjs?v=20261113-gaze1';
 import { createValidationAttemptRecorder, collectValidationTargets, calibrationRejection, countCalibrationRejection,
-  recordMaskedCalibrationClick, summarizeLidSupportClick } from './gaze-benchmark-coverage.mjs?v=20261110-integration1';
+  recordMaskedCalibrationClick, summarizeLidSupportClick } from './gaze-benchmark-coverage.mjs?v=20261204-capacity1';
 import { DiagnosticRun, SerialDiagnosticStage } from './diagnostic-run.mjs?v=20261104-4';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS, CORRECTION_POSITIONS,
   BENCHMARK_POSITIONS, calibrationCapturePolicy, collectCalibrationClick, compareCalibrationClicks, assessCalibrationFrame
-} from '../../participant-web/js/gaze-tracker/calibration-capture.mjs?v=20261110-integration1';
-import { createValidationSamplingWindow, validationTargetCoverage } from '../../participant-web/js/gaze-tracker/validation-sampling.mjs';
-import { fitValidationCorrection, assessCorrectionBenchmark } from '../../participant-web/js/gaze-tracker/validation-metrics.mjs';
+} from '../../participant-web/js/gaze-tracker/calibration-capture.mjs?v=20261204-capacity1';
+import { createValidationSamplingWindow, validationTargetCoverage } from '../../participant-web/js/gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
+import { fitValidationCorrection, assessCorrectionBenchmark } from '../../participant-web/js/gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
 import { getContentViewport, targetCenterInContentViewport } from '../../participant-web/js/gaze-tracker/viewport-coordinates.mjs';
 import { createModelComparison, commonAppearanceCalibrationFrames, commonGradientCalibrationFrames, commonTophatCalibrationFrames,
   commonMaskedCalibrationFrames, commonNuisanceCalibrationFrames, comparisonSignals, comparisonSignalKeys, comparisonPairs } from './gaze-benchmark-models.mjs?v=20261110-143v';
@@ -250,7 +250,7 @@ async function start() {
     status('Подготовка локальной модели…');
     const [{ default: Analyzer }, { observeVideoFrames }, vision, { extractFeatureGroups }, maskedEye, patchRows,
       nuisanceFit, gateModule, geometryModule, aoiModule, eyeGateModule] = await deadline(Promise.all([
-      import('../../participant-web/js/precheck-analyzer/PrecheckAnalyzer.js?v=20261130-fpsaudit1'),
+      import('../../participant-web/js/precheck-analyzer/PrecheckAnalyzer.js?v=20261204-capacity1'),
       import('../../participant-web/js/session-runtime/video-frames.mjs?v=20261104-4'),
       import('../../participant-web/js/vendor/mediapipe/vision_bundle.mjs'),
       import('../../participant-web/js/gaze-tracker/features.js?v=20261110-integration1'),
@@ -820,7 +820,8 @@ async function calibrate() {
     // The same correction math and independent rollback decision as production.
     owned.phase = 'correction';
     const correctionPoints = await validationSet(owned, CORRECTION_POSITIONS, 'Подготовка коррекции', true);
-    if (!Object.values(correctionPoints).every(points => validationTargetCoverage(points, 9).complete)) throw new Error('correction_coverage');
+    if (!Object.values(correctionPoints).every(points => validationTargetCoverage(points, 9,
+      CORRECTION_POSITIONS.map(target => calibrationCapturePolicy(target).minFrames)).complete)) throw new Error('correction_coverage');
     const fits = {};
     for (const [name, tracker] of Object.entries(owned.trackers)) {
       const fitted = fitValidationCorrection(correctionPoints[name], owned.viewport);
@@ -829,7 +830,8 @@ async function calibrate() {
     }
     owned.phase = 'independent';
     const benchmarkPoints = await validationSet(owned, BENCHMARK_POSITIONS, 'Независимая проверка коррекции');
-    if (!Object.values(benchmarkPoints).every(points => validationTargetCoverage(points, 5).complete)) throw new Error('benchmark_coverage');
+    if (!Object.values(benchmarkPoints).every(points => validationTargetCoverage(points, 5,
+      BENCHMARK_POSITIONS.map(target => calibrationCapturePolicy(target).minFrames)).complete)) throw new Error('benchmark_coverage');
     const corrections = {};
     for (const [name, tracker] of Object.entries(owned.trackers)) {
       const { fitted, applied } = fits[name];

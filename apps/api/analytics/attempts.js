@@ -213,10 +213,25 @@ function trialSummary(row, query, presentations = presentationAttempts(row)) {
 function trialAttemptDetails(row, query) {
   const { taskObservationDuration, taskObservationIndex } = require('./task-observations');
   const records = taskObservationIndex(row);
+  const plan = row.features_payload?.presentation_plan ?? row.features_payload?.experimentMeta?.presentationPlan;
+  const actual = new Map();
+  for (const entry of Array.isArray(plan?.actual) ? plan.actual : []) {
+    if (entry?.presentationId == null) continue;
+    const id = String(entry.presentationId);
+    actual.set(id, actual.has(id) ? null : entry);
+  }
+  const relative = (timestamp, origin) => number(timestamp) !== null && number(origin) !== null
+    && timestamp >= origin ? timestamp - origin : null;
   return trials(row, query).map(trial => {
     const duration = taskObservationDuration(row, [trial], records);
     const reasons = codes(trial);
+    const entry = actual.get(text(trial.presentationId));
+    const presentationStartMs = number(trial.onsetMs) ?? number(trial.presentationStartMs)
+      ?? relative(entry?.stimulusOnEpochMs, entry?.sessionStartEpochMs);
+    const end = relative(entry?.stimulusOffEpochMs, entry?.sessionStartEpochMs);
     return { ...attemptMetadata(trial), ...validTimeMetadata(trial),
+      presentationStartMs,
+      presentationEndMs: presentationStartMs !== null && end !== null && end >= presentationStartMs ? end : null,
       actualDurationMs: duration, observationDurationMs: duration,
       blockId: text(trial.blockId ?? trial.block), stimulusId: text(trial.stimulusId), condition: text(trial.condition),
       attemptStatus: trial.qualityValid === false ? 'excluded' : trial.qualityValid === true ? 'accepted' : 'unknown',

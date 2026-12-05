@@ -22,11 +22,14 @@ test('diagnostic field names exactly follow the closed contracts, without arbitr
     }
     collect(require('../../../packages/shared/contracts/session-feature-data.v1.schema.json'));
     collect(require('../../../packages/shared/contracts/session-lifecycle.v1.schema.json'));
+    collect(require('../../../packages/shared/contracts/physiology-intervals.v1.schema.json'));
     assert.deepEqual(INGEST_FIELD_NAMES, [...fields].sort());
     assert.deepEqual(INGEST_ROOT_FIELDS, [...TOP_LEVEL_FIELDS].sort());
     assert.equal(validationPath(issue.path), issue.path);
     assert.equal(validationPath('/events/249/targeted'), '/events/249/targeted');
     assert.equal(validationPath('/events/5000/targeted'), '/events/*/targeted');
+    assert.equal(validationPath('/physiology_intervals/heartRateCandidates/samples/4999/confidence'),
+        '/physiology_intervals/heartRateCandidates/samples/4999/confidence');
 });
 
 test('only bounded field names and keywords survive an untrusted validation response', () => {
@@ -135,11 +138,12 @@ for (const minutes of [30, 125]) test(`synthetic ${minutes}-minute physiology, c
     const { buildAggregatesPayload } = await import('../../participant-web/js/unified-aggregates-new.js');
     const { assertFinalPayloadLimits } = await import('../../participant-web/js/session-runtime/long-session-build-limits.mjs');
     const duration = minutes * 60000, epoch = Date.UTC(2026, 10, 30);
-    const intervals = new PhysiologyIntervals();
+    const intervals = new PhysiologyIntervals(null, true);
     intervals.beginBlock({ blockId: 'synthetic-long', attempt: 1 }, 0);
-    for (let ms = 0; ms < duration; ms += 200) intervals.record(ms, {
-        bpm: 80, published: ms % 2000 !== 0, respRate: 12, respConf: .9, respPublished: true
-    }, 10000, 20000);
+    for (let ms = 0; ms < duration; ms += 500) intervals.record(ms, {
+        bpm: 80, hrCandidateBpm: 81, confidence: .823456789, published: ms % 2000 !== 0,
+        respRate: 12, respConf: .9, respPublished: true
+    }, 10000, 20000, 750);
     for (const completed of [false, true]) {
         if (completed) intervals.endBlock('repeat_required', duration);
         const data = { ids: { session: 'synthetic-long-' + minutes }, startTime: epoch, events: [],
@@ -154,6 +158,8 @@ for (const minutes of [30, 125]) test(`synthetic ${minutes}-minute physiology, c
         assertFinalPayloadLimits(packet);
         assert.deepEqual(validateSessionFeaturePayload(packet), []);
         assert.equal(packet.physiology_intervals.minutes.length, minutes);
+        assert.equal(packet.physiology_intervals.heartRateCandidates.samples.length, Math.min(5000, minutes * 120));
+        assert.equal(packet.physiology_intervals.heartRateCandidates.truncated, minutes * 120 > 5000);
         assert.equal(packet.cognitiveResults.length, 500);
         assert.equal(packet.qcSummary.overallPass, false);
     }

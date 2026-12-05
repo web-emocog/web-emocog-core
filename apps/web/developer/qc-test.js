@@ -1,2 +1,2 @@
-import { mountProtocolDiagnostic } from './protocol-diagnostic-page.mjs?v=20261130-fpsaudit1';
+import { mountProtocolDiagnostic } from './protocol-diagnostic-page.mjs?v=20261204-capacity1';
 mountProtocolDiagnostic('qc');

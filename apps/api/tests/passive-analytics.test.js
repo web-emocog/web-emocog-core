@@ -21,6 +21,22 @@ const payload = () => ({ bpm_summary: { bpmMean: 80, validSampleCount: 30, metho
   emotion_summary: { n: 50, valence_mean: 0, arousal_mean: .2 } });
 const row = (id, person, data = payload()) => ({ id, participant_id: person, session_id: String(id), features_payload: data });
 
+test('one isolated heart estimate is diagnostic, not a whole-session mean', () => {
+  const data = payload();
+  data.bpm_summary.validSampleCount = 1;
+  data.physiology_intervals = { schemaVersion: 'physiology_intervals.v1', throughMs: 60000,
+    sampleScope: 'independent_optical', minutes: [{ startMs: 0, endMs: 60000,
+      heartRate: { mean: 80, count: 1, observedMs: 0 },
+      respiration: { mean: 12, count: 20, observedMs: 15000 } }], blocks: [] };
+  const heart = measurement(data, 'physiology.bpm_mean');
+  const breathing = measurement(data, 'physiology.respiration_mean');
+  assert.equal(heart.value, null);
+  assert.equal(heart.reason, 'physiology_insufficient_coverage');
+  assert.equal(heart.validFraction, 0);
+  assert.equal(breathing.value, 12);
+  assert.equal(breathing.validFraction, 0.25);
+});
+
 test('passive catalog and valid query share stable metric IDs and units', () => {
   assert.equal(validateAnalyticsQuery(query()).ok, true);
   const responseUnits = require('../../web/docs/analytics-contract/analytics-response-v1.schema.json').$defs.unit.enum;
@@ -34,8 +50,9 @@ test('passive catalog and valid query share stable metric IDs and units', () => 
 
 test('passive metrics expose observed means and genuine zeros, never invent missing measurements', () => {
   const metrics = buildSessionMetrics(row(1, 'p'), query());
-  assert.equal(metrics.length, 9);
-  assert.ok(metrics.every(metric => metric.status === 'computed'));
+  assert.equal(metrics.length, definitions.length);
+  const known = new Set(definitions.filter(d => d.defaultSelected).map(d => d.id));
+  assert.ok(metrics.every(metric => metric.status === (known.has(metric.metricId) ? 'computed' : 'no_data')));
   assert.equal(metrics.find(m => m.metricId === 'physiology.bpm_mean').value, 80);
   assert.equal(metrics.find(m => m.metricId === 'blink.count').value, 0);
   assert.equal(metrics.find(m => m.metricId === 'face.valence_mean').value, 0);

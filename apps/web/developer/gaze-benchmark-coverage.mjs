@@ -1,4 +1,4 @@
-import { createValidationSamplingWindow } from '../../participant-web/js/gaze-tracker/validation-sampling.mjs';
+import { createValidationSamplingWindow } from '../../participant-web/js/gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
 
 const gateReasons = new Set(['low_confidence', 'iris_out_of_distribution', 'head_out_of_distribution',
   'invalid_feature_distribution', 'non_finite_prediction']);

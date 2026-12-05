@@ -1,5 +1,6 @@
 // Shared production/diagnostic validation math. Existing thresholds and trimming
 // are unchanged. precisionPx is SD of radial ERROR, not fixation jitter.
+import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { applyResidualBiasCorrection, evaluateIndependentCorrectionBenchmark, evaluateResidualBiasLOOCV, fitResidualBias,
     shouldApplyResidualBiasCorrection } from './bias-correction.mjs';
 
@@ -169,9 +170,18 @@ export function fitValidationCorrection(points, viewport) {
     return { rawMetrics, filteredMetrics, postCalibrationCorrection, correction };
 }
 
-export function assessCorrectionBenchmark(points, viewport, correctionApplied) {
-    const filteredBenchmark = filterValidationPointsForMetrics(points, 0.8);
-    const correctedCandidatePoints = filteredBenchmark.points;
+export function assessCorrectionBenchmark(points, viewport, correctionApplied, thresholds = DEFAULT_THRESHOLDS) {
+    // Choose the shared capture subset from raw predictions, not from the candidate correction.
+    const originals = new WeakMap();
+    const rawViews = (points || []).map(point => ({ ...point, samples: (point.samples || []).map(sample => {
+        const view = { ...sample, gazeX: sample.rawX, gazeY: sample.rawY };
+        originals.set(view, sample);
+        return view;
+    }) }));
+    const filteredRaw = filterValidationPointsForMetrics(rawViews, 0.8);
+    const correctedCandidatePoints = filteredRaw.points.map(point => ({ ...point,
+        samples: point.samples.map(sample => originals.get(sample)) }));
+    const filteredBenchmark = { ...filteredRaw, points: correctedCandidatePoints };
     const pointsForSignal = (xKey, yKey) => correctedCandidatePoints.map(point => ({ ...point,
         samples: point.samples.map(sample => ({ ...sample,
             gazeX: Number.isFinite(sample[xKey]) ? sample[xKey] : null,
@@ -180,9 +190,29 @@ export function assessCorrectionBenchmark(points, viewport, correctionApplied) {
     const rawMetrics = calculateValidationMetrics(baselinePoints, viewport);
     const correctedCandidateMetrics = calculateValidationMetrics(correctedCandidatePoints, viewport);
     const displayMetrics = calculateValidationMetrics(pointsForSignal('displayX', 'displayY'), viewport);
-    const independentDecision = correctionApplied
+    let independentDecision = correctionApplied
         ? evaluateIndependentCorrectionBenchmark(rawMetrics, correctedCandidateMetrics)
         : { accepted: false, reason: 'correction_not_applied' };
+    if (correctionApplied && (!points?.length || points.some(point => !point.samples?.length
+        || point.samples.some(sample => ![sample.targetX, sample.targetY, sample.rawX, sample.rawY,
+            sample.gazeX, sample.gazeY].every(Number.isFinite))))) {
+        independentDecision = { accepted: false, reason: 'independent_benchmark_unavailable' };
+    }
+    if (independentDecision.accepted && correctedCandidatePoints.some((point, index) =>
+        validationMeetsTargetLimits([baselinePoints[index]], viewport, thresholds)
+        && !validationMeetsTargetLimits([point], viewport, thresholds))) {
+        independentDecision = { ...independentDecision, accepted: false, reason: 'independent_benchmark_regression' };
+    }
     return { filteredBenchmark, correctedCandidatePoints, baselinePoints, rawMetrics,
         correctedCandidateMetrics, displayMetrics, independentDecision };
+}
+
+export function validationMeetsTargetLimits(points, viewport, thresholds = DEFAULT_THRESHOLDS) {
+    const diagonal = Math.hypot(viewport?.width, viewport?.height);
+    if (!Array.isArray(points) || !points.length || !Number.isFinite(diagonal) || diagonal <= 0) return false;
+    const passes = metrics => Number.isFinite(metrics.accuracyPx) && Number.isFinite(metrics.precisionPx)
+        && metrics.accuracyPx * 100 <= thresholds.gaze_accuracy_pct_max * diagonal
+        && metrics.precisionPx * 100 <= thresholds.gaze_precision_pct_max * diagonal;
+    return passes(calculateValidationMetrics(points, viewport))
+        && points.every(point => passes(calculateValidationMetrics([point], viewport)));
 }

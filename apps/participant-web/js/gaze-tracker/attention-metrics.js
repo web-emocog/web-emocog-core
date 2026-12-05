@@ -1,4 +1,4 @@
-const ATTENTION_ALGO_VERSION = '2.4.0';
+const ATTENTION_ALGO_VERSION = '2.5.0';
 const TRACKING_START_PHASE = 'tracking_test';
 
 const DEFAULTS = Object.freeze({
@@ -28,6 +28,7 @@ const DEFAULTS = Object.freeze({
     maxGazeIntervalMs: 250,
     saccadeVelocityThreshold: 1.2,
     minFixationDurationMs: 80,
+    maxFixationDispersionNorm: 0.04,
     microShiftMinAmp: 0.003,
     microShiftMaxAmp: 0.012,
     microShiftMinVelocity: 0.25,
@@ -473,7 +474,67 @@ function getBlinkDetectionConfig(config) {
     };
 }
 
-function pickBlinkRepresentative(group) {
+function closureEvidence(samples, config) {
+    const rows = [], indices = new Map(), labels = new Map();
+    for (const sample of samples) {
+        if (!Number.isFinite(sample?.t) || indices.has(sample.t)) continue;
+        indices.set(sample.t, rows.length);
+        rows.push(sample);
+    }
+    const states = { leftEAR: new Uint8Array(rows.length), rightEAR: new Uint8Array(rows.length),
+        earAvg: new Uint8Array(rows.length) };
+    for (const channel of Object.keys(states)) {
+        let segment = [];
+        const flush = () => {
+            for (const point of buildRelativeSignal(segment, channel, config)) {
+                if (!Number.isFinite(point.relativeOpenness)) continue;
+                states[channel][indices.get(point.t)] = point.relativeOpenness <= config.closeThresholdRel ? 3
+                    : point.relativeOpenness >= config.openThresholdRel ? 1 : 2;
+            }
+            segment = [];
+        };
+        for (const row of rows) {
+            const previous = segment.at(-1);
+            if (previous && (row.t - previous.t > config.maxEyeIntervalMs
+                || !sameContext(previous, row, EYE_CONTEXT_KEYS))) flush();
+            if (!Number.isFinite(row[channel]) || row[channel] < 0 || row.valid === false) flush();
+            else segment.push(row);
+        }
+        flush();
+    }
+    let bothObservedMs = 0, anyObservedMs = 0, rawObservedMs = 0;
+    for (let i = 1; i < rows.length; i++) {
+        const a = rows[i - 1], b = rows[i], dt = b.t - a.t;
+        if (dt > config.maxEyeIntervalMs || !sameContext(a, b, EYE_CONTEXT_KEYS)) continue;
+        const left = Boolean(states.leftEAR[i - 1] && states.leftEAR[i]);
+        const right = Boolean(states.rightEAR[i - 1] && states.rightEAR[i]);
+        if (left && right) bothObservedMs += dt;
+        if (left || right || (states.earAvg[i - 1] && states.earAvg[i])) anyObservedMs += dt;
+        if ([a.earAvg, b.earAvg].every(Number.isFinite) && a.valid !== false && b.valid !== false) rawObservedMs += dt;
+    }
+    function classify(group) {
+        if (group.length > 2 || group.some(event => !['leftEAR', 'rightEAR'].includes(event.sourceEye))) return 'unknown';
+        const start = Math.min(...group.map(event => event.startMs)), end = Math.max(...group.map(event => event.endMs));
+        const first = indices.get(start), last = indices.get(end);
+        if (first === undefined || last === undefined) return 'unknown';
+        let jointClosed = false, unilateralFrames = 0;
+        const source = group[0].sourceEye, other = source === 'leftEAR' ? 'rightEAR' : 'leftEAR';
+        for (let i = first; i <= last; i++) {
+            if (!states.leftEAR[i] || !states.rightEAR[i] || !sameContext(rows[first], rows[i], EYE_CONTEXT_KEYS)
+                || (i > first && rows[i].t - rows[i - 1].t > config.maxEyeIntervalMs)) return 'unknown';
+            if (states.leftEAR[i] === 3 && states.rightEAR[i] === 3) jointClosed = true;
+            if (group.length === 1 && states[source][i] === 3) {
+                if (states[other][i] !== 1) return 'unknown';
+                unilateralFrames++;
+            }
+        }
+        if (group.length === 2) return group[0].sourceEye !== group[1].sourceEye && jointClosed ? 'bilateral' : 'unknown';
+        return unilateralFrames >= config.minConfirmFrames ? 'unilateral' : 'unknown';
+    }
+    return { labels, classify, bothObservedMs, anyObservedMs, rawObservedMs };
+}
+
+function pickBlinkRepresentative(group, evidence) {
     if (!Array.isArray(group) || group.length === 0) return null;
     const sorted = [...group].sort((a, b) => {
         const aAmp = Number.isFinite(a?.amplitude) ? a.amplitude : -Infinity;
@@ -486,14 +547,16 @@ function pickBlinkRepresentative(group) {
     });
     const best = sorted[0];
     const sourceEyes = [...new Set(group.map(event => event?.sourceEye).filter(Boolean))];
-    return {
+    const representative = {
         ...best,
         sourceEyes,
         sourceEye: sourceEyes.length === 1 ? sourceEyes[0] : 'merged'
     };
+    evidence.labels.set(representative, evidence.classify(group));
+    return representative;
 }
 
-function mergeBlinkEvents(rawBlinkEvents, config) {
+function mergeBlinkEvents(rawBlinkEvents, config, evidence) {
     const events = (rawBlinkEvents || [])
         .filter(event => event?.isBlink === true)
         .sort((a, b) => ((a.startMs + a.endMs) / 2) - ((b.startMs + b.endMs) / 2));
@@ -515,19 +578,20 @@ function mergeBlinkEvents(rawBlinkEvents, config) {
             continue;
         }
 
-        const representative = pickBlinkRepresentative(group);
+        const representative = pickBlinkRepresentative(group, evidence);
         if (representative) merged.push(representative);
         group = [event];
         lastMid = mid;
     }
 
-    const tail = pickBlinkRepresentative(group);
+    const tail = pickBlinkRepresentative(group, evidence);
     if (tail) merged.push(tail);
     return merged;
 }
 
-function detectBlinkEventsDualEye(sortedEye, config) {
+function detectBlinkEventsDualEye(sortedEye, config, evidenceRows = sortedEye) {
     const blinkConfig = getBlinkDetectionConfig(config);
+    const evidence = closureEvidence(evidenceRows, blinkConfig);
     const channels = ['leftEAR', 'rightEAR'];
     const perEyeEvents = [];
 
@@ -551,19 +615,44 @@ function detectBlinkEventsDualEye(sortedEye, config) {
                 ...event,
                 sourceEye: 'earAvg'
             }));
+        for (const event of avgEvents) evidence.labels.set(event, 'unknown');
         return {
+            evidence,
             blinkEvents: avgEvents,
             rawBlinkEvents: avgEvents,
             detectionConfig: blinkConfig
         };
     }
 
-    const merged = mergeBlinkEvents(perEyeEvents, blinkConfig);
+    const merged = mergeBlinkEvents(perEyeEvents, blinkConfig, evidence);
     return {
+        evidence,
         blinkEvents: merged,
         rawBlinkEvents: perEyeEvents,
         detectionConfig: blinkConfig
     };
+}
+
+function summarizeClosureClasses(detection) {
+    const counts = { bilateral: 0, unilateral: 0, unknown: 0 };
+    for (const event of detection.blinkEvents) counts[detection.evidence.labels.get(event) || 'unknown']++;
+    const { bothObservedMs, anyObservedMs } = detection.evidence;
+    return { blinkObservedMs: anyObservedMs, bilateralEyeObservedMs: bothObservedMs,
+        bilateralBlinkCount: bothObservedMs > 0 ? counts.bilateral : null,
+        bilateralBlinkRatePerMin: bothObservedMs > 0 ? round(counts.bilateral * 60000 / bothObservedMs, 2) : null,
+        unilateralClosureCount: bothObservedMs > 0 ? counts.unilateral : null,
+        unclassifiedClosureCount: anyObservedMs > 0 ? counts.unknown : null };
+}
+
+export function liveBlinkSnapshot(eyeSignals, now = Date.now()) {
+    const last = eyeSignals?.at(-1);
+    if (!Number.isFinite(last?.t) || !Number.isFinite(now) || last.t > now || now - last.t > DEFAULTS.maxEyeIntervalMs) return null;
+    let first = eyeSignals.length - 1;
+    while (first > 0 && eyeSignals.length - first < 512 && eyeSignals[first - 1]?.t >= last.t - 5000
+        && sameContext(eyeSignals[first - 1], last, EYE_CONTEXT_KEYS)) first--;
+    const rows = eyeSignals.slice(first).filter(row => Number.isFinite(row?.t)).sort((a, b) => a.t - b.t);
+    const detection = detectBlinkEventsDualEye(rows.filter(row => Number.isFinite(row.earAvg)), DEFAULTS, rows);
+    return { fromMs: rows[0].t, untilMs: last.t, ...summarizeClosureClasses(detection) };
 }
 
 function markClosedSamples(relativeSamples, closureEvents) {
@@ -667,7 +756,7 @@ function summarizeBlinks(closureEvents, blinkEvents, eyeDurationMs, config, blin
     const closureSpeeds = blinks.map(b => b.closureSpeed);
     const openingSpeeds = blinks.map(b => b.openingSpeed);
     const incompleteCount = blinks.filter(b => b.incomplete).length;
-    const blinkRatePerMin = eyeDurationMs > 0 ? (blinks.length / eyeDurationMs) * 60000 : 0;
+    const blinkRatePerMin = eyeDurationMs > 0 ? (blinks.length / eyeDurationMs) * 60000 : null;
 
     return {
         blinkCount: blinks.length,
@@ -729,92 +818,120 @@ function getNormalizedGaze(sample) {
     };
 }
 
-function computeSaccadeFixationMetrics(gazeSamples, config) {
-    const points = getGazePoints(gazeSamples).filter(s => s.onScreen !== false);
-    if (points.length < 2) {
-        return {
-            gazeDurationMs: 0,
-            saccadeRatePerMin: 0,
-            saccadeCount: 0,
-            peakSaccadeVelocity: 0,
-            fixationCount: 0,
-            fixationMeanDurationMs: 0,
-            fixationDispersion: 0,
-            intervals: []
-        };
-    }
+const MOVEMENT_VERSION = 'gaze_movement_stream.v1';
+const EYE_CONTEXT_KEYS = ['phase', 'blockId', 'trialId', 'presentationId', 'stimulusId', 'stimulusVersion', 'attempt'];
+const MOVEMENT_CONTEXT_KEYS = [...EYE_CONTEXT_KEYS, 'screenWidth', 'screenHeight'];
+const sameContext = (a, b, keys) => keys.every(key => (a[key] ?? null) === (b[key] ?? null));
 
-    const intervals = [];
-    for (let i = 1; i < points.length; i++) {
-        const a = points[i - 1];
-        const b = points[i];
-        const dtMs = b.t - a.t;
-        if (!Number.isFinite(dtMs) || dtMs <= 0 || dtMs > config.maxGazeIntervalMs) continue;
-        if (a.continuity !== b.continuity) continue;
-        if (['blockId', 'trialId', 'stimulusId', 'stimulusVersion', 'attempt', 'phase', 'screenWidth', 'screenHeight']
-            .some(key => (a[key] ?? null) !== (b[key] ?? null))) continue;
+export function validMovementState(saved, sessionId) {
+    return saved?.version === MOVEMENT_VERSION && saved.sessionId === sessionId
+        && ['since_start', 'retained_from_resume'].includes(saved.scope)
+        && (saved.throughMs === null || Number.isFinite(saved.throughMs) && saved.throughMs >= 0
+            && saved.throughMs <= Number.MAX_SAFE_INTEGER)
+        && [saved.observedMs, saved.peakVelocity, saved.fixationDurationMs, saved.fixationDispersionSum]
+            .every(value => Number.isFinite(value) && value >= 0)
+        && saved.observedMs <= 86400000
+        && [saved.fastRuns, saved.fixationCount].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 10000000)
+        && saved.fixationDurationMs <= saved.observedMs + 1e-6
+        && saved.fixationDispersionSum <= 2 * saved.fixationCount
+        && (saved.fastRuns > 0 || saved.peakVelocity === 0)
+        && (saved.fixationCount > 0 || saved.fixationDurationMs === 0)
+        && (saved.observedMs > 0 ? saved.throughMs !== null : !saved.fastRuns && !saved.fixationCount);
+}
 
-        const pa = getNormalizedGaze(a);
-        const pb = getNormalizedGaze(b);
-        const dx = pb.nx - pa.nx;
-        const dy = pb.ny - pa.ny;
-        const dist = Math.hypot(dx, dy);
-        const vel = dist / (dtMs / 1000);
-        const isSaccade = vel >= config.saccadeVelocityThreshold;
-
-        intervals.push({
-            startMs: a.t,
-            endMs: b.t,
-            durationMs: dtMs,
-            distanceNorm: dist,
-            velocity: vel,
-            isSaccade,
-            nx: pb.nx,
-            ny: pb.ny
-        });
-    }
-
-    const saccades = intervals.filter(i => i.isSaccade);
-    const peakSaccadeVelocity = maximumFinite(saccades.map(s => s.velocity)) ?? 0;
-
-    const fixationSegments = [];
-    let current = [];
-    for (const interval of intervals) {
-        if (current.length > 0 && current.at(-1).endMs !== interval.startMs) {
-            fixationSegments.push(current); current = [];
+export function createGazeMovementAccumulator(options = {}, saved = null) {
+    const config = { ...DEFAULTS, ...options };
+    if (saved && !validMovementState(saved, saved.sessionId)) throw new Error('invalid_gaze_movement_state');
+    let throughMs = saved?.throughMs ?? null, previous = null, fastRun = false, dwell = null;
+    let observedMs = saved?.observedMs ?? 0, fastRuns = saved?.fastRuns ?? 0;
+    let peakVelocity = saved?.peakVelocity ?? 0, fixationCount = saved?.fixationCount ?? 0;
+    let fixationDurationMs = saved?.fixationDurationMs ?? 0, fixationDispersionSum = saved?.fixationDispersionSum ?? 0;
+    const eligibleDwell = () => dwell && dwell.end - dwell.start >= config.minFixationDurationMs;
+    function finishDwell() {
+        if (eligibleDwell()) {
+            fixationCount++;
+            fixationDurationMs += dwell.end - dwell.start;
+            fixationDispersionSum += dwell.dispersion;
         }
-        if (interval.isSaccade) {
-            if (current.length > 0) fixationSegments.push(current);
-            current = [];
+        dwell = null;
+    }
+    function breakContinuity() { finishDwell(); previous = null; fastRun = false; }
+    function add(sample) {
+        if (!Number.isFinite(sample?.t) || sample.t < 0) { breakContinuity(); return null; }
+        if (throughMs !== null && sample.t <= throughMs) return null;
+        throughMs = sample.t;
+        const corrected = 'correctedX' in sample || 'correctedY' in sample;
+        const x = corrected ? sample.correctedX : sample.x, y = corrected ? sample.correctedY : sample.y;
+        const width = sample.screenWidth ?? globalThis.window?.innerWidth;
+        const height = sample.screenHeight ?? globalThis.window?.innerHeight;
+        if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0
+            || sample.valid === false || sample.onScreen === false || x < 0 || x > width || y < 0 || y > height) {
+            breakContinuity(); return null;
+        }
+        const current = { t: sample.t, x: x / width, y: y / height,
+            context: Object.fromEntries(MOVEMENT_CONTEXT_KEYS.map(key => [key, sample[key] ?? null])) };
+        if (previous && (current.t - previous.t > config.maxGazeIntervalMs
+            || !sameContext(previous.context, current.context, MOVEMENT_CONTEXT_KEYS))) breakContinuity();
+        const start = previous;
+        previous = current;
+        if (!start) return null;
+        const durationMs = current.t - start.t;
+        const distanceNorm = Math.hypot(current.x - start.x, current.y - start.y);
+        const velocity = distanceNorm * 1000 / durationMs;
+        const fast = velocity >= config.saccadeVelocityThreshold;
+        observedMs += durationMs;
+        if (fast) {
+            finishDwell();
+            if (!fastRun) fastRuns++;
+            peakVelocity = Math.max(peakVelocity, velocity);
         } else {
-            current.push(interval);
+            if (!dwell) dwell = { start: start.t, end: start.t, xmin: start.x, xmax: start.x,
+                ymin: start.y, ymax: start.y, dispersion: 0 };
+            const xmin = Math.min(dwell.xmin, current.x), xmax = Math.max(dwell.xmax, current.x);
+            const ymin = Math.min(dwell.ymin, current.y), ymax = Math.max(dwell.ymax, current.y);
+            const dispersion = xmax - xmin + ymax - ymin;
+            if (dispersion > config.maxFixationDispersionNorm) {
+                finishDwell();
+                dwell = { start: current.t, end: current.t, xmin: current.x, xmax: current.x,
+                    ymin: current.y, ymax: current.y, dispersion: 0 };
+            } else Object.assign(dwell, { end: current.t, xmin, xmax, ymin, ymax, dispersion });
         }
+        fastRun = fast;
+        return { startMs: start.t, endMs: current.t, durationMs, distanceNorm, velocity, isSaccade: fast };
     }
-    if (current.length > 0) fixationSegments.push(current);
+    function checkpoint(sessionId, scope) {
+        const pending = eligibleDwell();
+        return { version: MOVEMENT_VERSION, sessionId, scope, throughMs, observedMs, fastRuns, peakVelocity,
+            fixationCount: fixationCount + (pending ? 1 : 0),
+            fixationDurationMs: fixationDurationMs + (pending ? dwell.end - dwell.start : 0),
+            fixationDispersionSum: fixationDispersionSum + (pending ? dwell.dispersion : 0) };
+    }
+    function snapshot() {
+        const totals = checkpoint(null, null);
+        return { throughMs, gazeDurationMs: observedMs,
+            saccadeCount: observedMs > 0 ? fastRuns : null,
+            saccadeRatePerMin: observedMs > 0 ? round(fastRuns * 60000 / observedMs, 2) : null,
+            peakSaccadeVelocity: fastRuns > 0 ? round(peakVelocity, 3) : null,
+            fixationCount: observedMs > 0 ? totals.fixationCount : null,
+            fixationMeanDurationMs: totals.fixationCount > 0 ? round(totals.fixationDurationMs / totals.fixationCount, 2) : null,
+            fixationDispersion: totals.fixationCount > 0 ? round(totals.fixationDispersionSum / totals.fixationCount, 4) : null };
+    }
+    return { add, snapshot, checkpoint, breakContinuity };
+}
 
-    const filteredFixations = fixationSegments
-        .map(segment => {
-            const durationMs = segment.reduce((acc, interval) => acc + interval.durationMs, 0);
-            const xs = segment.map(interval => interval.nx);
-            const ys = segment.map(interval => interval.ny);
-            const dispersion = (maximumFinite(xs) - minimumFinite(xs)) + (maximumFinite(ys) - minimumFinite(ys));
-            return { durationMs, dispersion };
-        })
-        .filter(fixation => fixation.durationMs >= config.minFixationDurationMs);
+export function movementStreamSummary(saved, sessionId) {
+    if (!validMovementState(saved, sessionId)) return null;
+    return { version: MOVEMENT_VERSION, scope: saved.scope, coordinateSpace: 'viewport_normalized_0_1',
+        ...createGazeMovementAccumulator({}, saved).snapshot() };
+}
 
-    const gazeDurationMs = withDurationMs(points[0].t, points[points.length - 1].t);
-    const saccadeRatePerMin = gazeDurationMs > 0 ? (saccades.length / gazeDurationMs) * 60000 : 0;
-
-    return {
-        gazeDurationMs,
-        saccadeRatePerMin: round(saccadeRatePerMin, 2),
-        saccadeCount: saccades.length,
-        peakSaccadeVelocity: round(peakSaccadeVelocity, 3),
-        fixationCount: filteredFixations.length,
-        fixationMeanDurationMs: round(mean(filteredFixations.map(fixation => fixation.durationMs)) || 0, 2),
-        fixationDispersion: round(mean(filteredFixations.map(fixation => fixation.dispersion)) || 0, 4),
-        intervals
-    };
+function computeSaccadeFixationMetrics(gazeSamples, config) {
+    const accumulator = createGazeMovementAccumulator(config), intervals = [];
+    for (const sample of (gazeSamples || []).filter(sample => Number.isFinite(sample?.t)).sort((a, b) => a.t - b.t)) {
+        const interval = accumulator.add(sample);
+        if (interval) intervals.push(interval);
+    }
+    return { ...accumulator.snapshot(), intervals };
 }
 
 function computeMicroShiftProxy(intervals, gazeDurationMs, config) {
@@ -1041,10 +1158,10 @@ function buildSubsetMeta(config, scopeMeta = null) {
 }
 
 function computeMetricsForSubset(eyeSignals, gazeSamples, config = DEFAULTS, scopeMeta = null) {
-    const sortedEye = (eyeSignals || [])
-        .filter(s => Number.isFinite(s?.t) && Number.isFinite(s?.earAvg))
-        .sort((a, b) => a.t - b.t);
-    const eyeDurationMs = sortedEye.length > 1 ? withDurationMs(sortedEye[0].t, sortedEye[sortedEye.length - 1].t) : 0;
+    const evidenceRows = (eyeSignals || []).filter(s => Number.isFinite(s?.t)).sort((a, b) => a.t - b.t);
+    const sortedEye = evidenceRows.filter(s => Number.isFinite(s?.earAvg));
+    const blinkDetection = detectBlinkEventsDualEye(sortedEye, config, evidenceRows);
+    const eyeDurationMs = blinkDetection.evidence.rawObservedMs;
 
     const relativeSamples = buildRelativeEyeSignal(sortedEye, config);
     const rawClosureEvents = detectClosureEvents(relativeSamples, config);
@@ -1055,14 +1172,14 @@ function computeMetricsForSubset(eyeSignals, gazeSamples, config = DEFAULTS, sco
     const perclos30 = computeSlidingPERCLOS(markedSamples, config.perclosWindowsMs[0], config);
     const perclos60 = computeSlidingPERCLOS(markedSamples, config.perclosWindowsMs[1], config);
     const perclosEpisodes = summarizePerclosEpisodes(closureEvents, eyeDurationMs);
-    const blinkDetection = detectBlinkEventsDualEye(sortedEye, config);
     const blinkSummary = summarizeBlinks(
         closureEvents,
         blinkDetection.blinkEvents,
-        eyeDurationMs,
+        blinkDetection.evidence.anyObservedMs,
         config,
         blinkDetection.detectionConfig
     );
+    Object.assign(blinkSummary, summarizeClosureClasses(blinkDetection));
 
     const saccFix = computeSaccadeFixationMetrics(gazeSamples || [], config);
     const gazeDurationMs = saccFix.gazeDurationMs;
@@ -1195,7 +1312,10 @@ export function buildAttentionMetrics(sessionData) {
             ?? sessionData.heatmapState?.summary?.sampleCountTotal) > rawGazeSamples.length
             ? 'retained_window' : 'whole_measured_session',
             eyeSignals: sessionData.experimentMeta?.storageRecovery?.signalSeriesIncomplete
-                ? 'incomplete_recovered_series' : 'whole_measured_session' },
+                ? 'incomplete_recovered_series'
+                : sessionData.experimentMeta?.checkpointRetention?.eyeSignals?.sourceWindowEvictedCount > 0
+                    || sessionData.experimentMeta?.checkpointRetention?.eyeSignals?.coverage === 'source_retained_window'
+                    ? 'retained_window' : 'whole_measured_session' },
         windows: ['30s', '60s'],
         sampleCounts: {
             eyeSignals: eyeSignals.length,

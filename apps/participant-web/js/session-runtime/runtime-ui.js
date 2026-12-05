@@ -1,6 +1,6 @@
 import { ERROR_KINDS, SESSION_STATES } from './contracts.mjs';
-import { setHeadPoseGuideMode } from '../gaze-tracker/head-pose-guide.js?v=20261103-1';
-import { translations } from '../../translations.js?v=20261127-maskrows1';
+import { setHeadPoseGuideMode } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+import { translations } from '../../translations.js?v=20261204-capacity1';
 
 const POLICY_TEXT = {
     ru: {
@@ -286,24 +286,23 @@ export class SessionRuntimeUI {
 
     async showRepeat(repeat) {
         const text = langText(this.getLanguage);
-        const reason = repeat?.reason || 'quality_or_technical_issue';
         const count = Number(repeat?.repeatItemCount) || 0;
         const total = Number(repeat?.totalItemCount) || 0;
         const issues = Array.isArray(repeat?.issues)
             ? [...new Map(repeat.issues.map(issue => [issue.code || issue.issueId, issue])).values()]
             : [];
         const reasons = issues
-            .map(issue => localizedIssueMessage(issue, this.getLanguage))
+            .map(issue => localizedIssueMessage(issue, this.getLanguage).trim())
             .filter(Boolean)
             .join('; ');
+        const reasonText = reasons
+            ? `${text.repeatReasonPrefix}: ${reasons}${/[.!?…]$/u.test(reasons) ? '' : '.'}`
+            : '';
         const hasTrials = count > 0;
-        const body = text.lang === 'ru'
-            ? (hasTrials
-                ? `Не засчитано ${count} ${russianTrialWord(count)}${total ? ` из ${total}` : ''}.${reasons ? ` ${text.repeatReasonPrefix}: ${reasons}.` : ''} ${text.repeatTrialsSuffix}`
-                : [text.repeatBlockBody, reasons && `${text.repeatReasonPrefix}: ${reasons}.`].filter(Boolean).join(' '))
-            : (hasTrials
-                ? `${count}${total ? ` / ${total}` : ''}.${reasons ? ` ${text.repeatReasonPrefix}: ${reasons}.` : ''} ${text.repeatTrialsSuffix}`
-                : [text.repeatBlockBody, reasons && `${text.repeatReasonPrefix}: ${reasons}.`].filter(Boolean).join(' '));
+        const intro = !hasTrials ? text.repeatBlockBody : text.lang === 'ru'
+            ? `Не засчитано ${count} ${russianTrialWord(count)}${total ? ` из ${total}` : ''}.`
+            : `${count}${total ? ` / ${total}` : ''}.`;
+        const body = [intro, reasonText, hasTrials ? text.repeatTrialsSuffix : ''].filter(Boolean).join(' ');
         return this._showModal({
             title: hasTrials ? text.repeatTrialsTitle : text.repeatBlockTitle,
             body,

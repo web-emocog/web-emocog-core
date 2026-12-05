@@ -1,4 +1,4 @@
-// Методы оценки ЧСС и дыхания, выбираемые в протоколе (settings.physiologyMethods).
+// Historical protocol method metadata and explicit diagnostic/replay methods.
 // Отсутствие настройки = прежнее поведение, поэтому опубликованные протоколы не меняются.
 // Каждый метод пишет собственную версию в данные сессии, чтобы аналитика не смешивала методы.
 
@@ -8,17 +8,22 @@ export const HEART_RATE_METHODS = Object.freeze({
     chrom: Object.freeze({ algorithm: 'chrom', methodVersion: 'continuous_signals.v2.chrom', experimental: true,
         label: { ru: 'CHROM (экспериментальный)', en: 'CHROM (experimental)' } }),
     auto: Object.freeze({ algorithm: 'auto', methodVersion: 'continuous_signals.v2.auto', experimental: true,
-        label: { ru: 'Автовыбор POS/CHROM (экспериментальный)', en: 'Automatic POS/CHROM (experimental)' } })
+        label: { ru: 'Автовыбор POS/CHROM (экспериментальный)', en: 'Automatic POS/CHROM (experimental)' } }),
+    pos_candidates: Object.freeze({ algorithm: 'pos', methodVersion: 'research.pos_candidate_envelope.v1', experimental: true,
+        label: { ru: 'POS с расширенным охватом (кандидаты)', en: 'Extended-coverage POS (candidates)' } })
 });
 
 export const RESPIRATION_METHODS = Object.freeze({
     luma: Object.freeze({ methodVersion: 'respiration_luma.log_peak.v2', experimental: false,
         label: { ru: 'По яркости кожи (текущий)', en: 'Skin brightness (current)' } }),
     motion: Object.freeze({ methodVersion: 'respiration_motion.consensus.v1', experimental: true,
-        label: { ru: 'По движению головы и плеч (экспериментальный)', en: 'Head and shoulder motion (experimental)' } })
+        label: { ru: 'По движению головы и плеч (экспериментальный)', en: 'Head and shoulder motion (experimental)' } }),
+    torso: Object.freeze({ methodVersion: 'research.torso_multiscale_bounded.v1', experimental: true,
+        label: { ru: 'Деформация грудной клетки (исследовательский ряд)', en: 'Thorax deformation (research series)' } })
 });
 
 export const DEFAULT_PHYSIOLOGY_METHODS = Object.freeze({ heartRate: 'pos', respiration: 'luma' });
+export const ACTIVE_PHYSIOLOGY_METHODS = Object.freeze({ heartRate: 'pos_candidates', respiration: 'torso' });
 
 export function physiologyMethodsSource(definition = null) {
     return definition?.settings?.physiologyMethods ?? definition?.physiologyMethods ?? null;

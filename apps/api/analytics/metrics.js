@@ -9,6 +9,7 @@ const { passive, noGo, responseRequired } = require('../../shared/task-response-
 const { taskObservationDuration, taskObservationIndex } = require('./task-observations');
 const { validTimeMetadata } = require('./valid-time');
 const { HttpError } = require('../security/http-error');
+const { groupPhysiologyCoverage } = require('./physiology-coverage');
 
 const CATALOG_BY_ID = new Map((METRIC_CATALOG.metrics || []).map(metric => [metric.id, metric]));
 const GAZE_ALGORITHM = Object.freeze({
@@ -970,6 +971,7 @@ function buildGroupSummary(rows, query, protocol = null, excludedSessions = []) 
   });
   excludedSessions.forEach(item => countMissing(item?.reasonCode));
   const missingness = Array.from(missingReasons, ([reasonCode, count]) => ({ reasonCode, count }));
+  const physiologyCoverage = groupPhysiologyCoverage(rows, query.filters);
 
   return {
     nParticipants: participantMap.size,
@@ -979,6 +981,7 @@ function buildGroupSummary(rows, query, protocol = null, excludedSessions = []) 
     qcByChannel,
     deviceCounts,
     missingness,
+    ...(physiologyCoverage ? { physiologyCoverage } : {}),
     metrics,
   };
 }

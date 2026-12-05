@@ -44,6 +44,84 @@ test('#132 session FPS retains slow windows after history rolls over and live FP
   });
 });
 
+test('analysis threshold accounting uses measured throughput, not the rounded display rate', async t => {
+  const { VideoFpsMonitor } = await load('qc-metrics/fps-monitor.js');
+  const previous = global.performance; let now = 0;
+  global.performance = { now: () => now }; t.after(() => { global.performance = previous; });
+  const monitor = new VideoFpsMonitor(); monitor.start(false, 25);
+  for (let frame = 1; frame <= 25; frame++) { now = frame * 1020 / 25; monitor.tick(); }
+  assert.equal(monitor.getCurrentFps(), 25, 'legacy rounded display remains compatible');
+  assert.equal(monitor.getAnalysisSession().meanFps, 25 * 1000 / 1020);
+  assert.equal(monitor.getAnalysisSession().belowThresholdMs, 1020);
+  monitor.stop();
+});
+
+test('analysis checkpoints include partial and stalled tails without mutating cumulative counters', async t => {
+  const { VideoFpsMonitor } = await load('qc-metrics/fps-monitor.js');
+  const previous = global.performance; let now = 0;
+  global.performance = { now: () => now }; t.after(() => { global.performance = previous; });
+  const monitor = new VideoFpsMonitor(); monitor.start(false, 25);
+  for (let frame = 1; frame <= 5; frame++) { now = frame * 100; monitor.tick(); }
+  assert.deepEqual(monitor.getAnalysisSession(), {
+    frames: 5, windows: 0, observedMs: 500, meanFps: 10, threshold: 25, belowThresholdMs: 500
+  });
+  const counters = { ...monitor._analysisSession };
+  assert.deepEqual(monitor.getAnalysisSession(), monitor.getAnalysisSession());
+  assert.deepEqual(monitor._analysisSession, counters);
+  for (let frame = 6; frame <= 10; frame++) { now = frame * 100; monitor.tick(); }
+  assert.equal(monitor.getAnalysisSession().observedMs, 1000);
+  assert.equal(monitor.getAnalysisSession().frames, 10);
+  now = 4000;
+  const stalled = monitor.getAnalysisSession();
+  assert.deepEqual(stalled, {
+    frames: 10, windows: 1, observedMs: 4000, meanFps: 2.5, threshold: 25, belowThresholdMs: 4000
+  });
+  monitor.stop(); now = 100000;
+  assert.deepEqual(monitor.getAnalysisSession(), stalled, 'stopped time must not continue accumulating');
+  assert.deepEqual(monitor.getDiagnostics().analysisSession, stalled);
+});
+
+test('restoring an analysis partial tail retains it once and excludes time between segments', async t => {
+  const { VideoFpsMonitor } = await load('qc-metrics/fps-monitor.js');
+  const previous = global.performance; let now = 0;
+  global.performance = { now: () => now }; t.after(() => { global.performance = previous; });
+  const monitor = new VideoFpsMonitor(); monitor.start(false, 25);
+  for (let frame = 1; frame <= 5; frame++) { now = frame * 100; monitor.tick(); }
+  monitor.stop(); const saved = monitor.getAnalysisSession();
+  now = 60000; monitor.start(false, 25);
+  assert.equal(monitor.restoreAnalysisSession(saved), true);
+  assert.deepEqual(monitor.getAnalysisSession(), saved);
+  for (let frame = 1; frame <= 5; frame++) { now = 60000 + frame * 50; monitor.tick(); }
+  const resumed = monitor.getAnalysisSession();
+  assert.equal(resumed.frames, 10); assert.equal(resumed.observedMs, 750);
+  assert.equal(resumed.belowThresholdMs, 750);
+  assert.deepEqual(monitor.getAnalysisSession(), resumed);
+  monitor.stop();
+});
+
+test('live QC uses exact analysis-window throughput and does not publish stale analysis FPS', async t => {
+  const { VideoFpsMonitor } = await load('qc-metrics/fps-monitor.js');
+  const { getCurrentMetrics } = await load('qc-metrics/metrics-calculator.js');
+  const { createInstrumentCounters } = await load('qc-metrics/frame-analysis.js');
+  const { createGazeState } = await load('qc-metrics/gaze-tracking.js');
+  const previous = global.performance; let now = 0;
+  global.performance = { now: () => now }; t.after(() => { global.performance = previous; });
+  const monitor = new VideoFpsMonitor(); monitor.start(false, 25);
+  const counters = createInstrumentCounters(), gaze = createGazeState();
+  for (let frame = 1; frame <= 25; frame++) { now = frame * 1020 / 25; monitor.tick(); }
+  monitor.setCameraFps(30);
+  const measured = getCurrentMetrics(counters, gaze, monitor, Date.now());
+  assert.equal(measured.analysisFps, 25 * 1000 / 1020);
+  assert.equal(measured.cameraFps, 30, 'camera delivery remains an independent measurement');
+  assert.equal(monitor.getCurrentFps(), 25);
+  now += 3000;
+  const stale = getCurrentMetrics(counters, gaze, monitor, Date.now());
+  assert.equal(stale.fpsDiagnostics.analysis.status, 'stale');
+  assert.equal(stale.analysisFps, null);
+  assert.equal(stale.fpsDiagnostics.analysis.lastWindowFps, 25);
+  monitor.stop();
+});
+
 test('camera FPS cannot overwrite analysis throughput, history or baseline', async t => {
   const { VideoFpsMonitor } = await load('qc-metrics/fps-monitor.js');
   const previous = global.performance; let now = 0;

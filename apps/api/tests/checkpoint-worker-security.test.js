@@ -48,6 +48,7 @@ test('aggregate worker accepts only trusted local dedicated-worker requests, nev
   const replies = [];
   const self = Object.assign(new DedicatedWorkerGlobalScope(), { location: { origin: 'https://wecog.test' }, postMessage: value => replies.push(value) });
   const context = { self, DedicatedWorkerGlobalScope, isCheckpointRequest, isLegacyCheckpointRequest, buildCheckpointHeatmaps: () => ({}),
+    attachMovementSummary: packet => packet,
     buildAttentionMetrics: () => ({}), buildAggregatesPayload: value => ({ schemaVersion: 'session_feature.v1', ids: value.ids }) };
   vm.runInNewContext(code, context);
   const request = createCheckpointRequest(source());

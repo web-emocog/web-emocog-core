@@ -1,4 +1,4 @@
-import { INGEST_ROOT_FIELDS, INGEST_FIELD_NAMES } from './ingest-validation-fields.mjs?v=20261130-fpsaudit1';
+import { INGEST_ROOT_FIELDS, INGEST_FIELD_NAMES } from './ingest-validation-fields.mjs?v=20261204-capacity1';
 
 const roots = new Set(INGEST_ROOT_FIELDS);
 const fields = new Set(INGEST_FIELD_NAMES);

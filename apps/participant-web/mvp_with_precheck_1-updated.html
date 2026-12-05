@@ -7,7 +7,7 @@
     <title>wecog — исследование</title>
     <link rel="icon" href="../web/assets/wecog-mark.svg" type="image/svg+xml">
 
-    <link rel="stylesheet" href="style.css?v=20261106-metrics1">
+    <link rel="stylesheet" href="style.css?v=20261204-capacity1">
     <link rel="stylesheet" href="participant-redesign.css?v=20261013-1">
     <script src="../shared/invitation-link.js?v=1"></script>
     <script>
@@ -56,11 +56,11 @@
     </script>
     
     <!-- PreCheck Analyzer Module (v2.0 MediaPipe Face Landmarker) -->
-    <script src="js/precheck-analyzer.js?v=20261130-fpsaudit1"></script>
+    <script src="js/precheck-analyzer.js?v=20261204-capacity1"></script>
     <!-- Face Segmenter Module (проверка видимости частей лица) -->
-    <script src="js/face-segmenter.js?v=20261130-fpsaudit1"></script>
+    <script src="js/face-segmenter.js?v=20261204-capacity1"></script>
     <!-- QC Metrics Module -->
-    <script src="js/qc-metrics.js?v=20261122-validtime1"></script>
+    <script src="js/qc-metrics.js?v=20261204-capacity1"></script>
     <!-- Gaze Tracker Module (iris landmarks → screen coordinates) -->
     <script src="js/gaze-tracker.js?v=20261110-integration1"></script>
     <script src="js/web-page/consent-signature.js?v=20261110-integration1"></script>
@@ -344,7 +344,7 @@
                     <video id="precheckVideo" autoplay playsinline muted></video>
                     <canvas id="overlayCanvas"></canvas>
                     <div class="face-guide"></div>
-                    <div class="guide-text" data-i18n="guide_text">Расположите лицо в кадре и смотрите на экран; положение контролируйте по индикаторам</div>
+                    <div class="guide-text" data-i18n="guide_text">Камера на уровне глаз, лицо параллельно ей. Нужен мягкий равномерный свет спереди, без засветов и теней вокруг глаз.</div>
                 </div>
                 
                 <!-- Индикаторы -->
@@ -392,8 +392,9 @@
                         Нажмите "Начать проверку" чтобы включить камеру
                     </p>
                     <p class="status-hint" data-i18n="precheck_criteria_help">
-                        Как только индикатор становится зелёным, данный критерий считается выполненным —
-                        длина полоски и проценты не важны. Если индикатор жёлтый или красный, следуйте подсказкам ниже.
+                        Зелёный индикатор относится только к своему критерию: видимость лица не подтверждает освещение.
+                        Нужен мягкий равномерный свет; не затемняйте комнату ради индикатора.
+                        Камера с автоэкспозицией не измеряет освещённость комнаты.
                     </p>
                 </div>
             </div>
@@ -574,7 +575,7 @@
     <script src="../shared/standard-stimuli.js?v=20261110-integration1"></script>
     <script src="../web/cognitive-task-protocols.js?v=20260919-1"></script>
     <script src="../shared/survey-contract.js?v=20260828-2"></script>
-    <script type="module" src="js/web-page/app-updated.js?v=20261130-fpsaudit1"></script>
+    <script type="module" src="js/web-page/app-updated.js?v=20261204-capacity1"></script>
     
 </body>
 </html>
