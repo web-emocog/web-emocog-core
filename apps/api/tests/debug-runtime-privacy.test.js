@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../participant-web/js/web-page/debug-runtime.js'), 'utf8');
 
-function harness({ allowed = true, enabled = true, search = '', brokenStorage = false } = {}) {
+function harness({ allowed = true, enabled = true, search = '', brokenStorage = false, fixedTime } = {}) {
   const listeners = new Map(), logs = [];
   const global = { WECOG_ALLOW_DEBUG: allowed, innerWidth: 1200, innerHeight: 800,
     localStorage: { getItem() { if (brokenStorage) throw new Error('unavailable'); return enabled ? '1' : null; } },
@@ -15,6 +15,12 @@ function harness({ allowed = true, enabled = true, search = '', brokenStorage = 
     removeEventListener(type, callback) { listeners.get(type)?.delete(callback); } };
   const context = vm.createContext({ window: global, URLSearchParams, console: Object.fromEntries(
     ['log', 'warn', 'error', 'info', 'table'].map(key => [key, (...args) => logs.push(JSON.stringify(args))])) });
+  if (fixedTime !== undefined) {
+    context.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [fixedTime])); }
+      static now() { return fixedTime; }
+    };
+  }
   const evaluate = code => vm.runInContext(code, context);
   evaluate(source);
   return { global, logs, listeners, evaluate, reload: () => evaluate(source), api: () => global.WECOG_DEBUG };
@@ -33,7 +39,9 @@ test('debug requires both explicit build permission and user opt-in, including b
 });
 
 test('all diagnostic exports and console paths omit credentials, answers, raw media and Error text', () => {
-  const h = harness();
+  const timestamp = '2026-12-05T16:29:09.999Z';
+  const phone = '+1 (202) 555-0199';
+  const h = harness({ fixedTime: Date.parse(timestamp) });
   h.evaluate(`
     const privatePayload = {
       email: 'synthetic@example.test', access_token: 'credential-fixture', sessionId: 'identity-fixture',
@@ -42,7 +50,7 @@ test('all diagnostic exports and console paths omit credentials, answers, raw me
       problem: new TypeError('error-fixture /private/secret.file'),
       details: 'failed https://example.test/?code=url-fixture',
       path: '/Users/example/private-path-fixture', auth: 'Bearer token-fixture',
-      contact: '+7 (999) 123-45-67', address: 'synthetic@example.test'
+      contact: ${JSON.stringify(phone)}, address: 'synthetic@example.test'
     };
     window.WECOG_DEBUG.log('audit', 'safe', privatePayload);
     window.WECOG_DEBUG.pushTimeline('qc', privatePayload);
@@ -58,7 +66,13 @@ test('all diagnostic exports and console paths omit credentials, answers, raw me
   for (const value of ['synthetic@example.test', 'credential-fixture', 'identity-fixture', 'answer-fixture',
     'message-fixture', 'password-fixture', 'error-fixture', 'url-fixture', 'private-path-fixture',
     'token-fixture', '123456', 'event-answer-fixture', 'event-identity-fixture', 'validation-fixture',
-    'validation-samples-fixture', '999']) assert.ok(!exported.includes(value), value);
+    'validation-samples-fixture', phone]) assert.ok(!exported.includes(value), value);
+  assert.equal(bundle.exportedAt, timestamp);
+  const auditEntry = bundle.debug.events.find(entry => entry.event === 'safe');
+  const auditLog = h.logs.map(line => JSON.parse(line)).find(([tag]) => tag === '[WECOG_DEBUG:audit] safe');
+  for (const payload of [auditEntry?.data, auditLog?.[1], bundle.timelines.qc[0], bundle.runtime, bundle.bpmDiagnostics]) {
+    assert.equal(payload?.contact, '[Redacted]');
+  }
   assert.equal(bundle.privacyVersion, 'technical_only.v2');
   assert.equal(bundle.timelines.qc[0].nested.fps, 29.8);
   assert.equal(bundle.timelines.qc[0].nested.physicalCode, 'Space');
