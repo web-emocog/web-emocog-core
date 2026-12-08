@@ -376,7 +376,7 @@
       : h.tr('Распределение записанных квантилей RT сессий, не RT отдельных проб', 'Distribution of recorded session RT quantiles, NOT trial-level RT');
     return frame(context, 'histogram', body, isRT
       ? rtNote + '; ' + h.tr('Первый итог на сессию в одной области', 'First summary per session in one scope')
-      : h.tr('Равные интервалы по правилу Стерджеса (до 16); точки — исходные строки; максимум включён', 'Sturges equal-width bins (up to 16); points are original rows; maximum included'), 395);
+      : h.tr('Равные интервалы по правилу Стерджеса (до 16); если показаны точки, это исходные строки; максимум включён', 'Sturges equal-width bins (up to 16); if shown, dots are original rows; maximum included'), 395);
   }
   function render(module, inputHelpers, selectedIndex) {
     try {

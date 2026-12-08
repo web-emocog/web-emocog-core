@@ -8,30 +8,30 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261122-validtime1';
+import { finishSession } from './tests-updated.js?v=20261204-capacity1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261103-1';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
 import { getEmotionSample, appendEmotionSample } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { translations } from '../../translations.js?v=20261110-integration1';
+import { translations } from '../../translations.js?v=20261204-capacity1';
 import { definitionForCognitiveRunner } from './protocol-invite-utils.js?v=20260915-1';
 import { createBlockMediaPreparation } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { createPresentationPlan, restorePresentationPlan, resolveBlockPresentationPlan,
-    createPresentationRecord, presentationWindow, createTrialBudget, PLAN_LIMITS } from '../session-runtime/presentation-plan.mjs?v=20261110-integration1';
+    createPresentationRecord, presentationWindow, createTrialBudget, PLAN_LIMITS, sessionPresentationId } from '../session-runtime/presentation-plan.mjs?v=20261204-capacity1';
 import { createInvitationRequestPool } from '../session-runtime/invitation-http.mjs?v=20261110-integration1';
 import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/media-preload.mjs?v=20261110-integration1';
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261122-validtime1';
+} from '../session-runtime/index.js?v=20261204-capacity1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
 } from '../session-runtime/trial-quality.mjs';
-import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261122-validtime1';
+import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261204-capacity1';
 import {
     RtResponseCollector,
     normalizeResponseMode,
@@ -2375,6 +2375,7 @@ async function startTaskBlock(block, trialPlan = null) {
     pendingBlockStart = start;
     ex_state.instruction.btn.disabled = true;
     try {
+        await getSessionRuntime()?.ensureGazeCalibration();
         await prepareTaskBlockMedia(block);
     } catch (error) {
         if (pendingBlockStart === start) {
@@ -2462,27 +2463,22 @@ async function runTrial() {
     };
 
     const meta = state.sessionData.experimentMeta ||= {};
-    meta.presentationSequence = (Number.isSafeInteger(meta.presentationSequence) ? meta.presentationSequence : 0) + 1;
-    setTaskContext({
-        blockId: block?.id ?? null,
-        attempt: currentBlockAttempt,
-        trialId,
-        presentationId: [
-            block?.id ?? `cognitive_${currentBlockIndex}`,
-            currentBlockAttempt,
-            trialId,
-            trial?.stimulus?.stimulusId ?? trialId,
-            meta.presentationSequence
-        ].map(String).join(':'),
-        stimulusId: trial?.stimulus?.stimulusId ?? trialId,
-        stimulusName: trial?.stimulus?.stimulusName ?? null,
-        stimulusType,
-        stimulusVersion: trial?.stimulus?.stimulusVersion || '1',
-        expectedResponse: trial?.correctResponse ?? null
-    });
-
+    const sequence = (Number.isSafeInteger(meta.presentationSequence) ? meta.presentationSequence : 0) + 1;
     const generation = mediaRunGeneration;
     try {
+        const presentationId = sessionPresentationId(sequence);
+        meta.presentationSequence = sequence;
+        setTaskContext({
+            blockId: block?.id ?? null,
+            attempt: currentBlockAttempt,
+            trialId,
+            presentationId,
+            stimulusId: trial?.stimulus?.stimulusId ?? trialId,
+            stimulusName: trial?.stimulus?.stimulusName ?? null,
+            stimulusType,
+            stimulusVersion: trial?.stimulus?.stimulusVersion || '1',
+            expectedResponse: trial?.correctResponse ?? null
+        });
         activePresentationRecord = createPresentationRecord(meta.presentationPlan, {
             blockId: block.id, planItemId: planItem.planItemId,
             presentationId: state.runtime.taskContext.presentationId,
@@ -2494,7 +2490,8 @@ async function runTrial() {
         if (runtime && (state.sessionData.ids?.session || cognitiveTaskOptions.autoFinishSession)
             && await runtime.saveCheckpoint() !== true) throw new Error('presentation_plan_persistence_failed');
     } catch (error) {
-        finishCognitiveTask('error', 'presentation_plan_persistence_failed');
+        finishCognitiveTask('error', error?.message === 'presentation_plan_actual_limit'
+            ? 'presentation_plan_actual_limit' : 'presentation_plan_persistence_failed');
         return;
     }
     if (cognitiveFinished || generation !== mediaRunGeneration || trials[currentTrialIndex] !== planItem) return;
@@ -2928,7 +2925,7 @@ function cleanupTrial() {
         state.runtime.validTimeTrial.queuedGaze = [];
         state.runtime.validTimeTrial = null;
         state.runtime.captureValidTimeTrial = null;
-        getSessionRuntime()?.framePipeline?.bpm?.setValidTimeContext?.(null);
+        getSessionRuntime()?.framePipeline?.bpm?.setPresentationBoundary?.(null);
         getSessionRuntime()?.physiologyIntervals?.breakContinuity();
     }
     clearTimeout(feedbackTimeout); feedbackTimeout = null;

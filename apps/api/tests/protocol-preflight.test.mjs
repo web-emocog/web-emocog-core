@@ -11,6 +11,23 @@ const base = () => ({ version: 'v2.0_universal', title: 'Test', testHubMetrics: 
     trials: [{ stimulusId: 'std_simple_black_square', action: 'KeyD', duration: 1000, repetitions: 2 }] }] });
 const codes = report => report.errors.map(item => item.code);
 
+test('#186 media failures have localized reasons without raw metadata, filenames or decoder output', () => {
+  const reasons = ['passive_valid_time_media_unsupported', 'stimulus_record_missing', 'stimulus_not_saved_on_server',
+    'stimulus_media_type_unsupported', 'audio_spatial_aoi_unsupported', 'stimulus_checksum_mismatch'];
+  for (const code of [...reasons, 'content_file_missing', 'constructor', '__proto__', 'private-decoder-output']) {
+    const report = inspect(base(), { mediaReport: { ok: false, unavailable: [
+      { code, name: 'private-filename', path: '/private/storage', message: 'private-decoder-output' },
+      { code, name: 'another-private-filename' },
+    ] } });
+    assert.equal(report.ok, false);
+    assert.deepEqual(codes(report), [reasons.includes(code) ? code : 'media_unavailable']);
+    assert.doesNotMatch(JSON.stringify(report), /private-|\/private\/|constructor|__proto__/);
+    assert.ok(report.errors.every(item => item.message.ru && item.message.en));
+  }
+  assert.deepEqual(codes(inspect(base(), { mediaReport: { ok: false, unavailable: [] } })), ['media_unavailable']);
+  assert.deepEqual(codes(inspect(base(), { mediaReport: { ok: false, unavailable: 'malformed' } })), ['media_unavailable']);
+});
+
 test('preflight is pure, uses real registry keys, reports limitations rather than scientific pass', () => {
   const input = base(), before = JSON.stringify(input), report = inspect(input);
   assert.equal(report.ok, true); assert.equal(report.scientificValidation, 'not_established');
@@ -66,10 +83,12 @@ test('zero, negative, nonfinite, fractional and overflow durations/repetitions c
   assert.ok(codes(inspect(p)).includes('timing_invalid'));
 });
 
-test('trial count expands repetitions without allocation; boundary allows 5000, warns about retries, rejects 5001', () => {
-  const p = base(); p.blocks[0].trials[0].repetitions = 5000;
+test('publication reserves room for three attempts within the 5000-record hard limit', () => {
+  const p = base(); p.blocks[0].trials[0].repetitions = 1666;
   assert.equal(inspect(p).ok, true);
-  assert.ok(inspect(p).warnings.some(item => item.code === 'retry_payload_capacity'));
+  p.blocks[0].trials[0].repetitions = 1667;
+  assert.ok(codes(inspect(p)).includes('retry_payload_capacity'));
+  p.blocks[0].trials[0].repetitions = 5000;
   p.blocks[0].trials.push({ stimulusId: 'std_simple_black_square', duration: 1000 });
   assert.ok(codes(inspect(p)).includes('trial_limit'));
   p.blocks = Array.from({ length: 201 }, (_, i) => ({ id: String(i), type: 'instruction' }));
@@ -116,7 +135,7 @@ test('media preflight uses verified manifests and cold cache workspace; budgets 
 });
 
 test('actual publication assertion returns warnings, throws typed 422 on hard errors, and leaves definitions immutable', async () => {
-  const { default: router } = await import('../routes/protocols_new.js');
+  const { default: router } = await import('../routes/protocols_new.js?v=20261127-maskrows1');
   const p = base(), before = JSON.stringify(p);
   const report = await router.assertProtocolPublishable(p, { ok: true });
   assert.equal(report.ok, true); assert.equal(report.mediaCheck, 'passed'); assert.equal(JSON.stringify(p), before);

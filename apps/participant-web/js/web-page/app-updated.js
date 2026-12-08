@@ -16,16 +16,16 @@ import {
     updateFinalStepWithQC,
     stopPreCheckOnLeave,
     downloadData
-} from './ui-updated.js?v=20261122-validtime1';
+} from './ui-updated.js?v=20261204-capacity1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261122-validtime1';
+import { startPreCheck } from './precheck-updated.js?v=20261204-capacity1';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261122-validtime1';
+} from './tests-updated.js?v=20261204-capacity1';
 
 import {
     deriveInvitationHubMetrics,
@@ -33,8 +33,8 @@ import {
     getParticipantShell
 } from './protocol-invite-utils.js?v=20260915-1';
 
-import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261122-validtime1';
+import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261204-capacity1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -44,7 +44,8 @@ import { createInvitationRequestPool, pinnedInvitationContentUrl } from '../sess
 import { fetchMediaWithDeadline } from '../session-runtime/media-preload.mjs?v=20261110-integration1';
 import { createBlockMediaPreparation, invitationMediaDescriptor, invitationMediaScope } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { appendGazeHistory } from '../session-runtime/gaze-history.mjs?v=20261122-validtime1';
+import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/gaze-history.mjs?v=20261204-capacity1';
+import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { mediaContentRect } from './stimulus-geometry.mjs?v=20261025-1';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';
 import {
@@ -96,12 +97,13 @@ function revokeInvitationStimulusObjectUrls() {
 let _gazeDebugSampleN = 0;
 let _eyeTrackingShapeLogged = false;
 
-export function currentStimulusContentRect() {
+export function currentStimulusContentRect(viewport = getContentViewport()) {
     if (state.runtime.currentPhase !== 'cognitive_stimulus') return null;
-    const viewport = getContentViewport();
     for (const id of ['cogVideo', 'cogImage']) {
         const media = document.getElementById(id);
-        if (media && getComputedStyle(media).display !== 'none') return mediaContentRect(media, viewport);
+        if (!media) continue;
+        const style = getComputedStyle(media);
+        if (style.display !== 'none') return mediaContentRect(media, viewport, style);
     }
     if (['image', 'slides', 'video', 'audio'].includes(getCurrentTaskContext().stimulusType)) return null;
     const stage = document.getElementById('cognitiveStimulusArea');
@@ -187,7 +189,7 @@ export function handleGazeUpdate(gazeData) {
             const rejectedAt = gazeData.t || gazeData.timestamp || Date.now();
             const taskContext = getCurrentTaskContext();
             const viewport = getContentViewport();
-            const stimulusRect = currentStimulusContentRect();
+            const stimulusRect = currentStimulusContentRect(viewport);
             const clockStamp = state.runtime.sessionClock?.now?.() || null;
             appendGazeSample({
                 x: null,
@@ -245,7 +247,7 @@ export function handleGazeUpdate(gazeData) {
         : (x >= 0 && x <= screenWidth && y >= 0 && y <= screenHeight);
     const clipped = typeof gazeData.clipped === 'boolean' ? gazeData.clipped : !onScreen;
     const confidence = Number.isFinite(gazeData.confidence) ? gazeData.confidence : null;
-    const stimulusRect = currentStimulusContentRect();
+    const stimulusRect = currentStimulusContentRect(viewport);
     // Participant-facing sessions never expose the predicted gaze position.
     // The signal is still collected and remains available in developer tools.
     const showGazeDot = false;
@@ -366,6 +368,8 @@ export function handleEyeSignalUpdate(signalData) {
 }
 
 window.handleEyeSignalUpdate = handleEyeSignalUpdate;
+window.getWecogLiveEyeEvents = () => ({ gaze: liveGazeMovementSnapshot(state.sessionData, state.runtime),
+    recentBlinks: liveBlinkSnapshot(state.sessionData.eyeSignals) });
 
 export function getActiveInvitationParticipantShell() {
     if (state.runtime?.invitationParticipantShell) {

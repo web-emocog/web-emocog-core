@@ -154,12 +154,12 @@ describe('participant test hub contract', () => {
     const tests = read('participant-web/js/web-page/tests-updated.js');
     const html = read('participant-web/mvp_with_precheck_1-updated.html');
     const css = read('participant-web/style.css');
-    const rectStart = app.indexOf('function currentStimulusContentRect()');
+    const rectStart = app.indexOf('function currentStimulusContentRect(');
     const rectEnd = app.indexOf('window.setLanguage', rectStart);
     const rectSource = app.slice(rectStart, rectEnd);
     assert.match(rectSource, /getElementById\('cognitiveStimulusArea'\)/);
     assert.match(rectSource, /\['cogVideo', 'cogImage'\]/);
-    assert.match(rectSource, /mediaContentRect\(media, viewport\)/);
+    assert.match(rectSource, /mediaContentRect\(media, viewport, style\)/);
     assert.match(task, /classList\.toggle\('cognitive-stimulus-fullscreen'/);
     assert.match(css, /body\.cognitive-stimulus-fullscreen[\s\S]+#cognitiveStimulusArea/);
     assert.match(read('participant-web/participant-redesign.css'), /#step6\s*\{\s*animation:\s*none;\s*transform:\s*none;/);
@@ -532,16 +532,16 @@ describe('researcher navigation contract', () => {
     const runtime = read('participant-web/js/session-runtime/index.js');
     const ui = read('participant-web/js/web-page/ui-updated.js');
     const gazeTests = read('participant-web/js/gaze-tracker/gaze-tests/index.js');
-    assert.match(runtime, /runtime-ui\.js\?v=20261114-assigned1/);
+    assert.match(runtime, /runtime-ui\.js\?v=20261204-capacity1/);
     for (const source of [tests, task, ui, gazeTests, read('participant-web/js/web-page/precheck-updated.js'),
       read('participant-web/js/session-runtime/runtime-ui.js')]) {
-      assert.match(source, /translations\.js\?v=20261110-integration1/);
+      assert.match(source, /translations\.js\?v=20261204-capacity1/);
     }
     for (const file of ['web-page/precheck-updated.js', 'web-page/tests-updated.js', 'session-runtime/frame-pipeline.js', 'session-runtime/runtime-ui.js']) {
-      assert.match(read('participant-web/js/' + file), /head-pose-guide\.js\?v=20261103-1/);
+      assert.match(read('participant-web/js/' + file), /head-pose-guide\.js\?v=20261204-capacity1/);
     }
     for (const source of [app, tests, task, ui, read('participant-web/js/session-runtime/frame-pipeline.js')]) {
-      assert.match(source, /qc-pause-overlay-new\.js\?v=20261103-1/);
+      assert.match(source, /qc-pause-overlay-new\.js\?v=20261204-capacity1/);
       assert.doesNotMatch(source, /qc-pause-overlay-new\.js['"]/);
     }
     const gazeAnalysis = read('participant-web/js/gaze-tracker/gaze-tests/common/analysis-loop.js');
@@ -552,22 +552,22 @@ describe('researcher navigation contract', () => {
     for (const source of [app, tests, task, runtime]) {
       assert.doesNotMatch(source, /(ui-updated|tests-updated|experimental_task-updated|session-runtime\/index)\.js\?v=20260828-2/);
     }
-    assert.match(tests, /ui-updated\.js\?v=20261122-validtime1/);
-    assert.match(app, /tests-updated\.js\?v=20261122-validtime1/);
-    assert.match(tests, /experimental_task-updated\.js\?v=20261122-validtime1/);
-    assert.match(task, /tests-updated\.js\?v=20261122-validtime1/);
-    assert.match(app, /session-runtime\/index\.js\?v=20261122-validtime1/);
-    assert.match(tests, /session-runtime\/index\.js\?v=20261122-validtime1/);
-    assert.match(task, /session-runtime\/index\.js\?v=20261122-validtime1/);
-    assert.match(runtime, /tests-updated\.js\?v=20261122-validtime1/);
-    assert.match(runtime, /runtime-ui\.js\?v=20261114-assigned1/);
-    assert.match(app, /precheck-updated\.js\?v=20261122-validtime1/);
-    assert.match(tests, /precheck-updated\.js\?v=20261122-validtime1/);
-    assert.match(ui, /precheck-updated\.js\?v=20261122-validtime1/);
-    assert.match(tests, /gaze-tests\/index\.js\?v=20261122-validtime1/);
-    assert.match(gazeTests, /analysis-loop\.js\?v=20261122-validtime1/);
-    assert.match(tests, /unified-aggregates-new\.js\?v=20261122-validtime1/);
-    assert.match(ui, /unified-aggregates-new\.js\?v=20261122-validtime1/);
+    assert.match(tests, /ui-updated\.js\?v=20261204-capacity1/);
+    assert.match(app, /tests-updated\.js\?v=20261204-capacity1/);
+    assert.match(tests, /experimental_task-updated\.js\?v=20261204-capacity1/);
+    assert.match(task, /tests-updated\.js\?v=20261204-capacity1/);
+    assert.match(app, /session-runtime\/index\.js\?v=20261204-capacity1/);
+    assert.match(tests, /session-runtime\/index\.js\?v=20261204-capacity1/);
+    assert.match(task, /session-runtime\/index\.js\?v=20261204-capacity1/);
+    assert.match(runtime, /tests-updated\.js\?v=20261204-capacity1/);
+    assert.match(runtime, /runtime-ui\.js\?v=20261204-capacity1/);
+    assert.match(app, /precheck-updated\.js\?v=20261204-capacity1/);
+    assert.match(tests, /precheck-updated\.js\?v=20261204-capacity1/);
+    assert.match(ui, /precheck-updated\.js\?v=20261204-capacity1/);
+    assert.match(tests, /gaze-tests\/index\.js\?v=20261204-capacity1/);
+    assert.match(gazeTests, /analysis-loop\.js\?v=20261204-capacity1/);
+    assert.match(tests, /unified-aggregates-new\.js\?v=20261204-capacity1/);
+    assert.match(ui, /unified-aggregates-new\.js\?v=20261204-capacity1/);
     for (const source of [
       app,
       tests,
@@ -599,7 +599,9 @@ describe('researcher navigation contract', () => {
     assert.match(participant, /invitationStimulusObjectUrls/);
     assert.match(calibration, /const POLLS_PER_POINT = 60/);
     assert.match(calibration, /samplingWindow\.accept\(prediction\)/);
-    assert.match(calibration, /coverage\.complete\s*&& Number\.isFinite\(metrics\.accuracyPct\)/);
+    assert.match(calibration, /coverage\.complete\s*&& validationMeetsTargetLimits\(selectedPoints, validationViewport\)/);
+    assert.match(calibration, /benchmarkPositions\.map\(target => calibrationCapturePolicy\(target\)\.minFrames\)/);
+    assert.match(calibration, /targetedPositions: trainingTargetsNear\(worstTargets\)/);
     assert.match(calibration, /const SETTLE_DELAY_MS = 1000/);
     assert.match(analytics, /qcMode: sessionMode \? 'all' : state\.query\.qcMode/);
     assert.match(builder, /function normalizePersistedBuilderBlock/);
@@ -614,7 +616,7 @@ describe('researcher navigation contract', () => {
     const app = read('participant-web/js/web-page/app-updated.js');
     const task = read('participant-web/js/web-page/experimental_task-updated.js');
     const registryPosition = html.indexOf('../shared/protocol-stimuli.js?');
-    const runtimePosition = html.indexOf('js/web-page/app-updated.js?');
+    const runtimePosition = html.indexOf('js/web-page/app-updated.js?v=20261204-capacity1');
     assert.ok(registryPosition >= 0, 'Participant HTML must load the stimulus registry');
     assert.ok(runtimePosition > registryPosition, 'Load the registry before the invitation runtime');
 
@@ -781,7 +783,7 @@ describe('researcher navigation contract', () => {
     assert.doesNotMatch(emotionApi, /dominant:\s*valence\s*>/);
     const bpmRuntime = read('participant-web/js/session-runtime/continuous-bpm.js');
     assert.doesNotMatch(bpmRuntime, /bpmPublished \?\? output\.bpmSmoothed/);
-    assert.match(bpmRuntime, /publicationGate\.evaluate\(output\)/);
+    assert.match(bpmRuntime, /publicationGate\.evaluate\(output, timestampMs\)/);
     assert.doesNotMatch(read('web/developer/bpm-test.js'), /FallbackEngine/);
   });
 

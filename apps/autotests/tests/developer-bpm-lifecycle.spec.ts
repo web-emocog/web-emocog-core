@@ -27,7 +27,9 @@ export const FaceLandmarker = { createFromOptions: async (resolver, options) => 
   window.__modelPath = options.baseOptions.modelAssetPath;
   window.__faceOptions = options;
   const task = { close() { window.__closed++; }, detectForVideo() {
-    return { faceLandmarks: window.__landmarks ? [window.__landmarks] : [] };
+    return { faceLandmarks: window.__landmarks ? [window.__landmarks] : [],
+      facialTransformationMatrixes: window.__landmarks
+        ? [{ data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] : [] };
   } };
   if (window.__stage === 'model') return new Promise((resolve, reject) => {
     window.__finishModel = () => resolve(task); window.__failModel = reject;

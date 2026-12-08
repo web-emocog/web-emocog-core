@@ -54,6 +54,7 @@ test.beforeEach(async ({ page }) => {
 cases.forEach((testCase) => {
   test(testCase.name, async ({ page }) => {
     await page.goto(FORBIDDEN_PAGE_URL, { waitUntil: 'load', timeout: 30_000 });
+    await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.participantShellReady === true);
     await expect(page.locator('body')).toBeVisible();
     await runForbiddenCase(page, testCase);
   });

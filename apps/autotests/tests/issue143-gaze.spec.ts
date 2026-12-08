@@ -27,7 +27,7 @@ async function openProductionCalibration(page: Page, beforeStart?: () => Promise
       state.runtime.lastPrecheckResult = { timestamp: performance.now(), landmarks,
         eyes: { bothOpen: !(window as any).rejectCalibrationFrames }, pose: { status: 'stable', yaw: 0, pitch: 0, roll: 0 } };
     }, 33);
-    const moduleUrl = '/apps/participant-web/js/web-page/tests-updated.js?v=20261122-validtime1';
+    const moduleUrl = '/apps/participant-web/js/web-page/tests-updated.js?v=20261201-recovery1';
     const module = await import(moduleUrl);
     (window as any).calibrationPrepared = module.startCalibration();
   }, landmarksForGaze(0, 0));
@@ -163,7 +163,8 @@ async function openEyeGateOracle(page: Page) {
         const closed = window.eyeGateReject || stage === 'prepare' || stage === 'settle' || stage === 'measure' && window.eyeGateClosedCue;
         return { timestamp: performance.now(), wallTimestamp: Date.now(), landmarks: window.eyeGateLandmarks,
           eyes: { bothOpen: !closed, left: { ear: closed ? .17 : .24, isOpen: !closed } },
-          pose: { status: 'stable' }, blendShapes: { eyeBlinkLeft: closed ? .8 : .01, unused: 'PRIVATE_SENTINEL' } };
+          pose: { status: 'stable', yaw: 0, pitch: 0, roll: 0 },
+          blendShapes: { eyeBlinkLeft: closed ? .8 : .01, unused: 'PRIVATE_SENTINEL' } };
       }
     }` }));
   await page.route('**/session-runtime/video-frames.mjs?*', route => route.fulfill({ contentType: 'text/javascript', body: `

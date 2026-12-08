@@ -182,7 +182,7 @@
       )) : source.events };
     }
     const moduleUrl = new URL(
-      '../participant-web/js/unified-aggregates-new.js?v=20261122-validtime1',
+      '../participant-web/js/unified-aggregates-new.js?v=20261204-capacity1',
       global.location.href
     );
     const aggregates = await import(moduleUrl.href);
@@ -269,7 +269,7 @@
       protocol_id: protocolId,
     });
     assertCurrent();
-    const { validIngestAcknowledgement } = await import('../participant-web/js/session-runtime/ingest-transport.mjs?v=20261019-5');
+    const { validIngestAcknowledgement } = await import('../participant-web/js/session-runtime/ingest-transport.mjs?v=20261204-capacity1');
     assertCurrent();
     const { response, result } = await global.WecogHttp.request(importApiUrl('/ingest'), {
       method: 'POST',
@@ -422,6 +422,9 @@
       insufficient_window_duration: ['Недостаточно данных для полного окна 60 секунд', 'Insufficient data for a full 60-second window'],
       session_summary_not_interval: ['Сводка относится ко всей сессии. Для неё снимите фильтр блока, стимула или условия; оконные данные смотрите в связанности.', 'This is a whole-session summary. Clear block, stimulus or condition filters; use Connectedness for trial windows.'],
       block_physiology_missing: ['Нет измерений в засчитанных попытках выбранного блока', 'No measurements in accepted attempts of the selected block'],
+      physiology_insufficient_coverage: ['Слишком мало непрерывных измерений для сводки', 'Not enough continuous measurements for a summary'],
+      physiology_scopes_mixed: ['В сессии смешаны разные правила отбора физиологических интервалов', 'The session mixes different physiology interval policies'],
+      physiology_independent_of_gaze_qc: ['Пригодность физиологии оценена отдельно от взгляда', 'Physiology eligibility was assessed separately from gaze'],
       summary_not_independent_validation: ['Сводка не является независимой проверкой точности канала', 'A summary is not independent channel-accuracy validation'],
       respiration_lighting_confound_unchecked: ['Влияние яркости стимулов на оценку дыхания не исключено', 'Stimulus-brightness interference with respiration has not been excluded'],
       physiology_methods_mixed: ['Использованы разные методы измерения. Выберите сессии и интервалы одного метода; общая оценка не рассчитывается.', 'Different measurement methods were used. Select sessions and intervals using one method; no pooled estimate is computed.'],
@@ -1930,6 +1933,7 @@
         ['analytics_snapshot_stale', tr('Данные или методы расчёта обновились. Нажмите «Применить», чтобы обновить отчёт. Настройки выборки сохранены.', 'Data or calculation methods changed. Select Apply to refresh the report. Your selection settings are preserved.')],
         ['comparison_participant_out_of_scope', tr('Состав доступных участников изменился. Обновите страницу и выберите группы заново.', 'The available participants changed. Reload and select the groups again.')],
         ['analytics_session_limit', tr('Слишком много сессий для одного отчёта. Укажите более короткий период.', 'Too many sessions for one report. Narrow the date range.')],
+        ['analytics_payload_limit', tr('Слишком большой объём данных. Сузьте период или выберите меньше сессий.', 'Too much data. Narrow the date range or select fewer sessions.')],
         ['analytics_query_invalid', tr('Сохранённые фильтры не подходят для этого отчёта. Нажмите «Сбросить» и выберите данные заново.', 'The saved filters are not valid for this report. Reset and select the data again.')],
       ]);
       const error = state.snapshotError;
@@ -2505,26 +2509,38 @@
     const metrics = Array.isArray(data?.metrics) ? data.metrics : [];
     const cards = definitions.map(definition => {
       const metric = metrics.find(item => item.metricId === definition.id);
+      const profile = group ? /^physiology\.hr_candidates_(all|medium|high)$/.exec(definition.id)?.[1] : null;
       const observed = metric?.status === 'computed' && Number.isFinite(group ? metric.median : metric.value);
       const value = observed ? formatMetricNumber(group ? metric.median : metric.value) : tr('Нет данных','No data');
       const count = group ? metric?.nParticipants : metric?.denominator;
-      const scope = metric?.algorithm?.id === 'passive-accepted_blocks' || (groupBlockSelected && definition.id.startsWith('physiology.'))
+      const coverage = !group && definition.id.startsWith('physiology.') && Number.isFinite(metric?.qc?.validFraction)
+        ? formatMetricNumber(metric.qc.validFraction * 100) : null;
+      const scope = !definition.defaultSelected
+        ? tr('сохранённый ряд сессии','stored session series')
+        : metric?.algorithm?.id === 'passive-accepted_blocks' || (groupBlockSelected && definition.id.startsWith('physiology.'))
         ? tr('засчитанные попытки блока','accepted block attempts')
         : definition.id === 'body.velocity_p95' ? tr('сохранённое окно','retained window') : tr('вся измеренная сессия','whole measured session');
       const unit = { pct: '%', bpm: tr('уд/мин','bpm'), 'breaths/min': tr('дых/мин','breaths/min'),
         count: tr('шт.','count'), 'blinks/min': tr('морганий/мин','blinks/min'),
         'torso/s': tr('длины корпуса/с','torso/s'), index: tr('индекс','index') }[definition.unit] || definition.unit;
-      return `<article data-passive-metric="${escapeHtml(definition.id)}" style="padding:13px;border:1px solid var(--stroke);border-radius:12px;min-width:0;overflow-wrap:anywhere;">
+      return `<article data-passive-metric="${escapeHtml(definition.id)}" ${profile ? `data-hr-group-card="${profile}" ${profile === 'all' ? '' : 'hidden'}` : ''} style="padding:13px;border:1px solid var(--stroke);border-radius:12px;min-width:0;overflow-wrap:anywhere;">
         <h3 style="font-size:12px;margin:0 0 8px;color:var(--text);">${escapeHtml(definition.label[isEnglish() ? 'en' : 'ru'])}</h3>
         ${definition.id === 'physiology.respiration_mean' ? `<p data-respiration-limitation style="font-size:11px;color:var(--muted);">${escapeHtml(definition.description[isEnglish() ? 'en' : 'ru'])}</p>` : ''}
         <div style="font-size:23px;font-weight:750;color:var(--text);">${escapeHtml(value)}${observed ? ` <small style="font-size:11px;">${escapeHtml(unit)}</small>` : ''}</div>
         <p style="font-size:10px;color:var(--muted);">${group ? tr('Участников','Participants') : tr('Наблюдений','Observations')}: ${count == null ? tr('неизвестно','unknown') : escapeHtml(count)} · ${scope}</p>
+        ${coverage === null ? '' : `<p style="font-size:10px;color:var(--muted);">${tr('Покрытие свежими оценками','Fresh estimate coverage')}: ${escapeHtml(coverage)}%</p>`}
         ${!group && observed ? `<p style="font-size:10px;color:var(--muted);">${tr('Метод','Method')}: ${escapeHtml(metric.algorithm?.version || tr('неизвестно','unknown'))}</p>` : ''}
         ${!observed ? `<p style="font-size:10px;">${escapeHtml(reasonLabel(metric?.reason || 'signal_data_missing'))}</p>` : ''}
       </article>`;
     }).join('');
     return `<section id="analyticsPassiveSignals" style="padding:16px 18px;border-bottom:1px solid var(--stroke);">
       <h2 style="font-size:16px;color:var(--text);">${tr('Фоновые показатели','Background signals')}</h2>
+      ${group ? `<label>${tr('Групповой профиль кандидатов ЧСС','Group HR candidate profile')}
+        <select data-hr-group-profile>
+          <option value="all">${tr('Все (>20%)','All (>20%)')}</option>
+          <option value="medium">${tr('Среднее доверие (≥50%)','Medium confidence (≥50%)')}</option>
+          <option value="high">${tr('Высокое доверие (≥80%)','High confidence (≥80%)')}</option>
+        </select></label>` : ''}
       <p style="font-size:12px;color:var(--muted);">${tr('Собираются без отдельного теста, пока активен анализ камеры; доступность зависит от согласий, настроек и качества сигнала.','Collected without a separate test while camera analysis is active; availability depends on consent, settings and signal quality.')}</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;">${cards}</div>
       <p style="font-size:11px;color:var(--muted);">${group ? tr('Сначала среднее по сессиям каждого участника, затем медиана с равным весом участников.','First average sessions within each participant, then take the median with equal participant weight.') : tr('ЧСС и дыхание — скользящие оценки, не мгновенный ответ на стимул. Удержанные значения не считаются новыми измерениями.','Heart rate and respiration are rolling estimates, not an instantaneous stimulus response. Held values are not fresh measurements.')} ${tr('Число наблюдений не равно числу независимых участников. Мимика — proxy, не настроение; PERCLOS не доказывает микросон. HRV, стресс и диагнозы здесь не вычисляются.','Observation counts are not counts of independent participants. Facial expression is a proxy, not mood; PERCLOS does not prove microsleep. HRV, stress and diagnoses are not computed here.')}</p>
@@ -2532,19 +2548,151 @@
     </section>`;
   }
 
+  const HR_CONFIDENCE_PAGE_SIZE = 50;
+
+  function heartRateConfidenceRows(rows) {
+    return rows.map(({ tMs, bpm, confidence }) => `<tr>
+      <td>${escapeHtml(formatMetricNumber(tMs / 1000, 3))}</td>
+      <td>${escapeHtml(formatMetricNumber(bpm, 2))}</td>
+      <td>${escapeHtml(formatMetricNumber(100 * confidence, 2))}%</td>
+    </tr>`).join('');
+  }
+
+  function rateSeriesStatistics(profile, unit) {
+    const number = value => Number.isFinite(value) ? formatMetricNumber(value, 2) : '—';
+    const percent = profile.coveragePct === null ? '—' :
+      profile.coveragePct > 0 && profile.coveragePct < .1 ? '<0.1%' : formatMetricNumber(profile.coveragePct, 1) + '%';
+    return [
+      [tr('Оценки', 'Estimates'), String(profile.count)],
+      [tr('Покрытие', 'Coverage'), percent],
+      [tr('Среднее по оценкам', 'Sample mean'), number(profile.mean)],
+      [tr('Среднее по наблюдённому времени', 'Observed-time mean'), number(profile.timeWeightedMean)],
+      [tr('Медиана', 'Median'), number(profile.median)],
+      [tr('Квартили', 'Quartiles'), number(profile.q1) + ' / ' + number(profile.q3)],
+      [tr('Мин / макс', 'Min / max'), number(profile.min) + ' / ' + number(profile.max)]
+    ].map(([label, value], i) => `<span style="display:inline-block;margin:0 12px 4px 0;">${escapeHtml(label)}:
+      <strong>${escapeHtml(value + (i >= 2 && profile.count ? ' ' + unit : ''))}</strong></span>`).join('');
+  }
+
+  function heartRateConfidenceHtml(intervals) {
+    const result = global.EmocogPassiveMetrics?.heartRateConfidenceProfiles(intervals);
+    if (!result?.profiles[0]?.count) return '';
+    const names = [tr('Все (>20%)','All (>20%)'), tr('Среднее доверие (≥50%)','Medium confidence (≥50%)'),
+      tr('Высокое доверие (≥80%)','High confidence (≥80%)')];
+    const describe = ({ coveragePct }) => coveragePct === null ? '—' :
+      (global.ResearcherPhysiologyExplorer?.percentText || ((value, fmt) => fmt(value, 1) + '%'))(coveragePct, formatMetricNumber);
+    const [all] = result.profiles;
+    return `<details data-hr-confidence style="margin-top:9px;">
+      <summary style="cursor:pointer;font-weight:700;">${tr('Профили доверия ЧСС','Heart-rate confidence profiles')}</summary>
+      <p>${tr('Это оценки до фильтра публикации, а не принятые замеры. Балл доверия не гарантирует точность. Покрытие считается от длительности сессии, только между соседними оценками, прошедшими тот же порог.','These are pre-publication estimates, not accepted measurements. The confidence score does not guarantee accuracy. Coverage is relative to the session duration and counts only adjacent estimates that meet the same threshold.')}</p>
+      ${result.truncated ? `<p role="status">${tr('Ряд неполный: показанное покрытие может быть ниже фактического.','The series is incomplete; displayed coverage can be lower than actual coverage.')}</p>` : ''}
+      ${result.methodVersion ? `<p>${tr('Метод','Method')}: ${escapeHtml(result.methodVersion)}</p>` : ''}
+      <label>${tr('Профиль','Profile')}
+        <select data-hr-profile>
+          ${result.profiles.map((profile, i) => `<option value="${profile.id}">${escapeHtml(names[i] + ' · ' + describe(profile))}</option>`).join('')}
+        </select>
+      </label>
+      <p data-rate-statistics aria-live="polite">${rateSeriesStatistics(all, tr('уд/мин','bpm'))}</p>
+      <p aria-live="polite" data-hr-page-status></p>
+      <div style="overflow:auto;max-height:420px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr><th scope="col">${tr('От начала, с','From start, s')}</th><th scope="col">${tr('ЧСС, уд/мин','Heart rate, bpm')}</th>
+            <th scope="col">${tr('Балл доверия','Confidence score')}</th></tr></thead>
+          <tbody data-hr-rows>${heartRateConfidenceRows(all.rows.slice(0, HR_CONFIDENCE_PAGE_SIZE))}</tbody>
+        </table>
+      </div>
+      <button type="button" class="btn" data-hr-prev disabled>${tr('Назад','Previous')}</button>
+      <button type="button" class="btn" data-hr-next ${all.rows.length > HR_CONFIDENCE_PAGE_SIZE ? '' : 'disabled'}>${tr('Далее','Next')}</button>
+    </details>`;
+  }
+
+  function bindHeartRateConfidence(host, intervals, preferredProfile, changeProfile) {
+    if (!host) return;
+    const result = global.EmocogPassiveMetrics?.heartRateConfidenceProfiles(intervals);
+    if (!result) return;
+    const select = host.querySelector('[data-hr-profile]');
+    select.value = preferredProfile;
+    const status = host.querySelector('[data-hr-page-status]');
+    const body = host.querySelector('[data-hr-rows]');
+    const previous = host.querySelector('[data-hr-prev]');
+    const next = host.querySelector('[data-hr-next]');
+    let start = 0;
+    const render = () => {
+      const profile = result.profiles.find(profile => profile.id === select.value) ?? result.profiles[0];
+      const { rows } = profile;
+      host.querySelector('[data-rate-statistics]').innerHTML = rateSeriesStatistics(profile, tr('уд/мин','bpm'));
+      const stop = Math.min(start + HR_CONFIDENCE_PAGE_SIZE, rows.length);
+      body.innerHTML = heartRateConfidenceRows(rows.slice(start, stop));
+      status.textContent = rows.length ? `${start + 1}–${stop} / ${rows.length}` : tr('Нет оценок','No estimates');
+      previous.disabled = start === 0;
+      next.disabled = stop === rows.length;
+    };
+    select.addEventListener('change', () => { start = 0; changeProfile(select.value); render(); });
+    previous.addEventListener('click', () => { start = Math.max(0, start - HR_CONFIDENCE_PAGE_SIZE); render(); });
+    next.addEventListener('click', () => { if (!next.disabled) { start += HR_CONFIDENCE_PAGE_SIZE; render(); } });
+    render();
+    return value => {
+      if (select.value !== value) { select.value = value; start = 0; render(); }
+    };
+  }
+
+  function respirationPointTable(series) {
+    const unit = tr('дых/мин','breaths/min');
+    return `<details data-respiration-points>
+      <summary>${tr('Точки и статистика дыхания','Respiration points and statistics')}</summary>
+      ${series.methodVersion ? `<p>${tr('Метод','Method')}: ${escapeHtml(series.methodVersion)}</p>` : ''}
+      ${series.research ? `<p>${tr('Исследовательский ряд. Балл характеризует сигнал, а не точность; значения не заменяют принятые замеры.',
+        'Research series. The score describes the signal, not accuracy; these values do not replace accepted measurements.')}</p>` : ''}
+      <p data-rate-statistics>${rateSeriesStatistics(series, unit)}</p>
+      <p data-rr-page-status aria-live="polite"></p>
+      <div style="overflow:auto;max-height:420px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr><th scope="col">${tr('От начала, с','From start, s')}</th><th scope="col">${tr('Дыхание, дых/мин','Respiration, breaths/min')}</th>
+            <th scope="col">${tr('Балл сигнала','Signal score')}</th></tr></thead>
+          <tbody data-rr-rows>${heartRateConfidenceRows(series.rows.slice(0, HR_CONFIDENCE_PAGE_SIZE))}</tbody>
+        </table>
+      </div>
+      <button type="button" class="btn" data-rr-prev disabled>${tr('Назад','Previous')}</button>
+      <button type="button" class="btn" data-rr-next ${series.count > HR_CONFIDENCE_PAGE_SIZE ? '' : 'disabled'}>${tr('Далее','Next')}</button>
+    </details>`;
+  }
+
+  function bindRespirationPoints(host, intervals) {
+    if (!host) return;
+    const series = global.EmocogPassiveMetrics?.respirationSeriesSummary(intervals);
+    if (!series) return;
+    const previous = host.querySelector('[data-rr-prev]'), next = host.querySelector('[data-rr-next]');
+    let start = 0;
+    const render = () => {
+      const stop = Math.min(start + HR_CONFIDENCE_PAGE_SIZE, series.count);
+      host.querySelector('[data-rr-rows]').innerHTML = heartRateConfidenceRows(series.rows.slice(start, stop));
+      host.querySelector('[data-rr-page-status]').textContent = series.count ? `${start + 1}–${stop} / ${series.count}`
+        : tr('Нет оценок','No estimates');
+      previous.disabled = start === 0;
+      next.disabled = stop === series.count;
+    };
+    previous.addEventListener('click', () => { start = Math.max(0, start - HR_CONFIDENCE_PAGE_SIZE); render(); });
+    next.addEventListener('click', () => { if (!next.disabled) { start += HR_CONFIDENCE_PAGE_SIZE; render(); } });
+    render();
+  }
+
   function physiologyIntervalsHtml(data, blockOptions = []) {
     const intervals = data?.physiologyIntervals;
     if (!intervals) return '';
+    const respirationSeries = global.EmocogPassiveMetrics?.respirationSeriesSummary(intervals);
     const elapsed = ms => {
       const secs = Math.floor(ms / 1000);
       return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     };
+    const coverageDuration = ms => (global.ResearcherPhysiologyExplorer?.durationText || elapsed)(ms, tr, formatMetricNumber);
+    const coveragePercent = value => (global.ResearcherPhysiologyExplorer?.percentText ||
+      ((pct, fmt) => fmt(pct, 1) + '%'))(value, formatMetricNumber);
     const cell = (channel, duration, unit) => {
       const coverage = duration > 0 ? 100 * channel.observedMs / duration : 0;
-      const displayCoverage = coverage > 0 && coverage < .1 ? '<0.1' : formatMetricNumber(coverage, 1);
       const value = channel.observedMs > 0 && Number.isFinite(channel.mean)
         ? `${formatMetricNumber(channel.mean, 1)} ${unit}` : tr('Нет данных','No data');
-      return `<td style="padding:7px 10px;"><strong>${escapeHtml(value)}</strong><br><small>${tr('Замеров','Estimates')}: ${escapeHtml(channel.count)} · ${tr('Покрытие','Coverage')}: ${escapeHtml(displayCoverage)}%</small>
+      const coverageTime = [channel.observedMs, duration].map(coverageDuration).join(' / ');
+      return `<td style="padding:7px 10px;"><strong>${escapeHtml(value)}</strong><br><small>${tr('Замеров','Estimates')}: ${escapeHtml(channel.count)} · ${tr('Покрытие','Coverage')}: ${escapeHtml(coverageTime)} · ${escapeHtml(coveragePercent(coverage))}</small>
         ${channel.count > 0 ? `<br><small data-interval-method>${tr('Метод','Method')}: ${escapeHtml(channel.methodVersion || tr('не записан','not recorded'))}</small>` : ''}</td>`;
     };
     const statuses = {
@@ -2577,7 +2725,21 @@
       <h2 style="font-size:16px;">${tr('ЧСС и дыхание во времени','Heart rate and respiration over time')}</h2>
       <p style="font-size:12px;color:var(--muted);">${tr('Покрытие — доля интервала между соседними свежими оценками. Среднее не показывается, если покрыто меньше секунды. В начале блока исключается длина окна расчёта.','Coverage is the share of the interval between adjacent fresh estimates. No mean is reported below one second of coverage. The initial analysis window is excluded from each block.')}</p>
       <p data-physiology-limitation style="font-size:12px;color:var(--muted);">${tr('Среднее описывает только покрытую часть интервала, а не всю минуту или блок. При малом покрытии не делайте вывод о всём интервале. Периодические изменения яркости стимулов могут имитировать дыхание; независимая проверка с дыхательным поясом пока не проведена.','The mean describes only the covered part, not the entire minute or block. Low coverage cannot support a conclusion about the entire interval. Periodic stimulus-brightness changes may mimic breathing; independent respiratory-belt validation has not yet been performed.')}</p>
+      <p data-physiology-valid-time style="font-size:12px;color:var(--muted);">${intervals.sampleScope === 'independent_optical'
+        ? tr('Качество взгляда не управляет непрерывным сбором физиологии. Разрывы оптического сигнала и удержанные значения не заполняются искусственно.','Gaze quality does not control continuous physiology collection. Optical gaps and held values are not filled.')
+        : tr('В старых записях отбор валидного взгляда при доборе мог прерывать окно ЧСС и дыхания. Разрывы и удержанные значения не заполняются.','In older recordings, valid-gaze filtering could interrupt heart-rate and respiration windows. Gaps and held values are not filled.')}</p>
       ${intervals.truncated ? `<p role="status">${tr('История интервалов неполная.','Interval history is incomplete.')}</p>` : ''}
+      ${(intervals.physiologySeries || intervals.heartRateCandidates)
+        ? global.ResearcherPhysiologyExplorer?.html(tr) || '' : ''}
+      ${heartRateConfidenceHtml(intervals)}
+      ${respirationSeries ? `<p data-respiration-series style="font-size:12px;color:var(--muted);">
+        ${tr('Сохранённый ряд дыхания','Saved respiration series')}: ${respirationSeries.count ? escapeHtml(respirationSeries.count) +
+          ' · ' + tr('Покрытие сессии','Session coverage') + ': ' + (respirationSeries.coveragePct === null ? '—' : escapeHtml(
+            coverageDuration(respirationSeries.observedMs) + ' / ' + coverageDuration(intervals.throughMs) + ' · ' + coveragePercent(respirationSeries.coveragePct))) :
+          tr('Нет сохранённого ряда','No saved series')}
+        ${respirationSeries.truncated ? ` · ${tr('Ряд неполный','Incomplete series')}` : ''}
+      </p>` : ''}
+      ${respirationSeries?.count ? respirationPointTable(respirationSeries) : ''}
       ${table(intervals.minutes || [], tr('По минутам','By minute'), false)}
       ${table(intervals.blocks || [], tr('По блокам и попыткам','By block and attempt'), true)}
     </section>`;
@@ -2828,7 +2990,8 @@
       <div id="analyticsGroupDistribution"></div>
       <details class="ab-disclosure" id="analyticsParticipantRelation" hidden><summary>${tr('Связь двух показателей', 'Relationship between two metrics')}</summary><div></div></details>
       ${groupHeatmapHtml(state)}
-      ${reportDisclosure(tr('Физиология и другие сигналы', 'Physiology and other signals'), passiveAnalyticsHtml(data, true, Boolean(snapshot.queryEcho?.filters?.blockIds?.length)))}
+      ${reportDisclosure(tr('Физиология и другие сигналы', 'Physiology and other signals'), passiveAnalyticsHtml(data, true, Boolean(snapshot.queryEcho?.filters?.blockIds?.length))
+        + (data.physiologyCoverage?.entries?.length ? global.ResearcherPhysiologyExplorer?.groupHtml(tr) || '' : ''))}
       ${reportDisclosure(tr('Качество выборки и исключения', 'Selection quality and exclusions'), `<section style="padding:15px 18px;border-bottom:1px solid var(--stroke);"><div style="font-size:13px;font-weight:750;color:var(--text);margin-bottom:9px;">${tr('Качество отдельных сигналов','Quality by signal')}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">${(data.qcByChannel||[]).map(channel=>`<article style="padding:10px;border:1px solid var(--stroke);border-radius:10px;"><div style="font-size:10px;font-weight:700;color:var(--text);">${escapeHtml(channelLabel(channel.channel))}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:9px;"><span style="color:var(--good);">${statusLabel('valid')}: ${escapeHtml(channel.valid)}</span><span style="color:var(--warn);">${statusLabel('borderline')}: ${escapeHtml(channel.borderline)}</span><span style="color:var(--bad);">${statusLabel('invalid')}: ${escapeHtml(channel.invalid)}</span><span style="color:var(--muted);">${statusLabel('not_computed')}: ${escapeHtml(channel.notComputed)}</span></div></article>`).join('')}</div><details style="margin-top:10px;"><summary style="font-size:10px;font-weight:700;cursor:pointer;">${tr('Пропуски и причины исключения','Missingness and exclusion reasons')}</summary><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;">${(data.missingness||[]).map(item=>`<span style="padding:6px 8px;border-radius:8px;background:rgba(100,116,139,.08);font-size:9px;color:var(--muted);">${escapeHtml(reasonLabel(item.reasonCode))}: ${escapeHtml(item.count)}</span>`).join('')}</div>${(snapshot.excludedSessions||[]).map(item=>`<div style="font-size:9px;color:var(--muted);margin-top:6px;">${tr('Сессия','Session')} ${escapeHtml(item.sessionId)} · ${escapeHtml(reasonLabel(item.reasonCode))} · ${escapeHtml(item.channel?channelLabel(item.channel):'—')}</div>`).join('')}</details></section>`)}
       ${reportDisclosure(tr('Все групповые показатели', 'All group metrics'), `<section style="padding:15px 18px;border-bottom:1px solid var(--stroke);"><div style="font-size:13px;font-weight:750;color:var(--text);margin-bottom:10px;">${tr('Описательные групповые показатели','Group descriptive metrics')}</div><div style="font-size:9px;color:var(--muted);margin:-5px 0 10px;">${tr('Точки — значения участников; рамка — IQR; тёмная линия — медиана.','Dots are participant values; the box is IQR; the dark line is the median.')}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;">${metrics.map(metric => groupMetricCardHtml(metric, reportLabels(state))).join('')}</div></section>`)}
       ${reportDisclosure(tr('Таблица областей интереса', 'Area-of-interest table'), `${aoiMetrics.length?`<section style="padding:15px 18px;border-bottom:1px solid var(--stroke);"><div style="font-size:13px;font-weight:750;color:var(--text);margin-bottom:9px;">${tr('AOI-таблица','AOI table')}</div><div style="overflow:auto;border:1px solid var(--stroke);border-radius:10px;"><table style="width:100%;min-width:720px;border-collapse:collapse;font-size:9px;"><thead><tr style="background:rgba(92,102,189,.05);color:var(--muted);"><th style="padding:8px;text-align:left;">${tr('Метрика','Metric')}</th><th>AOI</th><th>${tr('Медиана [IQR]','Median [IQR]')}</th><th>n/N</th><th>N ${tr('участников','participants')}</th><th>N ${tr('наблюдений','observations')}</th></tr></thead><tbody>${aoiMetrics.map(metric=>`<tr style="border-top:1px solid var(--stroke);"><td style="padding:8px;color:var(--text);font-weight:650;">${escapeHtml(metricLabel(metric.metricId))}</td><td style="text-align:center;">${escapeHtml(metric.scope&&metric.scope.aoiId||'—')}</td><td style="text-align:center;">${escapeHtml(groupMetricPrimary(metric))}</td><td style="text-align:center;">${metric.numerator!=null&&metric.denominator!=null?`${escapeHtml(metric.numerator)}/${escapeHtml(metric.denominator)}`:'—'}</td><td style="text-align:center;">${escapeHtml(metric.nParticipants)}</td><td style="text-align:center;">${escapeHtml(metric.nObservations)}</td></tr>`).join('')}</tbody></table></div></section>`:''}`)}
@@ -3141,6 +3304,7 @@
     const visualizations = global.WecogAnalyticsVisualizations?.workspace(tr);
     body.__chartManifest = () => visualizations?.manifest() || [];
     let unsubscribe = null;
+    let physiologyProfile = 'all';
     let pdfInProgress = false;
     let explorerHost = null;
     let explorerContext = null;
@@ -3432,6 +3596,30 @@
     function bindBodyEvents(root) {
       const query = selector => root.matches(selector) ? root : root.querySelector(selector);
       const queryAll = selector => [...(root.matches(selector) ? [root] : []), ...root.querySelectorAll(selector)];
+      const sessionPhysiology = store.state.summaryResponse?.data;
+      const explorer = global.ResearcherPhysiologyExplorer;
+      const options = { tr, escapeHtml, formatMetricNumber, triggerDownload, initial: physiologyProfile };
+      const updateTable = bindHeartRateConfidence(query('[data-hr-confidence]'), sessionPhysiology?.physiologyIntervals,
+        physiologyProfile, value => { physiologyProfile = value; updateExplorer?.(value); });
+      const updateExplorer = explorer?.bind(query('[data-physio-explorer]'), sessionPhysiology, {
+        ...options, changeProfile: value => { physiologyProfile = value; updateTable?.(value); }
+      });
+      bindRespirationPoints(query('[data-respiration-points]'), sessionPhysiology?.physiologyIntervals);
+      const groupPhysiology = query('[data-hr-group-profile]');
+      if (groupPhysiology) {
+        const updateMatrix = explorer?.bindGroup(query('[data-physio-matrix]'), store.state.groupResponse?.data?.physiologyCoverage, {
+          ...options, blockName: id => localizedName(store.state.filterOptions?.blocks?.find(item => String(item.id) === id), id)
+        });
+        groupPhysiology.value = physiologyProfile;
+        const cards = groupPhysiology.closest('#analyticsPassiveSignals').querySelectorAll('[data-hr-group-card]');
+        const update = () => {
+          physiologyProfile = groupPhysiology.value;
+          cards.forEach(card => { card.hidden = card.dataset.hrGroupCard !== physiologyProfile; });
+          updateMatrix?.(physiologyProfile);
+        };
+        groupPhysiology.addEventListener('change', update);
+        update();
+      }
       query('#analyticsGlossarySearch')?.addEventListener('input', event => {
         const search = event.target;
         const term = search.value.trim().toLowerCase();

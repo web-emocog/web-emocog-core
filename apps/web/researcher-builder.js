@@ -125,8 +125,9 @@ function builderPassiveValidTimeEligible(block, trials, stimuli = []) {
     if (id.startsWith('std_')) return !!globalThis.StandardStimuli?.resolveStandardStimulus(id);
     const media = stimuli.find(item => String(item.id).replace(/^api:/, '') === id);
     const mime = media?.mimeType ?? media?.mime_type;
-    return !!media && ['image', 'slides'].includes(media.type) && ['image/jpeg', 'image/png', 'image/bmp'].includes(mime)
-      && (mime !== 'image/png' || (media.codec ?? media.metadata?.codec) === 'png')
+    // This enables a publication-time server check, not permission to run unverified media.
+    return !!media && /^[1-9]\d*$/.test(id) && Number(id) <= 2147483647 && media.contentAvailable !== false
+      && ['image', 'slides'].includes(media.type) && ['image/jpeg', 'image/png', 'image/bmp'].includes(mime)
       && !media.animated && !media.metadata?.animated && !media.metadata?.isAnimated;
   });
 }
@@ -215,17 +216,6 @@ function ExperimentBuilderView(options = {}) {
   let savedExperimentId = experimentId;
   let persistenceSettingsDraft = null;
   let signalProfileDraft = null;
-  let physiologyMethodsDraft = null;
-  // Значения совпадают с apps/shared/physiology-methods.mjs (проверяется тестом).
-  const BUILDER_HEART_RATE_METHODS = [
-    { id: 'pos', ru: 'POS (текущий)', en: 'POS (current)' },
-    { id: 'chrom', ru: 'CHROM (экспериментальный)', en: 'CHROM (experimental)' },
-    { id: 'auto', ru: 'Автовыбор POS/CHROM (экспериментальный)', en: 'Automatic POS/CHROM (experimental)' }
-  ];
-  const BUILDER_RESPIRATION_METHODS = [
-    { id: 'luma', ru: 'По яркости кожи (текущий)', en: 'Skin brightness (current)' },
-    { id: 'motion', ru: 'По движению головы и плеч (экспериментальный)', en: 'Head and shoulder motion (experimental)' }
-  ];
 
   let currentStep = startStep;
   let importMode = null;
@@ -1536,8 +1526,11 @@ function ExperimentBuilderView(options = {}) {
       modal.querySelector('#passiveValidTimeHint').textContent = eligible
         ? trb('Выключено по умолчанию. Только статический пассивный просмотр. Засчитываются непрерывные валидные сегменты от 1 секунды; показ может продлеваться до выбранного предела. Условие и время реакции не меняются.',
           'Off by default. Static passive viewing only. Continuous valid segments of at least 1 second count; display may extend up to the selected limit. Condition and reaction time are unchanged.')
-        : trb('Недоступно для когнитивных/RT-задач, аудио, видео, смешанных или неподтверждённых медиа. Для PNG нужна проверка отсутствия анимации; иначе используйте JPEG/BMP или встроенные статические стимулы.',
-          'Unavailable for cognitive/RT tasks, audio, video, mixed or unverified media. PNG requires verified static decoding; otherwise use JPEG/BMP or built-in static stimuli.');
+          + (currentTrials.some(entry => !String(entry?.stimulusId ?? entry?.id ?? entry).replace(/^api:/, '').startsWith('std_'))
+            ? trb(' Изображения из библиотеки сервер автоматически проверит при публикации. Старые PNG, JPEG и BMP не нужно загружать заново. Анимация и неподходящие файлы не будут опубликованы.',
+              ' The server automatically checks library images when publishing. Existing PNG, JPEG and BMP files need not be uploaded again. Animated or unsuitable files will not be published.') : '')
+        : trb('Недоступно для этой пробы. Выберите пассивный просмотр по таймеру без ответа и сохранённые в библиотеке PNG, JPEG или BMP либо встроенные статические стимулы. Аудио, видео, анимация и ручная смена слайдов не поддерживаются.',
+          'Unavailable for this trial. Select passive timer-based viewing without responses and library PNG, JPEG or BMP images, or built-in static stimuli. Audio, video, animation and manual slide changes are not supported.');
     }
     validTimeCb.addEventListener('change', () => { markDirty(); refreshValidTimeControls(); });
     validTimePercent.addEventListener('input', markDirty);
@@ -4242,21 +4235,6 @@ function ExperimentBuilderView(options = {}) {
     };
   }
 
-  function getBuilderPhysiologyMethods() {
-    let cached = null;
-    try { cached = JSON.parse(localStorage.getItem('emocog_physiology_methods_' + (experimentId || 'draft')) || 'null'); } catch (_) {}
-    const draft = cached?.revision === (editingExp?.updatedAt || null) ? cached?.methods : null;
-    const source = physiologyMethodsDraft || draft || editingExp?.physiologyMethods
-      || parsedExperimentData?.json?.settings?.physiologyMethods || editingExp?.definition?.settings?.physiologyMethods || {};
-    const heartRate = canvasCol.querySelector('#protocolHeartRateMethod')?.value || source.heartRate;
-    const respiration = canvasCol.querySelector('#protocolRespirationMethod')?.value || source.respiration;
-    physiologyMethodsDraft = {
-      heartRate: BUILDER_HEART_RATE_METHODS.some(item => item.id === heartRate) ? heartRate : 'pos',
-      respiration: BUILDER_RESPIRATION_METHODS.some(item => item.id === respiration) ? respiration : 'luma'
-    };
-    return { ...physiologyMethodsDraft };
-  }
-
   function getBuilderPersistenceSettings() {
     const key = 'emocog_protocol_persistence_' + (experimentId || 'draft');
     let cached;
@@ -4298,7 +4276,6 @@ function ExperimentBuilderView(options = {}) {
     const sessionFeatures = getBuilderSessionFeatures();
     const persistenceSettings = getBuilderPersistenceSettings();
     const signalProfileId = getBuilderSignalProfileId();
-    const physiologyMethods = getBuilderPhysiologyMethods();
 
     canvasCol.innerHTML = '';
     const wrap = document.createElement('div');
@@ -4316,16 +4293,8 @@ function ExperimentBuilderView(options = {}) {
           <p style="font-size:11px;color:var(--muted);line-height:1.45;">${trb('В v2: устойчивый предчек, настройка нейтральной мимики и частоты по времени. Выбор сохраняется в версии протокола; опубликованные сессии не меняются.','v2 uses a tolerant precheck, explicit neutral-face preparation and time-based channel scheduling. The choice is stored with the protocol version; published sessions do not change.')}</p>
         </div>
         <div style="padding:14px 16px;background:var(--card-bg);border:1px solid var(--stroke);border-radius:12px;" data-feature-status="experimental">
-          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">${trb('Методы оценки ЧСС и дыхания','Heart-rate and respiration methods')}</div>
-          <div><label for="protocolHeartRateMethod">${trb('ЧСС','Heart rate')}</label>
-          <select id="protocolHeartRateMethod">
-            ${BUILDER_HEART_RATE_METHODS.map(item => `<option value="${item.id}" ${physiologyMethods.heartRate === item.id ? 'selected' : ''}>${trb(item.ru, item.en)}</option>`).join('')}
-          </select></div>
-          <div style="margin-top:8px;"><label for="protocolRespirationMethod">${trb('Дыхание','Respiration')}</label>
-          <select id="protocolRespirationMethod">
-            ${BUILDER_RESPIRATION_METHODS.map(item => `<option value="${item.id}" ${physiologyMethods.respiration === item.id ? 'selected' : ''}>${trb(item.ru, item.en)}</option>`).join('')}
-          </select></div>
-          <p style="font-size:11px;color:var(--muted);line-height:1.45;">${trb('Экспериментальные методы не валидированы против ЭКГ и дыхательного пояса; используйте их для сравнения, а не для выводов. Дыхание по движению использует плечи, только если включено «Движение корпуса» (ниже); без него — масштаб лица. Метод сохраняется в версии протокола и в данных каждой сессии; разные методы в аналитике не смешиваются.','Experimental methods are not validated against ECG or a respiration belt; use them for comparison, not conclusions. Motion respiration uses the shoulders only when Body movement (below) is on; otherwise it uses face scale. The method is stored with the protocol version and in every session; analytics does not pool different methods.')}</p>
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">${trb('ЧСС и дыхание','Heart rate and respiration')}</div>
+          <p style="font-size:11px;color:var(--muted);line-height:1.45;">${trb('ЧСС рассчитывается расширенным POS, дыхание — по деформации грудной клетки. Это исследовательские ряды. Для дыхания оставьте верхнюю часть груди в кадре.','Extended POS is used for heart rate and thorax deformation for respiration. These are research series. Keep the upper chest in frame for respiration.')}</p>
         </div>
         <div style="padding:14px 16px;background:var(--card-bg);border:1px solid var(--stroke);border-radius:12px;">
           <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;color:var(--text);">
@@ -4394,9 +4363,6 @@ function ExperimentBuilderView(options = {}) {
       localStorage.setItem('emocog_signal_profile_' + (experimentId || 'draft'),
         JSON.stringify({ id: signalProfileDraft, revision: editingExp?.updatedAt || null }));
       localStorage.setItem('emocog_protocol_persistence_' + (experimentId || 'draft'), JSON.stringify(getBuilderPersistenceSettings()));
-      physiologyMethodsDraft = null;
-      localStorage.setItem('emocog_physiology_methods_' + (experimentId || 'draft'),
-        JSON.stringify({ methods: getBuilderPhysiologyMethods(), revision: editingExp?.updatedAt || null }));
       wrap.querySelectorAll('.qc-enabled').forEach(cb => { qc[cb.dataset.key].enabled = cb.checked; });
       wrap.querySelectorAll('.qc-range').forEach(r => { qc[r.dataset.key].threshold = parseInt(r.value); });
       wrap.querySelectorAll('.qc-hardstop').forEach(cb => { qc[cb.dataset.key].hardStop = cb.checked; });
@@ -4407,7 +4373,7 @@ function ExperimentBuilderView(options = {}) {
       if (!sessionFeatures.multimodal) sessionFeatures.gamerMode = false;
       localStorage.setItem(featuresKey, JSON.stringify(sessionFeatures));
     }
-    wrap.querySelectorAll('#protocolSignalProfile, #protocolHeartRateMethod, #protocolRespirationMethod, #protocolBackupNotificationsToggle, .session-feature, .qc-enabled, .qc-range, .qc-hardstop').forEach(cb => cb.addEventListener('change', saveQC));
+    wrap.querySelectorAll('#protocolSignalProfile, #protocolBackupNotificationsToggle, .session-feature, .qc-enabled, .qc-range, .qc-hardstop').forEach(cb => cb.addEventListener('change', saveQC));
     wrap.querySelectorAll('#qcBack2').forEach(b => b.addEventListener('click', () => { saveQC(); currentStep--; renderStepper(); renderCanvas(); }));
     wrap.querySelector('#qcNext').addEventListener('click', () => { saveQC(); currentStep++; renderStepper(); renderCanvas(); });
   }
@@ -4886,7 +4852,6 @@ function ExperimentBuilderView(options = {}) {
         ...(srcData.settings || { backgroundColor:'#1a1a2e', textColor:'#ffffff' }),
         featureFlags: sessionFeatureFlags,
         signalProfileId,
-        physiologyMethods: getBuilderPhysiologyMethods(),
         qualityControl: { schemaVersion: 'protocol_quality.v1', rules: getBuilderQCThresholds() },
         persistence: getBuilderPersistenceSettings()
       },
@@ -5024,6 +4989,7 @@ function ExperimentBuilderView(options = {}) {
         })
       ]
     };
+    delete json.settings.physiologyMethods;
     if (typeof deriveSelectedMetricsFromBlocks === 'function') {
       json.selected_metrics = deriveSelectedMetricsFromBlocks(json.blocks);
     }
@@ -5031,7 +4997,7 @@ function ExperimentBuilderView(options = {}) {
     // Validate the actual exported runtime definition, not incomplete builder cards.
     // Drafts remain editable; neither a failed preflight nor Cancel overwrites a live link.
     if (!draftOnly) {
-      const { inspectProtocolPreflight } = await import('../shared/protocol-preflight.mjs?v=20261122-validtime1');
+      const { inspectProtocolPreflight } = await import('../shared/protocol-preflight.mjs?v=20261204-capacity1');
       const report = inspectProtocolPreflight(json);
       const aoiValidation = globalThis.EmocogAoiProtocol?.validateProtocolAois(json);
       if (aoiValidation && !aoiValidation.ok) {
@@ -5069,7 +5035,6 @@ function ExperimentBuilderView(options = {}) {
       signalProfileId,
       qcThresholds: getBuilderQCThresholds(),
       persistenceSettings: getBuilderPersistenceSettings(),
-      physiologyMethods: getBuilderPhysiologyMethods(),
       analyticsPlan,
       blocks: userBlocks,
       version: protocolVersion,
@@ -5080,6 +5045,7 @@ function ExperimentBuilderView(options = {}) {
       status: 'draft',
       pendingSync: true
     };
+    delete entry.physiologyMethods;
 
     const idx = experiments.findIndex(e => e.id === id);
     if (idx >= 0) experiments[idx] = entry; else experiments.push(entry);
@@ -5089,7 +5055,7 @@ function ExperimentBuilderView(options = {}) {
     json.builderState = {
       metadata: protocolMeta, blocks: userBlocks, version: protocolVersion,
       savedStep: entry.savedStep, sessionFeatureFlags, signalProfileId, analyticsPlan, qcThresholds: entry.qcThresholds,
-      persistenceSettings: entry.persistenceSettings, physiologyMethods: entry.physiologyMethods
+      persistenceSettings: entry.persistenceSettings
     };
     if (entry.apiProtocolId && typeof loadBuilderApiState === 'function' && !loadBuilderApiState(id).apiProtocolId) {
       saveBuilderApiState(id, { apiProtocolId: entry.apiProtocolId, projectId: entry.projectId,
@@ -5172,6 +5138,13 @@ function ExperimentBuilderView(options = {}) {
         if (canvasCol.isConnected) clearExperimentBuilderDraft();
       } catch (e) {
         var apiErr = e?.message || String(e);
+        const publicationCheckFailed = ['protocol_preflight_failed', 'protocol_stimulus_unavailable'].includes(e?.code);
+        if (e?.code === 'protocol_stimulus_unavailable') apiErr = trb(
+          'Файл стимула не найден в этом проекте или недоступен вашей учётной записи. Проверьте выбор стимула и доступ в библиотеке; прежняя ссылка не изменена.',
+          'The stimulus file is not in this project or is not accessible to your account. Check the selected stimulus and library access; the previous link is unchanged.');
+        if (publicationCheckFailed && e.preflight?.errors?.length) {
+          apiErr = e.preflight.errors.slice(0, 3).map(item => item.message[CURRENT_LANG === 'ru' ? 'ru' : 'en']).join('; ');
+        }
         if (e?.code === 'protocol_aoi_invalid') apiErr = trb(
           'Не удалось проверить зоны интереса. Откройте шаг «Зоны интереса / Цели», проверьте активные зоны и повторите публикацию. Аудиофайлам экранные AOI не нужны.',
           'Areas of interest could not be validated. Review active areas in Areas of Interest / Targets and publish again. Audio does not need spatial AOIs.');
@@ -5214,6 +5187,9 @@ function ExperimentBuilderView(options = {}) {
           ) + apiErr;
         }
         toast(toastMain);
+        if (publicationCheckFailed && e.preflight?.errors?.length) {
+          await confirmProtocolPreflight(e.preflight, CURRENT_LANG, json.blocks);
+        }
         return;
       }
     } else {

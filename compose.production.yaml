@@ -47,6 +47,8 @@ services:
       FORCE_HTTPS: "true"
       TRUST_PROXY_HOPS: "1"
       CORS_ORIGINS: https://wecog.ru,https://www.wecog.ru
+      # Match the browser aggregate budget; override the obsolete 2mb api.env value.
+      INGEST_BODY_LIMIT: "24mb"
       UPLOADS_ROOT: /var/lib/wecog/uploads
       RT_PYTHON: python3
     volumes:

@@ -1,12 +1,11 @@
-const { definitions, measurement, hasMixedMethods } = require('../../shared/passive-metrics');
+const { definitions, measurement, hasMixedMethods, MIN_COVERAGE_MS: MIN_REPORT_COVERAGE_MS } = require('../../shared/passive-metrics');
 const IDS = new Set(definitions.map(item => item.id));
 const CHANNELS = { 'physiology.bpm_mean': 'heartRate', 'physiology.respiration_mean': 'respiration' };
-const MIN_REPORT_COVERAGE_MS = 1000;
 const incompatibleFilters = filters => ['stimulusIds', 'conditionIds', 'aoiIds'].some(key => filters[key]?.length);
 
-function reportInterval(row) {
+function reportInterval(row, sampleScope) {
   const visible = (channel, key) => validSignal(channel, key, row.endMs - row.startMs)
-    ? channel.observedMs >= MIN_REPORT_COVERAGE_MS && !hasMixedMethods([channel.methodVersion])
+    ? sampleScope !== 'mixed_scope' && channel.observedMs >= MIN_REPORT_COVERAGE_MS && !hasMixedMethods([channel.methodVersion])
       ? channel : { ...channel, mean: null }
     : { mean: null, count: 0, observedMs: 0 };
   return { ...row, heartRate: visible(row.heartRate, 'heartRate'), respiration: visible(row.respiration, 'respiration') };
@@ -32,29 +31,37 @@ function intervalData(row, query) {
   const filters = query.filters || {};
   if (incompatibleFilters(filters)) return null;
   const present = intervals => intervals.filter(interval => interval && typeof interval === 'object');
-  if (!filters.blockIds?.length) return { ...data, minutes: present(data.minutes).map(reportInterval), blocks: present(data.blocks).map(reportInterval) };
+  const report = row => reportInterval(row, data.sampleScope);
+  if (!filters.blockIds?.length) return { ...data, minutes: present(data.minutes).map(report), blocks: present(data.blocks).map(report) };
   const blockIds = new Set(filters.blockIds);
-  return { ...data, minutes: [], blocks: present(data.blocks).filter(block => blockIds.has(block.blockId)).map(reportInterval) };
+  const { heartRateCandidates, physiologySeries, gapLog, ...blockScoped } = data;
+  return { ...blockScoped, minutes: [], blocks: present(data.blocks).filter(block => blockIds.has(block.blockId)).map(report) };
 }
 
 function blockMeasurement(row, query, channel) {
-  const rows = intervalPayload(row)?.blocks;
+  const data = intervalPayload(row), rows = data?.blocks;
   const blockIds = new Set(query.filters.blockIds);
-  let n = 0, observedMs = 0, sum = 0;
+  let n = 0, observedMs = 0, durationMs = 0, sum = 0;
   const methods = new Set();
   for (const block of rows || []) {
     if (!block || block.status !== 'accepted' || !blockIds.has(block.blockId)) continue;
     const signal = block[channel];
-    if (!validSignal(signal, channel, block.endMs - block.startMs) || signal.observedMs < MIN_REPORT_COVERAGE_MS) continue;
-    n += signal.count;
+    const duration = block.endMs - block.startMs;
+    if (Number.isFinite(duration) && duration > 0) durationMs += duration;
+    if (!validSignal(signal, channel, duration)) continue;
     observedMs += signal.observedMs;
+    if (signal.observedMs < MIN_REPORT_COVERAGE_MS) continue;
+    n += signal.count;
     sum += signal.mean * signal.count;
     if (signal.count > 0) methods.add(signal.methodVersion || 'legacy_summary');
   }
   const mixed = hasMixedMethods(methods);
-  const value = n && !mixed ? sum / n : null;
+  const mixedScope = data?.sampleScope === 'mixed_scope';
+  const value = n && !mixed && !mixedScope ? sum / n : null;
   return { value, n, observedMs, status: value === null ? 'no_data' : 'computed',
-    reason: mixed ? 'physiology_methods_mixed' : value !== null ? null : rows ? 'block_physiology_missing' : 'session_summary_not_interval',
+    validFraction: durationMs > 0 ? observedMs / durationMs : null, sampleScope: data?.sampleScope ?? null,
+    reason: mixed ? 'physiology_methods_mixed' : mixedScope ? 'physiology_scopes_mixed'
+      : value !== null ? null : observedMs ? 'physiology_insufficient_coverage' : rows ? 'block_physiology_missing' : 'session_summary_not_interval',
     scope: 'accepted_blocks', methodVersion: methods.size > 1 ? 'mixed_methods' : [...methods][0] || 'legacy_summary' };
 }
 
@@ -69,9 +76,11 @@ function intervalExportRows(data, metricIds, context) {
         const { mean, count, observedMs, methodVersion } = interval[CHANNELS[metricId]];
         const duration = interval.endMs - interval.startMs;
         const mixed = hasMixedMethods([methodVersion]);
-        const hasData = count > 0 && Number.isFinite(mean) && !mixed;
+        const mixedScope = data.sampleScope === 'mixed_scope';
+        const hasData = count > 0 && Number.isFinite(mean) && !mixed && !mixedScope;
         rows.push({ ...context, metricId, value: hasData ? mean : null, unit: definition.unit,
-          status: hasData ? 'computed' : 'no_data', reason: mixed ? 'physiology_methods_mixed' : hasData ? null : 'interval_signal_missing',
+          status: hasData ? 'computed' : 'no_data', reason: mixed ? 'physiology_methods_mixed'
+            : mixedScope ? 'physiology_scopes_mixed' : hasData ? null : observedMs > 0 ? 'physiology_insufficient_coverage' : 'interval_signal_missing',
           denominator: count, nObservations: count, observationDurationMs: observedMs,
           sourceKind: 'physiology_' + kind, intervalStartMs: interval.startMs, intervalEndMs: interval.endMs,
           coveragePct: duration > 0 ? observedMs / duration * 100 : 0,
@@ -100,9 +109,11 @@ function passiveMetric(metricId, row, query) {
     nParticipants: value == null ? 0 : 1, nObservations: value == null ? 0 : (result.n ?? 0), signalConfidence: null,
     scope: { sessionId: row.id, blockId: blockSelected && !blocked && filters.blockIds.length === 1 ? filters.blockIds[0] : null,
       trialId: null, presentationId: null, stimulusId: null, aoiId: null },
-    qc: { channel: definition.channel, status: 'not_computed', validFraction: null, signalConfidence: null,
+    qc: { channel: definition.channel, status: 'not_computed', validFraction: result.validFraction ?? null, signalConfidence: null,
       reasons: [value == null ? result.reason : 'summary_not_independent_validation',
-        ...(metricId === 'physiology.respiration_mean' ? ['respiration_lighting_confound_unchecked'] : [])],
+        ...(result.sampleScope === 'independent_optical' ? ['physiology_independent_of_gaze_qc'] : []),
+        ...(metricId === 'physiology.respiration_mean' && !result.methodVersion?.startsWith('respiration_motion.')
+          ? ['respiration_lighting_confound_unchecked'] : [])],
       ruleVersion: 'passive-summary-qc.v1' },
     algorithm: { id: `passive-${result.scope}`, version: result.methodVersion, parametersHash: null } };
 }

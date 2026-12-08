@@ -446,7 +446,7 @@ function buildFeatureReport(sourceRows, settings = {}) {
 
     const intervalPayload = object(p.physiology_intervals);
     const intervalRows = [];
-    if (intervalPayload.schemaVersion === 'physiology_intervals.v1' && !fineScope) {
+    if (intervalPayload.schemaVersion === 'physiology_intervals.v1' && intervalPayload.sampleScope !== 'mixed_scope' && !fineScope) {
       for (const [kind, entries] of [['minute', blockScope ? [] : intervalPayload.minutes], ['block', intervalPayload.blocks]]) {
         for (const entry of list(entries, LIMITS.intervals, 'physiology_intervals')) {
           if (blocked(entry) || kind === 'block' && (entry.status !== 'accepted' || !selected(filters.blockIds, entry.blockId))) continue;

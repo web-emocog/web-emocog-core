@@ -31,12 +31,16 @@ function linked(source, basename) {
   return url.pathname + url.search;
 }
 const extractorUrl = linked(analyzer, 'au-extractor.js');
+const maskDependencies = ['mask-analyzer.js', 'region-analyzer.js']
+  .map(name => linked('apps/participant-web/js/face-segmenter/FaceSegmenter.js', name));
 const oldDependencies = [
   extractorUrl,
+  ...maskDependencies,
   linked('apps/participant-web/js/emotion-stub-new.js', 'public-api.js'),
   linked(pipeline, 'neutral-calibration.mjs'),
   linked('apps/participant-web/js/web-page/app-updated.js', 'index.js'),
 ];
+const oldPipelineUrl = linked('apps/participant-web/js/session-runtime/index.js', 'frame-pipeline.js');
 const entries = [
   { page: developer, name: 'emotion-test.js', button: '#startBtn', video: '#video' },
   { page: participant, name: 'app-updated.js', button: '#startPrecheckBtn', video: '#precheckVideo' },
@@ -152,6 +156,23 @@ try {
         }
         assert.deepEqual(errors, [], `JavaScript errors after starting ${entry.page}`);
         if (entry.page === participant) {
+          const resources = await page.evaluate(async () => {
+            await window.FaceSegmenterReady;
+            return performance.getEntriesByType('resource').map(resource => new URL(resource.name).pathname + new URL(resource.name).search);
+          });
+          for (const oldUrl of maskDependencies) {
+            const path = new URL(oldUrl, origin).pathname.slice(1);
+            if (!oldFile(path).equals(await readFile(join(root, path)))) {
+              // The developer entry may already have fetched the new URL into this shared HTTP cache.
+              assert.ok(newRequests.some(url => url.split('?')[0] === '/' + path && url !== oldUrl)
+                && resources.some(url => url.split('?')[0] === '/' + path && url !== oldUrl)
+                && !resources.includes(oldUrl), `Changed mask processor remained cached after upgrading: ${path}`);
+            }
+          }
+          if (!oldFile(pipeline).equals(await readFile(join(root, pipeline)))) {
+            assert.ok(resources.some(url => url.split('?')[0] === '/' + pipeline && url !== oldPipelineUrl)
+              && !resources.includes(oldPipelineUrl), 'Changed frame pipeline remained cached after upgrading');
+          }
           const methods = await page.evaluate(async () => {
             const pipelineUrl = performance.getEntriesByType('resource').map(resource => resource.name)
               .find(name => new URL(name).pathname.endsWith('/session-runtime/frame-pipeline.js'));
@@ -162,8 +183,8 @@ try {
               state: { sessionData: {}, runtime: { invitationProtocolDefinition: definition } } });
             return { heartRate: pipeline.bpm.heartRateMethod, respiration: pipeline.bpm.respirationMethod };
           });
-          assert.deepEqual(methods, { heartRate: 'chrom', respiration: 'motion' },
-            'A warm cache must not silently substitute legacy physiology methods');
+          assert.deepEqual(methods, { heartRate: 'pos_candidates', respiration: 'torso' },
+            'The upgraded participant must keep the fixed physiology pair even with cached legacy settings');
         }
         console.log(`PASS ${entry.name} (${warmEntries ? 'warm entries and dependencies' : 'warm dependencies'})`);
       }

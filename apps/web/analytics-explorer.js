@@ -240,7 +240,7 @@
       <text x="390" y="294" text-anchor="middle">${esc(categoryKey ? h.field(categoryKey) : xKey ? h.field(xKey) : h.tr('Порядок наблюдения','Observation order'))}</text>
       <text x="55" y="20">${esc(h.field(yKey))}</text></svg>`;
   }
-  function chartView(module, h, selected, series, kind, onSeries) {
+  function chartView(module, h, selected, series, kind, onSeries, showDots = false) {
     const rows = module.rows || [], groups = new Map();
     const split = row => module.id === 'G6' ? [row.blockId, row.stimulusId, row.map, row.gridWidth, row.gridHeight].join('|') : ['G1','G2','G3'].includes(module.id)
       ? [row.blockId, row.stimulusId].join('|')
@@ -266,8 +266,9 @@
     const subset = { ...module, rows: items.map(item => item.row) };
     if (distribution) subset.chart = { ...module.chart, type: ['histogram','box'].includes(view) ? view : 'bar', y: view === 'box' ? undefined : 'value', x: undefined, value: 'value' };
     const local = items.findIndex(item => item.index === selected);
-    const svg = chart(subset, h, local).replace(/data-point="(\d+)"/g, (_, i) => `data-point="${items[Number(i)]?.index ?? -1}"`);
+    let svg = chart(subset, h, local).replace(/data-point="(\d+)"/g, (_, i) => `data-point="${items[Number(i)]?.index ?? -1}"`);
     const histogram = svg.includes('class="ax-histogram-observations"');
+    if (histogram && !showDots) svg = svg.replace('class="ax-histogram-observations"', 'class="ax-histogram-observations" style="display:none"');
     const caption = values => { const row = values[0].row; return [row.label || h.names?.get(row.metricId) || row.block || h.names?.get(row.blockId),
       row.stimulusId ? h.stimulus?.(row.stimulusId) : '', row.map || '',
       ['F3','A2'].includes(module.id) && row.sessionId ? h.names?.get('session:' + row.sessionId) : '', row.kind === 'minute' ? h.tr('по минутам','by minute') : row.kind === 'block' ? h.tr('по блокам','by block') : ''].filter(Boolean).join(' · ') || h.tr('Выбранные наблюдения','Selected observations'); };
@@ -296,7 +297,7 @@
     const explanation = module.id === 'G3'
       ? h.tr('Линия соединяет две области. Стрелка показывает, куда переместился взгляд; толщина показывает число переходов.', 'Each line connects two areas. The arrow shows where gaze moved next; line width shows the number of transitions.')
       : distribution ? h.tr('По одной сохранённой оценке на сессию. Повторные сессии одного участника не являются независимыми участниками.','One retained estimate per session. Repeat sessions are not independent participants.') : '';
-    return `<div data-chart-module="${esc(module.id)}"><div class="ax-chart-controls">${groups.size > 1 ? `<label class="ax-series-label">${h.tr('Показать на графике','Show in chart')}<select data-chart-series>${[...groups].sort((a, b) => collator.compare(caption(a[1]), caption(b[1]))).map(([k, v]) => `<option value="${esc(k)}"${key === k ? ' selected' : ''}>${esc(caption(v))}</option>`).join('')}</select></label>` : ''}${distribution ? `<label class="ax-series-label">${h.tr('Вид графика','Chart view')}<select data-chart-kind><option value="histogram"${view === 'histogram' ? ' selected' : ''}>${h.tr('Распределение','Distribution')}</option><option value="box"${view === 'box' ? ' selected' : ''}>${h.tr('Разброс и медиана','Box plot')}</option><option value="bar"${view === 'bar' ? ' selected' : ''}>${h.tr('По сессиям','By session')}</option></select></label>` : ''}${histogram ? `<label class="ax-series-label ax-observation-toggle"><input type="checkbox" data-chart-dots checked> ${h.tr('Отдельные наблюдения','Individual observations')}</label>` : ''}</div>${explanation ? `<p class="ax-chart-context">${explanation}</p>` : ''}${svg}${histogram ? `<p class="ax-chart-context">${h.tr('Столбец — число значений в интервале. Точка — одно наблюдение; её высота нужна только для разнесения точек.', 'A bar counts values in a bin. A dot is one observation; vertical offsets only separate dots.')}</p>` : ''}</div>`;
+    return `<div data-chart-module="${esc(module.id)}"><div class="ax-chart-controls">${groups.size > 1 ? `<label class="ax-series-label">${h.tr('Показать на графике','Show in chart')}<select data-chart-series>${[...groups].sort((a, b) => collator.compare(caption(a[1]), caption(b[1]))).map(([k, v]) => `<option value="${esc(k)}"${key === k ? ' selected' : ''}>${esc(caption(v))}</option>`).join('')}</select></label>` : ''}${distribution ? `<label class="ax-series-label">${h.tr('Вид графика','Chart view')}<select data-chart-kind><option value="histogram"${view === 'histogram' ? ' selected' : ''}>${h.tr('Распределение','Distribution')}</option><option value="box"${view === 'box' ? ' selected' : ''}>${h.tr('Разброс и медиана','Box plot')}</option><option value="bar"${view === 'bar' ? ' selected' : ''}>${h.tr('По сессиям','By session')}</option></select></label>` : ''}${histogram ? `<label class="ax-series-label ax-observation-toggle"><input type="checkbox" data-chart-dots${showDots ? " checked" : ""}> ${h.tr('Отдельные наблюдения','Individual observations')}</label>` : ''}</div>${explanation ? `<p class="ax-chart-context">${explanation}</p>` : ''}${svg}${histogram ? `<p class="ax-chart-context">${h.tr('Столбец — число значений в интервале. Точка — одно наблюдение; её высота нужна только для разнесения точек.', 'A bar counts values in a bin. A dot is one observation; vertical offsets only separate dots.')}</p>` : ''}</div>`;
   }
   function table(rows, h, selected) {
     if (!rows?.length) return '';
@@ -374,7 +375,7 @@
     const snapshot = state.snapshot;
     const epoch = generation;
     let report, plan = {}, category = options.tab === 'data-quality' ? 'Q' : options.tab === 'connectedness' ? 'S' : '', selected = '', preview = 'R2', selectedPoint = -1, busy = false, settingsDirty = false;
-    const plotSeries = {}, plotKinds = {}, hiddenDots = new Set();
+    const plotSeries = {}, plotKinds = {}, visibleDots = new Set();
     try { plan = { ...(state.extendedPlan || global.WECOG_ANALYTICS_LAB_PLAN || {}) }; } catch (_) {}
     const account = global.WecogStaffSession?.getAccountId?.();
     const viewKey = account ? 'wecog_analytics_explorer_view_v1:' + account + ':' + (options.tab || '') : null;
@@ -382,7 +383,7 @@
     function persistView() {
       if (!viewKey || !current()) return;
       try { global.sessionStorage.setItem(viewKey, JSON.stringify({ fingerprint: viewFingerprint(), at: Date.now(),
-        category, selected, preview, selectedPoint, plotSeries, plotKinds })); } catch (_) {}
+        category, selected, preview, selectedPoint, plotSeries, plotKinds, visibleDots: [...visibleDots] })); } catch (_) {}
     }
     function restoreView() {
       if (!viewKey) return;
@@ -398,6 +399,7 @@
         for (const id of known) {
           if (typeof saved.plotSeries?.[id] === 'string' && saved.plotSeries[id].length < 1024) plotSeries[id] = saved.plotSeries[id];
           if (['histogram','box','bar'].includes(saved.plotKinds?.[id])) plotKinds[id] = saved.plotKinds[id];
+          if (Array.isArray(saved.visibleDots) && saved.visibleDots.includes(id)) visibleDots.add(id);
         }
       } catch (_) {}
     }
@@ -436,12 +438,12 @@
         <section class="ax-orbit"><div class="ax-orbit-heading"><span class="ax-eyebrow">${h.tr('Карта аналитики','Analysis map')}</span><h3>${h.tr('Что доступно в записи','Available in this recording')}</h3><p>${h.tr('Наведите на сектор, чтобы увидеть пояснение.','Point to a sector to see its explanation.')}</p></div><div class="ax-orbit-layout"><div>${ring(data, h, preview)}<div class="ax-ring-key">${groups.map(([prefix,ru,en,color]) => `<button data-preview-module="${all.find(module => module.id.startsWith(prefix))?.id || ''}"><i style="background:${color}"></i>${h.tr(ru,en)}</button>`).join('')}</div></div><aside class="ax-orbit-panel" aria-live="polite" aria-atomic="true">${ringPanel(all.find(module => module.id === preview), h)}</aside></div></section>
         <section class="ax-kpi-grid">${kpis.map(([id, label]) => { const item = valueOf(id); return `<button class="ax-kpi" data-module="${id}"><span>${label}</span><strong>${h.metricNumber(item)}<small>${esc(h.unit(item?.unit))}</small></strong><em>${esc(h.metricLabel(item) || h.tr('Нет доступной оценки','No estimate available'))}</em><b>↗</b></button>`; }).join('')}</section></div>` : ''}
         ${form(data, plan, h)}<nav class="ax-sections" aria-label="${h.tr('Сводки','Summaries')}"><button data-category="" aria-pressed="${category === ''}">${h.tr('Обзор','Overview')}</button>${groups.map(([id, ru, en]) => `<button data-category="${id}" aria-pressed="${category === id}">${h.tr(ru,en)}</button>`).join('')}</nav>
-        ${!category ? `<div class="ax-overview-plots">${['R2','F1','R5','G3'].map(id => all.find(module => module.id === id)).filter(module => module?.status === 'computed').map(module => `<section><header><h3>${esc(h.title(module.id))}</h3><button data-module="${module.id}">${h.tr('Подробнее','Explore')} ↗</button></header>${chartView(module, h, -1, plotSeries[module.id])}</section>`).join('')}</div>` : ''}
+        ${!category ? `<div class="ax-overview-plots">${['R2','F1','R5','G3'].map(id => all.find(module => module.id === id)).filter(module => module?.status === 'computed').map(module => `<section><header><h3>${esc(h.title(module.id))}</h3><button data-module="${module.id}">${h.tr('Подробнее','Explore')} ↗</button></header>${chartView(module, h, -1, plotSeries[module.id], undefined, null, visibleDots.has(module.id))}</section>`).join('')}</div>` : ''}
         <div class="ax-cards">${visible.map(module => `<button class="ax-card ${selected === module.id ? 'is-active' : ''} ${module.status === 'computed' ? '' : 'is-empty'}" data-module="${esc(module.id)}"><span class="ax-card-heading">${esc(h.title(module.id))}<b>↗</b></span>${module.status === 'computed'
           ? `<strong>${h.metricNumber(valueOf(module.id))}<small>${esc(h.unit(valueOf(module.id)?.unit))}</small></strong><span class="ax-card-caption">${esc(h.metricLabel(valueOf(module.id)) || h.tr('Открыть график и наблюдения','View chart and observations'))}</span>`
           : `<strong class="ax-unavailable">${module.status === 'needs_configuration' ? h.tr('Настроить','Configure') : h.tr('Нет данных','No data')}</strong><span class="ax-card-caption">${esc(guidance(module, h))}</span>`}</button>`).join('')}</div>
         ${chosen ? `<section class="ax-detail" tabindex="-1"><header><div><span class="ax-eyebrow">${esc(groups.find(group => chosen.id.startsWith(group[0]))?.[options.en ? 2 : 1] || '')}</span><h3>${esc(h.title(chosen.id))}</h3></div><button data-close-detail aria-label="${h.tr('Закрыть подробности','Close details')}">×</button></header>${chosen.status === 'computed'
-          ? `<div class="ax-result-strip">${(chosen.metrics || []).slice(0, 6).map(item => `<div><span>${esc(h.metricLabel(item))}</span><strong>${h.metricNumber(item)}<small>${esc(h.unit(item.unit))}</small></strong></div>`).join('')}</div>${chartView(chosen, h, selectedPoint, plotSeries[chosen.id], plotKinds[chosen.id], value => { visualizationSource = value; })}<div class="ax-chart-actions"><button data-export="png">${h.tr('Скачать график','Download chart')}</button></div>${options.visualizations && visualizationSource ? '<div data-ax-viz></div>' : ''}<div class="ax-point-detail" aria-live="polite">${selectedPoint >= 0 ? esc(pointText(chosen.rows[selectedPoint], h)) : h.tr('Выберите точку, столбец или строку для подробностей.','Select a point, bar or row for details.')}</div>${table(chosen.rows, h, selectedPoint)}`
+          ? `<div class="ax-result-strip">${(chosen.metrics || []).slice(0, 6).map(item => `<div><span>${esc(h.metricLabel(item))}</span><strong>${h.metricNumber(item)}<small>${esc(h.unit(item.unit))}</small></strong></div>`).join('')}</div>${chartView(chosen, h, selectedPoint, plotSeries[chosen.id], plotKinds[chosen.id], value => { visualizationSource = value; }, visibleDots.has(chosen.id))}<div class="ax-chart-actions"><button data-export="png">${h.tr('Скачать график','Download chart')}</button></div>${options.visualizations && visualizationSource ? '<div data-ax-viz></div>' : ''}<div class="ax-point-detail" aria-live="polite">${selectedPoint >= 0 ? esc(pointText(chosen.rows[selectedPoint], h)) : h.tr('Выберите точку, столбец или строку для подробностей.','Select a point, bar or row for details.')}</div>${table(chosen.rows, h, selectedPoint)}`
           : `<div class="ax-no-data"><h4>${chosen.status === 'needs_configuration' ? h.tr('Нужны ваши настройки','Your settings are needed') : h.tr('В этой записи нет нужных данных','Required data is absent from this recording')}</h4><p>${esc(guidance(chosen, h))}</p><button data-open-settings>${h.tr('Открыть настройки','Open settings')}</button></div>`}
           <details class="ax-method"><summary>${h.tr('Метод и ограничения','Method and limitations')}</summary><p>${esc(chosen.method || h.tr('Описательная сводка сохранённых наблюдений.','Descriptive summary of stored observations.'))}</p>${chosen.reason ? `<p>${esc(chosen.reason)}</p>` : ''}<p>${h.tr('Нет данных — не ноль. Наличие записи не подтверждает точность измерения.','Missing data is not zero. Recording availability does not validate measurement accuracy.')}</p>${data.availability?.truncated ? `<p>${h.tr('Достигнут лимит детализации: часть строк не включена. Это также отмечено в экспорте.','Detail limits were reached: some rows are omitted. This is recorded in the export as well.')}</p>` : ''}</details></section>` : ''}`;
       if (showHero && chosen && options.tab === 'group-comparison') {
@@ -477,16 +479,23 @@
         options.visualizations?.attachTable(tableChart, { title: h.title(chosen.id), en: h.en, columns });
       }
       host.querySelectorAll('[data-chart-dots]').forEach(input => {
-        const group = input.closest('[data-chart-module]').querySelector('.ax-histogram-observations');
         const key = input.closest('[data-chart-module]').dataset.chartModule;
-        const sync = () => { group.style.display = input.checked ? '' : 'none'; };
-        input.checked = !hiddenDots.has(key);
-        input.addEventListener('change', () => { if (input.checked) hiddenDots.delete(key); else hiddenDots.add(key); sync(); });
-        sync();
+        input.addEventListener('change', () => {
+          if (input.checked) visibleDots.add(key);
+          else visibleDots.delete(key);
+          host.querySelectorAll('[data-chart-module]').forEach(plot => {
+            if (plot.dataset.chartModule !== key) return;
+            const toggle = plot.querySelector('[data-chart-dots]');
+            const group = plot.querySelector('.ax-histogram-observations');
+            if (toggle && group) { toggle.checked = input.checked; group.style.display = input.checked ? '' : 'none'; }
+          });
+          persistView();
+        });
       });
       global.WecogAnalyticsVisualizations?.zoomWithin(host, h.tr, zoom);
       const pdfSource = { extendedReport: report, tab: options.tab, labels: options.labels, helpers: h,
-        chartHtml: module => chartView(module, h, -1, plotSeries[module.id], plotKinds[module.id]), plan };
+        chartHtml: module => chartView(module, h, -1, plotSeries[module.id], plotKinds[module.id], null, visibleDots.has(module.id)),
+        showHistogramDots: id => visibleDots.has(id), plan };
       host.__analyticsPdfSource = pdfSource;
       host.__analyticsPdfPending = false;
       const body = host.closest('#analyticsProductionBody');

@@ -145,6 +145,7 @@ const DEFAULT_LIMITS = Object.freeze({
   maxDepth: 12,
   maxArrayLength: 5000,
   maxObjectKeys: 100000,
+  maxTrialAndPlanKeys: 1200000,
   maxStringLength: 4096,
   maxEvents: 250,
   maxBlocks: 200,
@@ -164,6 +165,7 @@ function collectValidationFields(rule) {
 }
 const { schema: sessionDataSchema, validateSessionDataSchema } = require('./session-data-schema');
 collectValidationFields(sessionDataSchema);
+collectValidationFields(require('../../../packages/shared/contracts/physiology-intervals.v1.schema.json'));
 
 function publicValidationPath(path) {
   // Paths may contain attacker-chosen map keys. Only expose known field names and small array indexes.
@@ -496,15 +498,19 @@ function walkPayload(value, path, depth, counters, limits, errors, key = '') {
   }
 
   const entries = Object.entries(value);
-  counters.objectKeys += entries.length;
-  if (counters.objectKeys > limits.maxObjectKeys) {
-    if (!counters.objectKeysExceeded) {
-      counters.objectKeysExceeded = true;
+  // These two trees are closed, typed session data with independent row limits.
+  const trialData = /^\/(?:cognitiveResults|experimentMeta\/presentationPlan)(?:\/|$)/.test(path);
+  const bucket = trialData ? 'trialKeys' : 'objectKeys';
+  const keyLimit = trialData ? limits.maxTrialAndPlanKeys : limits.maxObjectKeys;
+  counters[bucket] += entries.length;
+  if (counters[bucket] > keyLimit) {
+    if (!counters.exceeded.has(bucket)) {
+      counters.exceeded.add(bucket);
       addError(
         errors,
         path,
         'maxProperties',
-        `maximum object key count is ${limits.maxObjectKeys}`
+        `maximum object key count is ${keyLimit}`
       );
     }
     return;
@@ -534,7 +540,7 @@ function validateSessionFeaturePayload(payload, customLimits = {}) {
     return [{ path: '/', keyword: 'type', message: 'payload must be an object' }];
   }
 
-  walkPayload(payload, '', 0, { objectKeys: 0, objectKeysExceeded: false }, limits, errors);
+  walkPayload(payload, '', 0, { objectKeys: 0, trialKeys: 0, exceeded: new Set() }, limits, errors);
   // Bound work before validators that inspect whole arrays or nested modules.
   if (errors.some(error => ['maxDepth', 'maxItems', 'maxProperties'].includes(error.keyword))) return errors.slice(0, 100);
 
@@ -661,6 +667,7 @@ function validateSessionFeaturePayload(payload, customLimits = {}) {
     errors.push(...require('./physiology-intervals').validatePhysiologyIntervals(payload.physiology_intervals));
   }
   errors.push(...validateSessionDataSchema(payload));
+  errors.push(...require('./signal-audit').validateSignalAudit(payload));
   errors.push(...require('./passive-valid-time').validatePassiveValidTime(payload));
   return errors.slice(0, 100);
 }

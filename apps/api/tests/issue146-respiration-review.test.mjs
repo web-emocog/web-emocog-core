@@ -13,6 +13,18 @@ const { validateSessionFeaturePayload } = require('../security/payload-policy');
 const { buildExportBundle } = require('../analytics/metrics');
 const { exportCsv } = require('../analytics/v1-router');
 const { METRIC_CATALOG } = require('../analytics/query');
+
+test('legacy mirrors and diagnostic candidates never double-count respiration', () => {
+  const run = { rppgSession: { samples: [
+    { resp_rate: 12, resp_published: true },
+    { resp_rate: 23, resp_held: true },
+    { resp_rate: 22, resp_published: false },
+    { resp_candidate: 17 }
+  ] } };
+  const result = buildAggregatesPayload({ bpmRuns: [run], respirationRuns: [structuredClone(run)] });
+  assert.equal(result.respiration_summary.resp_sample_count, 1);
+  assert.equal(result.respiration_summary.resp_rate_mean, 12);
+});
 const wave = (rate, fs, seconds, phase = 0) => Array.from({ length: fs * seconds },
   (_, i) => Math.sin(2 * Math.PI * rate / 60 * i / fs + phase));
 

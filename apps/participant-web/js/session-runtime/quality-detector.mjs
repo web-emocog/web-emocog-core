@@ -1,5 +1,8 @@
 import { ERROR_KINDS } from './contracts.mjs';
-import { hasRegionalFaceOcclusion } from '../qc-metrics/frame-analysis.js?v=20261025-1';
+import { hasRegionalFaceOcclusion } from '../qc-metrics/frame-analysis.js?v=20261204-capacity1';
+import { isCaptureIlluminationAcceptable } from '../precheck-status.mjs?v=20261204-capacity1';
+import { getHeadPoseGuideSnapshot } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+import { evaluateFacePositionWarning, FACE_POSITION_WARNING_LIMITS } from './face-position-warning.mjs?v=20261204-capacity1';
 
 const QUALITY_RULES = Object.freeze({
     face_missing: {
@@ -8,11 +11,11 @@ const QUALITY_RULES = Object.freeze({
     },
     low_light: {
         holdMs: 2500,
-        message: 'Освещение недостаточно для надёжного измерения.'
+        message: 'Нужен мягкий равномерный свет спереди, без засветов и теней вокруг глаз.'
     },
     head_pose: {
-        holdMs: 2500,
-        message: 'Положение головы длительно мешает измерению.'
+        holdMs: FACE_POSITION_WARNING_LIMITS.holdMs,
+        message: 'Держите лицо прямо и параллельно камере, без поворота и наклона.'
     },
     face_occluded: {
         holdMs: 2000,
@@ -25,21 +28,12 @@ const QUALITY_RULES = Object.freeze({
 });
 
 function hasBadIllumination(frame) {
-    const status = String(frame?.illumination?.status || '').toLowerCase();
-    return ['too_dark', 'too_bright', 'dark', 'bright', 'error'].includes(status);
-}
-
-function hasBadPose(frame) {
-    const pose = frame?.pose;
-    if (!pose) return false;
-    const status = String(pose.status || '').toLowerCase();
-    return pose.isTilted === true
-        || pose.isStable === false
-        || ['tilted', 'unstable', 'off_center', 'error'].includes(status);
+    return !isCaptureIlluminationAcceptable(frame?.illumination);
 }
 
 function hasAnalysisError(frame) {
-    return frame?.error === true
+    return !frame || typeof frame !== 'object'
+        || frame?.error === true
         || (typeof frame?.error === 'string' && frame.error.length > 0)
         || (typeof frame?.errorMessage === 'string' && frame.errorMessage.length > 0);
 }
@@ -47,21 +41,32 @@ function hasAnalysisError(frame) {
 export class SessionQualityDetector {
     constructor(options = {}) {
         this.now = typeof options.now === 'function' ? options.now : () => Date.now();
+        this.getPoseReference = typeof options.getPoseReference === 'function'
+            ? options.getPoseReference : () => getHeadPoseGuideSnapshot().reference;
         this.rules = { ...QUALITY_RULES, ...(options.rules || {}) };
         this.firstSeen = new Map();
         this.active = new Map();
         this.analysisFailureCount = 0;
     }
 
-    _conditions(frame, segmenterResult, context) {
+    _conditions(frame, segmenterResult, context, now) {
         const cameraFps = Number(context?.cameraFps);
         const available = !hasAnalysisError(frame);
+        const faceMeasured = available && typeof frame?.face?.detected === 'boolean';
+        const poseWarning = evaluateFacePositionWarning(frame, this.getPoseReference(), now);
+        const illuminationMeasured = available && ['optimal', 'good', 'ok', 'normal', 'acceptable', 'too_dark', 'too_bright', 'dark', 'bright', 'uneven', 'eye_shadow', 'glare', 'insufficient_data', 'error']
+            .includes(String(frame?.illumination?.status || '').toLowerCase());
+        const visibility = segmenterResult?.faceVisibility;
+        const occlusionMeasured = available && visibility && !segmenterResult.error
+            && segmenterResult.maskAnalysis?.hasData !== false
+            && !(Array.isArray(visibility.issues) ? visibility.issues : [])
+                .some(code => ['no_segmentation_data', 'face_region_unavailable', 'face_out_of_frame'].includes(code));
         return {
-            face_missing: available && frame?.face?.detected === false,
-            low_light: available && hasBadIllumination(frame),
-            head_pose: available && hasBadPose(frame),
-            face_occluded: available && hasRegionalFaceOcclusion(segmenterResult),
-            low_fps: Number.isFinite(cameraFps) && cameraFps > 0 && cameraFps < 12
+            face_missing: faceMeasured ? frame.face.detected === false : null,
+            low_light: illuminationMeasured ? hasBadIllumination(frame) : null,
+            head_pose: poseWarning.state === 'unknown' ? null : poseWarning.state === 'bad',
+            face_occluded: occlusionMeasured ? hasRegionalFaceOcclusion(segmenterResult) : null,
+            low_fps: Number.isFinite(cameraFps) && cameraFps > 0 ? cameraFps < 12 : null
         };
     }
 
@@ -91,8 +96,9 @@ export class SessionQualityDetector {
             resolved.push('frame_analysis_failed');
         }
 
-        const conditions = this._conditions(frame, segmenterResult, context);
+        const conditions = this._conditions(frame, segmenterResult, context, now);
         for (const [code, isBad] of Object.entries(conditions)) {
+            if (isBad === null) { this.firstSeen.delete(code); continue; }
             if (!isBad) {
                 this.firstSeen.delete(code);
                 if (this.active.has(code)) {
@@ -120,9 +126,15 @@ export class SessionQualityDetector {
         return { raised, resolved };
     }
 
-    reset() {
+    reset(inheritedIssues = []) {
         this.firstSeen.clear();
         this.active.clear();
+        // Keep ownership across a camera restart; only fresh evidence resolves QC.
+        for (const issue of inheritedIssues) {
+            if (Object.hasOwn(this.rules, issue?.code) || issue?.code === 'frame_analysis_failed') {
+                this.active.set(issue.code, { ...issue });
+            }
+        }
         this.analysisFailureCount = 0;
     }
 }

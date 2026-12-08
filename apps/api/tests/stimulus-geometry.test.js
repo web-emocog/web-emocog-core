@@ -38,7 +38,7 @@ test('stimulus geometry uses only displayed media pixels, not letterboxes or the
   });
   await t.test('the actual participant sampling wrapper selects media and does not fall back while loading', () => {
     const source = fs.readFileSync(path.resolve(__dirname, '../../participant-web/js/web-page/app-updated.js'), 'utf8');
-    const wrapper = source.slice(source.indexOf('export function currentStimulusContentRect()'), source.indexOf('window.setLanguage'));
+    const wrapper = source.slice(source.indexOf('export function currentStimulusContentRect('), source.indexOf('window.setLanguage'));
     const media = image(200, 800);
     const elements = { cogImage: media, cognitiveStimulusArea: { getBoundingClientRect: () => box } };
     const context = { state: { runtime: { currentPhase: 'cognitive_stimulus' } },
@@ -52,6 +52,31 @@ test('stimulus geometry uses only displayed media pixels, not letterboxes or the
     context.state.runtime.currentPhase = 'instruction';
     assert.equal(vm.runInNewContext(`${wrapper.replace('export ', '')}\ncurrentStimulusContentRect()`, context), null);
   });
+  await t.test('sampling reuses one style and supplied viewport without caching stale layout or media', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, '../../participant-web/js/web-page/app-updated.js'), 'utf8');
+    const wrapper = source.slice(source.indexOf('export function currentStimulusContentRect('), source.indexOf('window.setLanguage'));
+    let styleReads = 0, viewportReads = 0, rectReads = 0;
+    let layout = { ...box }, style = { ...contain };
+    const media = { ...image(200, 800), getBoundingClientRect: () => { rectReads++; return layout; } };
+    const context = vm.createContext({ state: { runtime: { currentPhase: 'cognitive_stimulus' } },
+      getCurrentTaskContext: () => ({ stimulusType: 'image' }),
+      getContentViewport: () => { viewportReads++; return { offsetLeft: 10, offsetTop: 20 }; },
+      document: { getElementById: id => id === 'cogImage' ? media : null },
+      getComputedStyle: () => { styleReads++; return style; }, mediaContentRect });
+    vm.runInContext(wrapper.replace('export ', ''), context);
+    const first = context.currentStimulusContentRect({ offsetLeft: 10, offsetTop: 20 });
+    assert.equal(first.left, 415); assert.equal(first.top, 30);
+    assert.equal(styleReads, 1); assert.equal(viewportReads, 0); assert.equal(rectReads, 1);
+    layout = { left: 50, top: 20, width: 400, height: 300 };
+    const resized = context.currentStimulusContentRect();
+    assert.equal(resized.width, 75); assert.equal(resized.left, 202.5); assert.equal(resized.top, 0);
+    assert.equal(viewportReads, 1); assert.equal(styleReads, 2);
+    media.naturalWidth = 800; media.naturalHeight = 200;
+    const replaced = context.currentStimulusContentRect({ offsetLeft: 25, offsetTop: 15 });
+    assert.equal(replaced.width, 400); assert.equal(replaced.height, 100); assert.equal(replaced.left, 25);
+    style = { ...contain, visibility: 'hidden' };
+    assert.equal(context.currentStimulusContentRect({}), null);
+  });
   await t.test('normalized heatmaps exclude margins and version the corrected mapping', async () => {
     const { buildHeatmaps } = await import('../../participant-web/js/web-page/heatmap.js');
     const rect = mediaContentRect(image(200, 800), {}, contain);
@@ -64,7 +89,7 @@ test('stimulus geometry uses only displayed media pixels, not letterboxes or the
     const entry = result.perStimulus[0];
     assert.equal(entry.outsideStimulusCount, 1);
     assert.equal(entry.intrinsicWidth, 200);
-    assert.equal(entry.algorithm.version, '1.2.0');
+    assert.equal(entry.algorithm.version, '1.3.0');
     assert.equal(entry.algorithm.parameters.coordinateMappingVersion, 'media-content-rect.v1');
     assert.ok(entry.grid.values.some(value => value > 0));
   });

@@ -1,9 +1,21 @@
 import { test, expect } from '@playwright/test';
 
+test('test server supplies JavaScript and WASM MIME types before loading the participant graph', async ({ request }) => {
+  for (const [file, type] of [
+    ['/apps/participant-web/js/session-runtime/frame-latency.mjs', 'text/javascript'],
+    ['/apps/participant-web/js/web-page/state.js', 'text/javascript'],
+    ['/apps/participant-web/js/vendor/mediapipe/wasm/vision_wasm_internal.wasm', 'application/wasm']
+  ]) {
+    const response = await request.head(file);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toBe(type);
+  }
+});
+
 test('transferred PCM is not copied again and a stalled audio queue stays bounded without requesting a microphone', async ({ page }) => {
   await page.goto('/apps/participant-web/tools/session-report.html');
   const result = await page.evaluate(async () => {
-    const modulePath = '/apps/participant-web/js/audio/session-audio.js?v=20261110-integration1';
+    const modulePath = '/apps/participant-web/js/audio/session-audio.js?v=20261201-recovery1';
     const { SessionAudioCollector } = await import(modulePath);
     let time = 1000;
     const events: any[] = [], releases: Array<(value: null) => void> = [];
@@ -153,7 +165,7 @@ test('head guide keeps every pose update but clears its precheck canvas only on 
 test('QC warning avoids repeated DOM mutations while keeping language, reasons and recovery debounce live', async ({ page }) => {
   await page.goto('/apps/participant-web/tools/session-report.html');
   const result = await page.evaluate(async () => {
-    const overlayPath = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261103-1';
+    const overlayPath = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261204-capacity1';
     const qc = await import(overlayPath);
     let lang = 'en'; qc.init({ getLang: () => lang }); qc.show('face_lost');
     const root = document.getElementById('qc-pause-overlay')!;
@@ -163,7 +175,7 @@ test('QC warning avoids repeated DOM mutations while keeping language, reasons a
     const repeatedMutations = observer.takeRecords().length;
     lang = 'ru'; qc.show('face_lost'); const russian = root.textContent;
     qc.show('low_light'); const lighting = root.textContent;
-    const acceptable = { face: { detected: true, status: 'valid' }, pose: { status: 'stable' }, illumination: { status: 'optimal' } };
+    const acceptable = { face: { detected: true, status: 'valid' }, pose: { status: 'stable', isStable: true, isTilted: false, yaw: 0, pitch: 0, roll: 0 }, illumination: { status: 'optimal' } };
     for (let i = 0; i < 3; i++) qc.updateFromMetrics({ qcScore: .8 }, acceptable);
     qc.show('face_lost');
     await new Promise(resolve => setTimeout(resolve, 450));

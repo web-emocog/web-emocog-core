@@ -81,7 +81,7 @@ test('precheck contour follows real pose and distance checks, not an ideal face 
   await page.goto(participant);
   const result = await page.evaluate(async () => {
     const { updateHeadPoseGuide, resetHeadPoseReference, setHeadPoseGuideMode } = await import(
-      new URL('js/gaze-tracker/head-pose-guide.js?v=20261103-1', location.href).href);
+      new URL('js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1', location.href).href);
     resetHeadPoseReference();
     setHeadPoseGuideMode('precheck');
     const frame = {
@@ -90,21 +90,23 @@ test('precheck contour follows real pose and distance checks, not an ideal face 
     };
     const stable = updateHeadPoseGuide(frame);
     const tilted = updateHeadPoseGuide({ ...frame, pose: { ...frame.pose, status: 'tilted', isTilted: true } });
-    const far = updateHeadPoseGuide({ ...frame, face: { ...frame.face, bbox: { ...frame.face.bbox, height: 0.16 } } });
+    const far = updateHeadPoseGuide({ ...frame, face: { ...frame.face, bbox: { ...frame.face.bbox, height: 0.14 } } });
+    const analysisError = updateHeadPoseGuide({ ...frame, error: 'synthetic_frame_error' });
     const missing = updateHeadPoseGuide({ face: { detected: false }, pose: { status: 'no_face' } });
-    return { stable, tilted, far, missing };
+    return { stable, tilted, far, missing, analysisError };
   });
   expect(result.stable.precheckStatus).toBe('passed');
   expect(result.tilted.precheckStatus).toBe('failed');
   expect(result.far.precheckStatus).toBe('failed');
   expect(result.missing.precheckStatus).toBe('failed');
+  expect(result.analysisError.precheckStatus).toBe('failed');
 });
 
-test('precheck overlay uses the mirrored cover crop and the real gate accepts a smaller stable face', async ({ page }) => {
+test('precheck overlay follows the mirrored letterbox and the real gate accepts a smaller stable face', async ({ page }) => {
   await page.goto(participant);
   const result = await page.evaluate(async () => {
     const frame = {
-      face: { detected: true, bbox: { x: 0.3, y: 0.3, width: 0.2, height: 0.3 } },
+      face: { detected: true, bbox: { x: 0.4, y: 0.35, width: 0.2, height: 0.18 } },
       pose: { status: 'stable', yaw: 0, pitch: 0, roll: 0 }
     };
     const canvas = document.getElementById('overlayCanvas') as HTMLCanvasElement;
@@ -115,7 +117,7 @@ test('precheck overlay uses the mirrored cover crop and the real gate accepts a 
     const translations: number[][] = [];
     const translate = context.translate.bind(context);
     context.translate = (x, y) => { translations.push([x, y]); translate(x, y); };
-    const guide = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261103-1', location.href).href);
+    const guide = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1', location.href).href);
     guide.resetHeadPoseReference();
     guide.setHeadPoseGuideMode('precheck');
     translations.length = 0;
@@ -124,12 +126,12 @@ test('precheck overlay uses the mirrored cover crop and the real gate accepts a 
     shared.runtime.precheckData = frame;
     shared.runtime.successFrames = 1000;
     shared.indicatorsStatus = { illumination: 'passed', face: 'passed', pose: 'passed', visibility: 'passed' };
-    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261114-assigned1', location.href).href);
+    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261204-capacity1', location.href).href);
     precheck.checkAllIndicators();
     return { translations, status: canvas.dataset.precheckStatus, pass: shared.sessionData.precheck.pass_fail };
   });
-  expect(result.translations[0][0]).toBeCloseTo(-66.67, 1);
-  expect(result.translations[0][1]).toBe(0);
+  expect(result.translations[0][0]).toBe(0);
+  expect(result.translations[0][1]).toBeCloseTo(37.5, 1);
   expect(result.status).toBe('passed');
   expect(result.pass).toBe(true);
 });
@@ -161,7 +163,7 @@ for (const lang of ['ru', 'en']) {
         shared.currentLang = lang;
         shared.runtime.sessionRuntime.policyShown = true;
         const { loadAndStartCognitiveTask } = await import(new URL(
-          'js/web-page/experimental_task-updated.js?v=20261122-validtime1', location.href).href);
+          'js/web-page/experimental_task-updated.js?v=20261201-recovery1', location.href).href);
         await loadAndStartCognitiveTask({ autoFinishSession: false, protocol: {
           version: 'instruction-regression', blocks: [
             { id: 'instruction', type: 'instruction', content: { title: 'Инструкция: Simple RT - тренировка', text: 'Нажмите Пробел.' } },
@@ -185,7 +187,7 @@ test('choice rules use trial mappings, custom placeholders survive, and all ten 
     const shared = (window as any).__WECOG_STATE__;
     shared.runtime.sessionRuntime.policyShown = true;
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261122-validtime1', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261201-recovery1', location.href).href);
     const rows: Array<{ lang: string; task: string; text: string }> = [];
     for (const lang of ['ru', 'en', 'zh', 'es', 'hi', 'ar', 'fr', 'bn', 'pt', 'ur']) {
       shared.currentLang = lang;

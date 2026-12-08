@@ -1,4 +1,4 @@
-const WORKER_URL = new URL('./vision-worker.js?v=20261114-assigned1', import.meta.url);
+const WORKER_URL = new URL('./vision-worker.js?v=20261204-capacity1', import.meta.url);
 
 export class VisionWorkerClient {
     static supported() {

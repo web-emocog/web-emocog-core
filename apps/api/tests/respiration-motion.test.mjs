@@ -10,6 +10,7 @@ import {
 } from '../../shared/physiology-methods.mjs';
 import { inspectProtocolPreflight } from '../../shared/protocol-preflight.mjs';
 import { readFileSync } from 'node:fs';
+import { faceLandmarks } from './helpers/face-landmarks.js';
 
 const W = 320, H = 240, FPS = 30;
 
@@ -137,29 +138,26 @@ test('protocol settings resolve to known methods and fall back to the current on
     assert.match(m.methodVersion, /^[A-Za-z0-9_.:-]{1,64}$/, 'формат methodVersion из схемы интервалов');
 });
 
-test('preflight blocks unknown methods and warns about experimental ones', () => {
+test('preflight validates historical metadata and clarifies it does not select the active methods', () => {
   const definition = (methods) => ({ blocks: [{ type: 'instruction', content: { text: 'x' } }], settings: { physiologyMethods: methods } });
   const codes = (r) => [...(r.errors || []), ...(r.warnings || [])].map(x => x.code);
   assert.ok(codes(inspectProtocolPreflight(definition({ respiration: 'bad' }))).includes('physiology_method_unsupported'));
-  assert.ok(codes(inspectProtocolPreflight(definition({ respiration: 'motion' }))).includes('physiology_method_experimental'));
+  assert.ok(codes(inspectProtocolPreflight(definition({ respiration: 'motion' }))).includes('physiology_legacy_methods_ignored'));
   const current = codes(inspectProtocolPreflight(definition({ heartRate: 'pos', respiration: 'luma' })));
-  assert.ok(!current.includes('physiology_method_experimental') && !current.includes('physiology_method_unsupported'));
+  assert.ok(current.includes('physiology_legacy_methods_ignored') && !current.includes('physiology_method_unsupported'));
+  assert.ok(!codes(inspectProtocolPreflight(definition(undefined))).includes('physiology_legacy_methods_ignored'));
 });
 
-test('builder options match the shared method list', () => {
-  const source = readFileSync(new URL('../../web/researcher-builder.js', import.meta.url), 'utf8');
-  const ids = (name) => [...source.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`))[1].matchAll(/id: '([a-z]+)'/g)].map(m => m[1]);
-  assert.deepEqual(ids('BUILDER_HEART_RATE_METHODS'), Object.keys(HEART_RATE_METHODS));
-  assert.deepEqual(ids('BUILDER_RESPIRATION_METHODS'), Object.keys(RESPIRATION_METHODS));
+test('builder does not publish an editable physiology algorithm', () => {
+  const source = readFileSync(new URL('../../web/researcher-builder.js?v=20261127-maskrows1', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /protocolHeartRateMethod|protocolRespirationMethod/);
+  assert.match(source, /delete json\.settings\.physiologyMethods/);
 });
 
 // Синтетическое лицо с пульсом 72 уд/мин: каждый алгоритм ЧСС из списка должен работать в движке.
 test('every selectable heart-rate algorithm runs in the engine', () => {
-  const w = 200, h = 150, fx = 100, fy = 75, rx = 30, ry = 40;
-  const lms = Array.from({ length: 478 }, (_, i) => {
-    const a = (i * 2.399963) % (2 * Math.PI), r = Math.sqrt((i % 97) / 97);
-    return { x: (fx + rx * r * Math.cos(a)) / w, y: (fy + ry * r * Math.sin(a)) / h, z: 0 };
-  });
+  const w = 320, h = 240, fx = 160, fy = 120, rx = 90, ry = 100;
+  const lms = faceLandmarks();
   for (const method of Object.values(HEART_RATE_METHODS)) {
     const engine = new RppgEngine({ algorithm: method.algorithm, mode: 'safe' });
     const data = new Uint8ClampedArray(w * h * 4);
@@ -182,7 +180,7 @@ test('every selectable heart-rate algorithm runs in the engine', () => {
   }
 });
 
-test('session collector with the motion method records only motion respiration and the chosen HR version', async () => {
+test('session collector records motion respiration and the actual SAFE POS version', async () => {
   const { ContinuousBpmCollector } = await import('../../participant-web/js/session-runtime/continuous-bpm.js');
   const hadDocument = 'document' in globalThis;
   globalThis.document ??= { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData() { return {}; } }) }) };
@@ -199,12 +197,14 @@ test('session collector with the motion method records only motion respiration a
       if (f % 6 === 0) collector.recordShoulders(1000 + f * 1000 / FPS, { x: 0.3, y: sy, visibility: 0.9 }, { x: 0.7, y: sy, visibility: 0.9 });
     }
     const result = collector.finalize();
-    assert.equal(result.methodVersion, 'continuous_signals.v2.chrom');
+    assert.equal(collector.heartRateMethod, 'chrom');
+    assert.equal(collector.publishedHeartRateMethod, 'pos');
+    assert.equal(result.methodVersion, 'continuous_signals.v2');
     assert.equal(result.respMethodVersion, 'respiration_motion.consensus.v1');
     const resp = result.samples.map(s => s.respRate).filter(Number.isFinite);
     assert.ok(resp.length > 0, 'есть опубликованные значения дыхания');
     assert.ok(resp.every(v => Math.abs(v - 12) <= 2), JSON.stringify(resp.slice(0, 10)));
-    assert.ok(result.samples.every(s => s.bpmMethodVersion === 'continuous_signals.v2.chrom'));
+    assert.ok(result.samples.every(s => s.bpmMethodVersion === 'continuous_signals.v2'));
   } finally {
     if (!hadDocument) delete globalThis.document;
   }
@@ -224,7 +224,8 @@ test('the collector reads the methods from the protocol definition', () => {
     const c = new ContinuousBpmCollector({ definition: { settings: { physiologyMethods: { heartRate: 'auto', respiration: 'motion' } } } });
     assert.equal(c.heartRateMethod, 'auto');
     assert.equal(c.respirationMethod, 'motion');
-    assert.equal(c.bpmMethodVersion, 'continuous_signals.v2.auto');
+    assert.equal(c.publishedHeartRateMethod, 'pos');
+    assert.equal(c.bpmMethodVersion, 'continuous_signals.v2');
     assert.equal(c.recordShoulders(1000, { x: 0.3, y: 0.8 }, { x: 0.7, y: 0.8 }), false, 'до start() плечи не принимаются');
     const legacy = new ContinuousBpmCollector({ definition: { settings: { signalProfileId: 'protocol_signals.v2' } } });
     assert.equal(legacy.respirationMethod, 'luma');

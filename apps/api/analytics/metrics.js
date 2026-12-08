@@ -9,6 +9,7 @@ const { passive, noGo, responseRequired } = require('../../shared/task-response-
 const { taskObservationDuration, taskObservationIndex } = require('./task-observations');
 const { validTimeMetadata } = require('./valid-time');
 const { HttpError } = require('../security/http-error');
+const { groupPhysiologyCoverage } = require('./physiology-coverage');
 
 const CATALOG_BY_ID = new Map((METRIC_CATALOG.metrics || []).map(metric => [metric.id, metric]));
 const GAZE_ALGORITHM = Object.freeze({
@@ -375,9 +376,14 @@ function indexPresentationScopes(presentations) {
 }
 
 function coordinateMappings(presentations) {
-  return new Set(presentations.map(presentation => (
-    `${presentation.algorithm?.parameters?.coordinateMappingVersion || 'stage-rect.legacy'}:${presentation.validTimePresent ? 'accepted-fixation-grid.v1' : presentation.algorithm?.version === '1.2.0' ? 'fixation-grid.v1' : 'legacy-grid'}`
-  )));
+  return new Set(presentations.map(presentation => {
+    const algorithm = presentation.algorithm;
+    let method = 'legacy-grid';
+    if (presentation.validTimePresent) method = `accepted-fixation-grid.v1:${algorithm?.parameters?.sourceVersion || 'legacy'}`;
+    else if (algorithm?.version === '1.3.0') method = 'fixation-grid.v1.3';
+    else if (algorithm?.version === '1.2.0') method = 'fixation-grid.v1';
+    return `${algorithm?.parameters?.coordinateMappingVersion || 'stage-rect.legacy'}:${method}`;
+  }));
 }
 
 function gazeAlgorithm(presentation, id = GAZE_ALGORITHM.id) {
@@ -386,11 +392,11 @@ function gazeAlgorithm(presentation, id = GAZE_ALGORITHM.id) {
     return { id: `${id}-accepted-time`, version: '1.0.0', parametersHash: sha256(parameters), parameters };
   }
   const mapping = presentation?.algorithm?.parameters?.coordinateMappingVersion;
-    if (presentation?.algorithm?.version === '1.2.0') {
+    if (['1.2.0', '1.3.0'].includes(presentation?.algorithm?.version)) {
       const parameters = { fixation: 'centroid-dispersion', dispersionNorm: 0.04, minDurationMs: 100,
         maxGapMs: 100, accumulation: 'streaming_heatmap.v1', qualityWeighting: 'latest_validated_segment',
         ...(mapping ? { coordinateMappingVersion: mapping } : {}) };
-      return { id, version: '1.2.0', parametersHash: sha256(parameters), parameters };
+      return { id, version: presentation.algorithm.version, parametersHash: sha256(parameters), parameters };
     }
   if (!mapping) return { ...GAZE_ALGORITHM, id };
   const parameters = { fixation: 'idt', dispersionNorm: 0.04, minDurationMs: 100,
@@ -965,6 +971,7 @@ function buildGroupSummary(rows, query, protocol = null, excludedSessions = []) 
   });
   excludedSessions.forEach(item => countMissing(item?.reasonCode));
   const missingness = Array.from(missingReasons, ([reasonCode, count]) => ({ reasonCode, count }));
+  const physiologyCoverage = groupPhysiologyCoverage(rows, query.filters);
 
   return {
     nParticipants: participantMap.size,
@@ -974,6 +981,7 @@ function buildGroupSummary(rows, query, protocol = null, excludedSessions = []) 
     qcByChannel,
     deviceCounts,
     missingness,
+    ...(physiologyCoverage ? { physiologyCoverage } : {}),
     metrics,
   };
 }

@@ -72,7 +72,7 @@ async function requireSnapshot(req, snapshotIdInput = req.query.snapshot_id, max
   if ((row.included_session_ids || []).length > maximumSessions) {
     throw new HttpError(422, 'Choose at most 100 sessions per extended report', 'analytics_extension_dataset_too_large');
   }
-  return hydrateSnapshot(pool, row, { includedOnly: Number.isFinite(maximumSessions) });
+  return hydrateSnapshot(pool, row, { featureRef: req.params.sessionRef ?? null });
 }
 
 function envelope(kind, snapshot, data) {

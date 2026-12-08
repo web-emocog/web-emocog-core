@@ -99,13 +99,15 @@ for (const lang of ['ru', 'en']) test(`#177 ${lang}: default off, bounded opt-in
   expect((await savedBlock(page)).content.validTime).toBeUndefined();
 });
 
-test('#177 cognitive, audio/video, mixed media and unverified PNG cannot opt in', async ({ page }) => {
+test('#177 cognitive, audio/video, mixed media and missing library files cannot opt in', async ({ page }) => {
   for (const scenario of [
     { block: { ...passive(), type: 'cognitive_task', content: { ...passive().content, taskType: 'simple_rt' } }, stimuli: [standard] },
-    ...[['audio', 'audio/wav'], ['video', 'video/mp4'], ['image', 'image/gif'], ['image', 'image/png']].map(([type, mimeType]) => ({
+    ...[['audio', 'audio/wav'], ['video', 'video/mp4'], ['image', 'image/gif']].map(([type, mimeType]) => ({
       block: passive({ trials: [...passive().content.trials, { stimulusId: '31', duration: 12000 }] }),
       stimuli: [standard, { id: '31', type, mimeType, name: 'Non-static or unverified media' }]
-    }))
+    })),
+    { block: passive({ trials: [{ stimulusId: '31', duration: 12000 }] }),
+      stimuli: [{ id: '31', type: 'image', mimeType: 'image/png', contentAvailable: false }] },
   ]) {
     await mount(page, scenario.block, 3, 'en', scenario.stimuli);
     await page.locator('.open-trials-btn').click();
@@ -115,6 +117,53 @@ test('#177 cognitive, audio/video, mixed media and unverified PNG cannot opt in'
     await expect(page.locator('#passiveValidTimeHint')).toContainText('Unavailable');
     await page.locator('#trialCancelBtn').click();
   }
+});
+
+for (const mimeType of ['image/png', 'image/jpeg', 'image/bmp']) test(`#186 existing ${mimeType} without decoder metadata can request server verification`, async ({ page }) => {
+  const block = passive({ trials: [{ stimulusId: '31', duration: 12000, condition: 'original' }] });
+  const library = [{ id: '31', apiStimulusId: 31, type: 'image', mimeType, name: 'Existing synthetic image' }];
+  await mount(page, block, 3, 'ru', library);
+  await page.locator('.open-trials-btn').click();
+  await expect(page.locator('#passiveValidTimeCb')).toBeEnabled();
+  await expect(page.locator('#passiveValidTimeHint')).toContainText('сервер автоматически проверит');
+  await expect(page.locator('#passiveValidTimeHint')).not.toContainText('иначе используйте');
+  await page.locator('#passiveValidTimeCb').check();
+  await page.locator('#trialSaveBtn').click();
+  const saved = await savedBlock(page);
+  expect(saved.content.validTime).toEqual({ ...policy, maxExtensionRatio: .5 });
+  await page.locator('.bstep[data-step="8"]').click();
+  await page.locator('#finishSaveProtocolBtn').click();
+  await page.locator('[data-preflight-continue]').click();
+  await expect.poll(() => mutations.some(item => item.path === '/protocols')).toBe(true);
+  const definition = mutations.find(item => item.path === '/protocols')!.body.definition;
+  expect(definition.blocks.find((item: any) => item.id === 'passive').trials[0].stimulusId).toBe('31');
+});
+
+test('#186 verified one-frame facts agree between browser publication checks and participant QC', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { inspectProtocolPreflight } = await import('/apps/shared/protocol-preflight.mjs' as string);
+    const quality = (window as any).WecogProtocolQuality;
+    const policy = { schemaVersion: 'passive_valid_time.v1', enabled: true, maxExtensionRatio: .5, minSegmentMs: 1000 };
+    return ['image/jpeg', 'image/png', 'image/bmp'].map(mimeType => {
+      const codec = { 'image/jpeg': 'mjpeg', 'image/png': 'png', 'image/bmp': 'bmp' }[mimeType];
+      const definition = { version: 'v2', blocks: [{ id: 'passive', type: 'passive',
+        content: { useRT: false, responseMode: 'none', validTime: policy },
+        trials: [{ stimulusId: 31, duration: 180000, condition: 'unchanged' }] }],
+      mediaManifest: { 31: { mimeType, sizeBytes: 100, sha256: 'a'.repeat(64), media_info: { codec, duration_ms: 40 } } } };
+      const before = inspectProtocolPreflight(definition, { mediaReport: { ok: true } });
+      const facts = { codec, duration_ms: 0, frame_count: 1, animated: false };
+      definition.mediaManifest[31].media_info = facts;
+      const serialized = JSON.stringify(definition);
+      const after = inspectProtocolPreflight(definition, { mediaReport: { ok: true, validTimeMedia: { 31: { mimeType, ...facts } } } });
+      const participant = quality.validate(definition);
+      const unchanged = JSON.stringify(definition) === serialized;
+      const refused = [{ ...facts, frame_count: 2, animated: true }, { ...facts, codec: 'apng', animated: true }]
+        .map(media_info => quality.validate({ ...definition, mediaManifest: { 31: { mimeType, sizeBytes: 100, media_info } } }));
+      return { before: before.ok, after: after.ok, afterErrors: after.errors.map((error: any) => error.code), participant, unchanged, refused };
+    });
+  });
+  expect(results).toEqual(Array.from({ length: 3 }, () => ({ before: false, after: true, afterErrors: [],
+    participant: true, unchanged: true, refused: [false, false] })));
 });
 
 test('#177 canonical enabled copy can be disabled without resurrection after reopen', async ({ page }) => {
@@ -156,4 +205,25 @@ test('#177 builder publication serializes policy in both canonical locations, re
   expect(published.blockConfig.validTime).toEqual(policy);
   expect(published.content.validTime).toEqual(policy);
   expect(published.trials[0]).toMatchObject({ condition: 'original', duration: 12000 });
+});
+
+test('#186 server publication errors explain the rejected block and retain the draft without issuing an invitation', async ({ page, baseURL }) => {
+  await page.route(api + '/protocols', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    mutations.push({ path: '/protocols', body: route.request().postDataJSON() });
+    return route.fulfill({ status: 422, headers: { 'Access-Control-Allow-Origin': baseURL!, 'Access-Control-Allow-Credentials': 'true' },
+      json: { error: 'Protocol preflight failed', code: 'protocol_preflight_failed', preflight: {
+        schemaVersion: 'protocol_preflight.v1', ok: false, warnings: [], duration: { plannedMaximumMs: 12000 },
+        errors: [{ code: 'passive_valid_time_invalid', path: '/blocks/4/blockConfig/validTime',
+          message: { ru: 'Выберите статичное изображение без анимации.', en: 'Choose a verified static image without animation.' } }]
+      } } });
+  });
+  await mount(page, passive({ validTime: policy }), 8, 'en');
+  await page.locator('#finishSaveProtocolBtn').click();
+  await page.locator('[data-preflight-continue]').click();
+  await expect(page.locator('[data-protocol-preflight]')).toContainText('Choose a verified static image');
+  await expect(page.locator('#protocolSaveStatus')).not.toContainText('Protocol preflight failed');
+  expect(mutations.filter(item => item.path === '/invitations')).toHaveLength(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('emocog_my_experiments')!).find((entry: any) => entry.id === 'issue177-builder'));
+  expect(saved.status).toBe('draft');
 });

@@ -51,7 +51,7 @@ test('the real aggregate worker does not invent a blink across missing camera fr
   });
   expect(result.error).toBeUndefined();
   expect(result.packet.blink_summary.blinkCount).toBe(0);
-  expect(result.packet.attentionMetrics.global.meta.algorithmVersion).toBe('2.4.0');
+  expect(result.packet.attentionMetrics.global.meta.algorithmVersion).toBe('2.5.0');
 });
 
 test('imported numeric fields cannot create event handlers in the real trial editor', async ({ page }) => {

@@ -206,18 +206,56 @@ test('publication confirmations and reporter hold cannot cross excluded segments
     assert.equal(result.rppgSession.range_bpm.published.count, 1);
 });
 
-test('processing failures restart fresh capture without changing accepted statistics', () => {
+test('heart processing failure does not suppress independently available motion respiration', () => {
     const x = fixture();
     x.collector.setValidTimeContext({ allowed: true, segmentStartMs: 0 });
     x.run(0, 20000);
-    const before = x.collector.snapshot(), engineCount = x.engines.length;
+    const before = x.collector.snapshot();
     x.engines.at(-1).update = () => { throw new Error('synthetic_processing_failure'); };
-    assert.equal(x.feed(20100), null);
-    assert.equal(x.engines.length, engineCount + 1);
-    x.run(20200, 30100);
-    assert.equal(x.collector.sampleCount, before.sampleCount);
-    assert.equal(x.feed(30200).bpm, 80);
-    assert.equal(x.collector.respStats.n, before.validRespSampleCount);
+    const sample = x.feed(20100);
+    assert.equal(sample.bpm, null);
+    assert.equal(sample.respRate, 12);
+    assert.equal(x.collector.bpmStats.n, before.validSampleCount);
+    assert.equal(x.collector.respStats.n, before.validRespSampleCount + 1);
+});
+
+test('motion respiration keeps its cadence without a heart emission and reports its own repeated failure', () => {
+    const x = fixture();
+    const c = x.collector;
+    c.engine.update = () => null;
+    c.motionRespiration.estimate = t => ({ published: true, rate: 12, conf: .9, estimatedAtMs: t });
+    const independent = x.feed(100);
+    assert.equal(independent.heartPending, true);
+    assert.equal(independent.respRate, 12);
+    let errors = 0, recovered = 0;
+    c.onRespirationError = () => errors++;
+    c.onRespirationRecovered = () => recovered++;
+    c.engine.update = () => ({ published: true, bpmPublished: 80, confidence: .9 });
+    c.motionRespiration.estimate = () => { throw Error('rr_failure'); };
+    for (const t of [200, 300, 400, 500]) {
+        const s = x.feed(t);
+        assert.equal(s.bpm, 80);
+        assert.equal(s.respRate, null);
+    }
+    assert.equal(errors, 1);
+    assert.equal(c.consecutiveErrors, 0);
+    c.motionRespiration.estimate = t => ({ published: true, rate: 12, conf: .9, estimatedAtMs: t });
+    assert.equal(x.feed(600).respRate, 12);
+    assert.equal(recovered, 1);
+});
+
+test('RR-only updates do not erase HR continuity and independent scope survives transport validation', () => {
+    const x = new PhysiologyIntervals(null, true);
+    x.record(1000, { bpm: 80, published: true }, 0, 0, 750);
+    x.record(1300, { heartPending: true, respRate: 12 }, 0, 0, 750);
+    x.record(1500, { bpm: 80, published: true }, 0, 0, 750);
+    const saved = x.snapshot(1600);
+    assert.equal(saved.minutes[0].heartRate.observedMs, 500);
+    assert.equal(saved.sampleScope, 'independent_optical');
+    assert.deepEqual(validatePhysiologyIntervals(saved), []);
+    assert.notEqual(validatePhysiologyIntervals({ ...saved, sampleScope: 'unknown' }).length, 0);
+    const { sampleScope, ...legacy } = saved;
+    assert.equal(new PhysiologyIntervals(legacy, true).snapshot().sampleScope, 'mixed_scope');
 });
 
 test('an unavailable engine reset fails closed rather than reusing contaminated state', () => {

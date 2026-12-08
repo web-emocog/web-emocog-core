@@ -13,6 +13,9 @@ for (const { fps, latency, minimum } of [
   const { observeVideoFrames } = await import(pathToFileURL(path.resolve(__dirname,
     '../../participant-web/js/session-runtime/video-frames.mjs')).href);
   const profile = await import('../../participant-web/js/session-runtime/protocol-profile.mjs');
+  const latencyStats = await import('../../participant-web/js/session-runtime/frame-latency.mjs');
+  const schedulingStats = await import('../../participant-web/js/session-runtime/frame-scheduling.mjs');
+  const { ACTIVE_PHYSIOLOGY_METHODS } = await import('../../shared/physiology-methods.mjs');
   const saved = { performance: global.performance, window: global.window,
     setTimeout: global.setTimeout, clearTimeout: global.clearTimeout };
   let now = 0, sequence = 0, callback, processed = 0, concurrent = 0, peak = 0;
@@ -24,8 +27,8 @@ for (const { fps, latency, minimum } of [
   t.after(() => Object.assign(global, saved));
   // Run the real orchestrator with I/O adapters stubbed; no DOM/model inference.
   const context = vm.createContext({ performance: global.performance, setTimeout: global.setTimeout,
-    clearTimeout: global.clearTimeout, window: {}, Date, observeVideoFrames, ...profile,
-    ContinuousBpmCollector: class {}, ContinuousBodyPoseCollector: class {},
+    clearTimeout: global.clearTimeout, window: {}, Date, observeVideoFrames, ...profile, ...latencyStats, ...schedulingStats,
+    ACTIVE_PHYSIOLOGY_METHODS, ContinuousBpmCollector: class {}, ContinuousBodyPoseCollector: class {},
     NeutralCalibration: class { reset() {} },
     SessionQualityDetector: class { reset() {} }, startEmotionSession() {}, endEmotionSession() {},
     getEmotionSummary() {}, updateHeadPoseGuide() {}, extractEyeSignalSample() { return null; } });
@@ -73,6 +76,13 @@ for (const { fps, latency, minimum } of [
     frames: processed, totalMs: latency * processed, maxMs: latency
   });
   assert.equal(published.faceTimings.workerRoundTripMs.frames, 0);
+  assert.equal(published.latency.primary.samples, processed);
+  assert.equal(published.latency.headroom, latency === 80 ? 'over_budget' : 'within_budget');
+  assert.equal(published.scheduling.completedFrames, processed);
+  assert.equal(published.scheduling.sourceFrames, fps * 6);
+  assert.equal(published.scheduling.fiveSecondWindows.fullWindows, 1);
+  assert.ok(published.scheduling.fiveSecondWindows.analysisFpsMin <= fps);
+  assert.equal(published.scheduling.endToStart.samples, processed - 1);
   let total = 0;
   for (const [name, stage] of Object.entries(published.stages)) {
     assert.equal(stage.frames, processed, `${name} tracks every completed frame`);
@@ -109,6 +119,7 @@ test('issue132: diagnostic snapshots are rate-limited, detached and flushed with
   const pipeline = new SessionFramePipeline({ state, video: {}, controller: { featureFlags: {} } });
   pipeline._publishDiagnostics(false, 0);
   const first = state.sessionData.tech.framePipeline;
+  assert.equal(first.scheduling, undefined, 'an unstarted pipeline is not an active measurement run');
   pipeline.diagnostics.frames++; pipeline.diagnostics.stages.face.totalMs = 5;
   pipeline._publishDiagnostics(false, 999);
   assert.equal(state.sessionData.tech.framePipeline, first);
@@ -120,6 +131,7 @@ test('issue132: diagnostic snapshots are rate-limited, detached and flushed with
   pipeline.bodyPose.stop = () => null; pipeline.bpm.finalize = () => null;
   pipeline.stop();
   assert.equal(state.sessionData.tech.framePipeline.frames, 2, 'teardown always flushes current totals');
+  assert.equal(state.sessionData.tech.framePipeline.scheduling, undefined);
   const { validateSessionFeaturePayload } = require('../security/payload-policy');
   const payload = { schemaVersion: 'session_feature.v1', ids: { session: 'S-FPS', participant: 'P-FPS', invitationCode: 'local-fixture' },
     meta: { tech: state.sessionData.tech }, lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'running', status: 'in_progress' }, events: [] };

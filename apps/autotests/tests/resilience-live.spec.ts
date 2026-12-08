@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { loadedParticipantModuleUrl } from './helpers/loadedParticipantModule';
 const requireApi = createRequire(path.resolve(__dirname, '../../api/package.json'));
 const databaseUrl = process.env.RESILIENCE_TEST_DATABASE_URL;
 
@@ -335,13 +336,14 @@ test.describe('Durable participant backup through real API', () => {
       if (!committed) { committed = true; return route.abort('connectionreset'); }
       return route.fulfill({ response });
     });
-    const sessionId = await page.evaluate(async () => {
+    const finishModule = await page.evaluate(loadedParticipantModuleUrl, 'js/web-page/tests-updated.js');
+    const sessionId = await page.evaluate(async finishModule => {
       const shared = (window as any).__WECOG_STATE__;
       shared.sessionData.cognitiveResults = [{ blockId: 'retained', rt: 388, correct: true }];
-      const { finishSession } = await import(new URL('js/web-page/tests-updated.js?v=20261122-validtime1', location.href).href);
+      const { finishSession } = await import(finishModule);
       await finishSession();
       return shared.sessionData.ids.session;
-    });
+    }, finishModule);
     expect(committed).toBe(true); expect(packets).toHaveLength(2); expect(packets[0]).toBe(packets[1]); expect(keys[0]).toBe(keys[1]);
     expect(await page.evaluate(() => (window as any).__WECOG_STATE__.sessionData.upload.ok)).toBe(true);
     const stored = (await pool.query(`SELECT s.stopped_at,sf.payload,i.used_runs FROM sessions s JOIN session_features sf ON sf.session_id=s.id
@@ -367,13 +369,14 @@ test.describe('Durable participant backup through real API', () => {
     page.on('request', request => {
       if (request.url() === `${api}/ingest` && request.method() === 'POST') sent.push(request.postData()!);
     });
+    const finishModule = await page.evaluate(loadedParticipantModuleUrl, 'js/web-page/tests-updated.js');
     await context.setOffline(true);
-    await page.evaluate(async () => {
+    await page.evaluate(async finishModule => {
       const shared = (window as any).__WECOG_STATE__;
       shared.sessionData.cognitiveResults = [{ rt: 432, correct: true, blockId: 'retained' }];
-      const { finishSession } = await import(new URL('js/web-page/tests-updated.js?v=20261122-validtime1', location.href).href);
+      const { finishSession } = await import(finishModule);
       (window as any).__offlineFinish = finishSession();
-    });
+    }, finishModule);
     await expect(page.locator('#retryUploadBtn')).toBeVisible({ timeout: 20000 });
     const packet = await page.evaluate(() => JSON.stringify((window as any).__WECOG_STATE__.sessionData.pendingFinalUpload));
     expect((await pool.query('SELECT stopped_at FROM sessions WHERE session_id=$1', [sessionId])).rows[0].stopped_at).toBeNull();

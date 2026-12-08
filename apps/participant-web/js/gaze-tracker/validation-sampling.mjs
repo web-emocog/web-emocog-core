@@ -26,14 +26,19 @@ export function createValidationSamplingWindow({ monotonicStart, wallStart }) {
     };
 }
 
-export function validationTargetCoverage(points, expectedTargets) {
+export function validationTargetCoverage(points, expectedTargets, minimumSamples = null) {
     if (!Number.isSafeInteger(expectedTargets) || expectedTargets < 1 || expectedTargets > 9) {
         throw new Error('invalid_validation_targets');
+    }
+    if (minimumSamples !== null && (!Array.isArray(minimumSamples) || minimumSamples.length !== expectedTargets
+        || minimumSamples.some(count => !Number.isSafeInteger(count) || count < 1))) {
+        throw new Error('invalid_validation_sample_minimum');
     }
     const observed = new Set();
     for (const point of points || []) {
         if (Number.isInteger(point?.pointIndex) && point.pointIndex >= 0 && point.pointIndex < expectedTargets
-            && point.samples?.some(sample => Number.isFinite(sample?.gazeX) && Number.isFinite(sample?.gazeY))) {
+            && (point.samples || []).filter(sample => Number.isFinite(sample?.gazeX) && Number.isFinite(sample?.gazeY)).length
+                >= (minimumSamples?.[point.pointIndex] ?? 1)) {
             observed.add(point.pointIndex);
         }
     }

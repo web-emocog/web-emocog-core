@@ -1,0 +1,97 @@
+.physio-explorer {
+  --physio-hr: var(--good, #247a68);
+  --physio-rr: var(--accent, #456ca0);
+  --physio-source: var(--bad, #a5523a);
+  --physio-warm: var(--warn, #9a741e);
+  --physio-score: var(--accent, #36649a);
+  --physio-pause: var(--muted, #6f726e);
+  --physio-no-estimate: var(--muted, #596661);
+  margin: 12px 0;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.physio-explorer[hidden] { display: none; }
+.physio-explorer > summary, .physio-explorer-gaps > summary { cursor: pointer; font-weight: 750; }
+.physio-explorer p, .physio-explorer li { color: var(--muted); line-height: 1.5; }
+.physio-explorer h4 { margin: 0 0 4px; font-size: 13px; }
+.physio-explorer-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.physio-explorer-actions label { display: grid; gap: 4px; }
+.physio-explorer-actions [hidden] { display: none; }
+.physio-explorer-actions :is(select,input) {
+  min-height: 32px;
+  background: var(--card-bg);
+  color: var(--text);
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  padding: 4px 7px;
+}
+.physio-explorer-actions input { max-width: 9ch; }
+.physio-explorer-actions select { max-width: 100%; }
+.physio-explorer-navigation { margin-top: 8px; }
+.physio-explorer-zoom { display: flex; flex-wrap: wrap; gap: 4px; }
+.physio-explorer-zoom [aria-pressed="true"] { border-color: var(--accent); background: var(--wc-accent-soft, var(--card-bg)); color: var(--accent); }
+.physio-explorer-coverage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); gap: 8px; margin-block: 10px; }
+.physio-explorer-coverage > div { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 8px; border-inline-start: 3px solid var(--physio-hr); }
+.physio-explorer-coverage > .rr { border-inline-start-color: var(--physio-rr); }
+.physio-explorer-coverage span { font-size: 15px; font-variant-numeric: tabular-nums; }
+.physio-explorer-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 0; list-style: none; }
+.physio-explorer-legend li { display: inline-flex; gap: 5px; align-items: center; font-size: 11px; }
+.physio-gap-key { display: inline-block; flex: 0 0 14px; width: 14px; height: 12px; color: var(--muted); border: 1px solid var(--stroke); border-radius: 2px; }
+.physio-gap-key.pause { color: var(--physio-pause); background: repeating-linear-gradient(45deg, transparent 0 4px, currentColor 4px 5.5px); }
+.physio-gap-key.source { color: var(--physio-source); background: repeating-linear-gradient(90deg, transparent 0 5px, currentColor 5px 6.5px); }
+.physio-gap-key.score { color: var(--physio-score); background: repeating-linear-gradient(0deg, transparent 0 5px, currentColor 5px 6.5px); }
+.physio-gap-key.warm { color: var(--physio-warm); background: radial-gradient(ellipse 2px 1px, currentColor 78%, transparent 100%) 0 0 / 8px 8px; }
+.physio-gap-key.no-estimate { color: var(--physio-no-estimate); background: radial-gradient(circle, currentColor .8px, transparent 1.2px) 0 0 / 8px 8px; }
+.physio-gap-key.unknown { background: repeating-linear-gradient(45deg, transparent 0 4px, currentColor 4px 5px), repeating-linear-gradient(135deg, transparent 0 4px, currentColor 4px 5px); }
+.physio-explorer-plot-viewport { overflow-x: auto; max-width: 100%; margin-block: 8px; }
+.physio-explorer-plot { display: grid; gap: 8px; min-width: 680px; }
+.physio-explorer-channel { position: relative; min-width: 0; }
+.physio-explorer-channel h4 { margin-left: 6.5%; }
+.physio-explorer-channel canvas { display: block; width: 100%; height: clamp(100px, 17vw, 170px); }
+.physio-explorer-cursor {
+  position: absolute;
+  pointer-events: none;
+  top: 24px;
+  bottom: 20px;
+  left: var(--physio-cursor, 6.5%);
+  width: 1px;
+  background: var(--text);
+  opacity: .8;
+}
+.physio-explorer-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.physio-explorer-range input { flex: 1 1 160px; min-width: 0; accent-color: var(--accent); }
+.physio-explorer-profiles { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); margin-block: 6px 12px; }
+.physio-explorer-profiles > div { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--stroke); border-radius: 8px; }
+.physio-explorer-profiles .is-selected { border-color: var(--accent); }
+.physio-explorer :is(.physio-explorer-coverage, .physio-explorer-profiles) small { color: var(--muted); }
+.physio-explorer-profiles meter { width: 100%; }
+.physio-explorer-reasons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; margin-top: 8px; }
+.physio-explorer-reasons ul { margin: 0; padding: 0; list-style: none; }
+.physio-reason-dot { display: inline-block; width: .65em; height: .65em; border-radius: 50%; margin-inline-end: .5em; background: var(--muted); }
+.physio-reason-dot.source { background: var(--physio-source); }
+.physio-reason-dot.warm { background: var(--physio-warm); }
+.physio-reason-dot.score { background: var(--physio-score); }
+.physio-reason-dot.pause { background: var(--physio-pause); }
+.physio-matrix-scroll { margin-top: 9px; overflow: auto; max-height: 460px; isolation: isolate; border: 1px solid var(--stroke); border-radius: 8px; }
+.physio-explorer[data-physio-matrix] { margin-inline: 18px; }
+.physio-matrix-scroll table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.physio-matrix-scroll :is(th,td) { min-width: 9em; padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--stroke); }
+.physio-matrix-scroll th { overflow-wrap: anywhere; max-width: 18ch; }
+.physio-matrix-scroll th[scope="col"] { position: sticky; inset-block-start: 0; z-index: 2; background: var(--wc-surface, var(--card-bg)); }
+.physio-matrix-scroll th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--wc-surface, var(--card-bg)); border-inline-end: 1px solid var(--stroke); }
+.physio-matrix-scroll th[scope="col"]:first-child { z-index: 3; }
+.physio-matrix-channel { --channel-ink: var(--physio-hr); display: grid; gap: 3px; min-width: 0; font-variant-numeric: tabular-nums; }
+.physio-matrix-channel + .physio-matrix-channel { margin-top: 7px; }
+.physio-matrix-channel.rr { --channel-ink: var(--physio-rr); }
+.physio-matrix-channel > span { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; }
+.physio-matrix-channel small { color: var(--muted); }
+.physio-matrix-channel meter { width: 100%; height: 8px; accent-color: var(--channel-ink); }
+.physio-matrix-channel meter::-webkit-meter-optimum-value { background: var(--channel-ink); }
+.physio-matrix-channel meter::-moz-meter-bar { background: var(--channel-ink); }
+.physio-matrix-channel.is-missing strong { color: var(--muted); font-weight: 500; }
+.physio-matrix-channel.is-missing i { display: block; height: 5px; background: repeating-linear-gradient(135deg, transparent 0 3px, var(--stroke) 3px 4px); }

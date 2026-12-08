@@ -6,41 +6,43 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261110-integration1';
-import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261122-validtime1';
-import { stopPreCheck } from './precheck-updated.js?v=20261122-validtime1';
+import { translations } from '../../translations.js?v=20261204-capacity1';
+import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261204-capacity1';
+import { stopPreCheck } from './precheck-updated.js?v=20261204-capacity1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
-import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261122-validtime1';
+import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261204-capacity1';
 import {
     deriveInvitationHubMetrics,
     definitionForCognitiveRunner,
     getInvitationSessionPlan
 } from './protocol-invite-utils.js?v=20260915-1';
-import { buildSessionHeatmaps } from '../session-runtime/gaze-history.mjs?v=20261122-validtime1';
-import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261025-2';
+import { buildSessionHeatmaps, attachMovementSummary } from '../session-runtime/gaze-history.mjs?v=20261204-capacity1';
+import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import {
     runProtocolTestSequence,
     startTestHub,
     stopHubEmotionPreview
-} from '../gaze-tracker/gaze-tests/index.js?v=20261122-validtime1';
-import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261122-validtime1';
+} from '../gaze-tracker/gaze-tests/index.js?v=20261204-capacity1';
+import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261204-capacity1';
 import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS,
-    CORRECTION_POSITIONS, BENCHMARK_POSITIONS, calibrationCapturePolicy, collectCalibrationClick
-} from '../gaze-tracker/calibration-capture.mjs?v=20261110-integration1';
+    CORRECTION_POSITIONS, BENCHMARK_POSITIONS, calibrationCapturePolicy, collectCalibrationClick, trainingTargetsNear
+} from '../gaze-tracker/calibration-capture.mjs?v=20261204-capacity1';
 import { calibrationFeedback } from '../gaze-tracker/calibration-feedback.mjs?v=20261110-integration1';
 import { calculateValidationMetrics as sharedValidationMetrics,
-    fitValidationCorrection, assessCorrectionBenchmark } from '../gaze-tracker/validation-metrics.mjs';
-import { createValidationSamplingWindow, validationTargetCoverage } from '../gaze-tracker/validation-sampling.mjs';
+    fitValidationCorrection, assessCorrectionBenchmark, validationMeetsTargetLimits } from '../gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
+import { createValidationSamplingWindow, validationTargetCoverage } from '../gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
 import { extractEyeSignalSample } from './eye-signal.js';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261103-1';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
 import { getEmotionSample, appendEmotionSample, resetEmotionWiringState } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261122-validtime1';
-import { recordedConsentReceipt, sendSessionFeature } from '../session-runtime/ingest-transport.mjs?v=20261110-integration1';
-import { persistenceErrorCode, persistenceMessage } from '../session-runtime/persistence-ui.mjs?v=20261110-integration1';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261204-capacity1';
+import { fitHeartRateCandidateBudget } from '../session-runtime/long-session-build-limits.mjs?v=20261204-capacity1';
+import { recordedConsentReceipt, sendSessionFeature } from '../session-runtime/ingest-transport.mjs?v=20261204-capacity1';
+import { ingestValidationDiagnostics } from '../session-runtime/ingest-validation.mjs?v=20261204-capacity1';
+import { persistenceErrorCode, persistenceMessage } from '../session-runtime/persistence-ui.mjs?v=20261204-capacity1';
 import {
     getContentViewport,
     targetCenterInContentViewport
@@ -49,12 +51,12 @@ import {
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261122-validtime1';
+} from '../session-runtime/index.js?v=20261204-capacity1';
 import {
     setHeadPoseGuideMode,
     setCalibrationGuideTarget,
     showCalibrationHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261103-1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
 
 function participantMessage(key, replacements = {}) {
     const pack = translations[state.currentLang] || translations.en;
@@ -449,6 +451,33 @@ function calibrationGeometry() {
     return { ...getContentViewport(), dpr: window.devicePixelRatio };
 }
 
+export function runBoundaryRecalibration() {
+    if (state.runtime.calibrationRecoveryContinuation) return state.runtime.calibrationRecoveryContinuation.promise;
+    const runtime = getSessionRuntime();
+    if (runtime?.machine?.currentBlock?.stage === 'trial') return Promise.reject(new Error('calibration_requires_trial_boundary'));
+    const phase = state.runtime.currentPhase || 'protocol_instruction';
+    const layout = ['.container', '.top-bar', '#precheckContainer', '#startPrecheckBtn', '#startCalibBtn']
+        .map(selector => document.querySelector(selector)).filter(Boolean)
+        .map(element => ({ element, display: element.style.display }));
+    const restoreLayout = () => {
+        for (const { element, display } of layout) if (element.isConnected) element.style.display = display;
+    };
+    let resolve, reject;
+    const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+    state.runtime.calibrationRecoveryContinuation = { promise, resolve, reject, phase, restoreLayout };
+    void startCalibration({ targetedPositions: [{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 80 }] })
+        .then(() => {
+            if (state.runtime.currentPhase !== 'calibration' && state.runtime.calibrationRecoveryContinuation?.promise === promise) {
+                delete state.runtime.calibrationRecoveryContinuation;
+                reject(new Error('calibration_recovery_not_started'));
+            }
+        }, () => {
+            if (state.runtime.calibrationRecoveryContinuation?.promise === promise) delete state.runtime.calibrationRecoveryContinuation;
+            reject(new Error('calibration_recovery_not_started'));
+        });
+    return promise;
+}
+
 export function startCalibration(options = {}) {
     if (calibrationSetup) return calibrationSetup;
     const pending = prepareCalibration(options).finally(() => {
@@ -483,6 +512,11 @@ async function prepareCalibration(options) {
         await continueInvitationSessionAfterShell();
         return;
     }
+    // A precheck-only delegate probe must finish before calibration owns the
+    // analyzer. Stopping the loop alone does not cancel its in-flight Worker.
+    if (state.flags.isPrecheckRunning) stopPreCheck();
+    await state.runtime.localAnalyzer?.pendingFrame?.catch(() => {});
+    if (state.runtime.participantPageExited || generation !== calibrationGeneration) return;
     setSessionPhase('calibration', { source: 'startCalibration' });
     recordSessionEvent(targeted ? 'calibration_targeted_start' : 'calibration_start', {
         targetCount: targeted ? targetedPositions.length : 25,
@@ -543,10 +577,6 @@ async function prepareCalibration(options) {
     document.getElementById('startPrecheckBtn').style.display = 'none';
     document.getElementById('startCalibBtn').style.display = 'none';
     
-    if (state.flags.isPrecheckRunning) {
-        stopPreCheck();
-    }
-
     // С этого момента один frame pipeline ведёт gaze/blinks/emotion/BPM/body
     // без параллельных analyzeFrame loops. До камеры/пречека измерений нет.
     state.flags.isRecording = true;
@@ -1249,7 +1279,8 @@ export function startGazeValidation() {
         const useCorrected = postCalibrationCorrection.applied && independentDecision.accepted;
         const selectedPoints = useCorrected ? correctedCandidatePoints : baselinePoints;
         const metrics = useCorrected ? correctedCandidateMetrics : rawMetrics;
-        const coverage = validationTargetCoverage(selectedPoints, benchmarkPositions.length);
+        const coverage = validationTargetCoverage(selectedPoints, benchmarkPositions.length,
+            benchmarkPositions.map(target => calibrationCapturePolicy(target).minFrames));
         const qcValidationSamples = flattenValidationSamples(selectedPoints);
         if (postCalibrationCorrection.applied && !useCorrected) {
             state.runtime.gazeTracker?.clearPostCalibrationCorrection?.();
@@ -1315,10 +1346,7 @@ export function startGazeValidation() {
             postCalibrationCorrection,
             passed:
                 coverage.complete
-                && Number.isFinite(metrics.accuracyPct)
-                && Number.isFinite(metrics.precisionPct)
-                && metrics.accuracyPct <= DEFAULT_THRESHOLDS.gaze_accuracy_pct_max
-                && metrics.precisionPct <= DEFAULT_THRESHOLDS.gaze_precision_pct_max
+                && validationMeetsTargetLimits(selectedPoints, validationViewport)
         };
         recordSessionEvent('validation_complete', {
             validationSampleCount: qcValidationSamples.length,
@@ -1385,6 +1413,7 @@ export function startGazeValidation() {
         point.style.cursor = 'pointer';
         
         const proceedToProtocol = () => {
+            if (!validationPassed) return;
             if (calibrationActions) calibrationActions.style.display = 'none';
             if (validationResult) validationResult.hidden = true;
             if (recalibrateButton) recalibrateButton.onclick = null;
@@ -1393,7 +1422,14 @@ export function startGazeValidation() {
             showCalibrationHeadPoseGuide(false);
             state.runtime.validationRepairAttempt = 0;
             state.runtime.qcMetrics?.resetGazeAvailability?.();
-            continueInvitationSessionAfterShell();
+            const recovery = state.runtime.calibrationRecoveryContinuation;
+            if (recovery) {
+                delete state.runtime.calibrationRecoveryContinuation;
+                recovery.restoreLayout?.();
+                clearTaskContext();
+                setSessionPhase(recovery.phase, { source: 'calibration_recovery_complete' });
+                recovery.resolve(true);
+            } else continueInvitationSessionAfterShell();
         };
 
         const worstTargets = coverage.complete ? getWorstValidationTargets(selectedPoints, validationViewport, 4) : [];
@@ -1410,7 +1446,7 @@ export function startGazeValidation() {
                 const nextRepairAttempt = (Number(state.runtime.validationRepairAttempt) || 0) + 1;
                 state.runtime.validationRepairAttempt = nextRepairAttempt;
                 startCalibration(!validationPassed && worstTargets.length
-                    ? { targetedPositions: worstTargets, repairAttempt: nextRepairAttempt }
+                    ? { targetedPositions: trainingTargetsNear(worstTargets), repairAttempt: nextRepairAttempt }
                     : {});
             };
         }
@@ -1803,6 +1839,11 @@ let finishSessionPromise = null;
 export function stopParticipantTestLoops() {
     calibrationGeneration++;
     state.runtime.cancelCalibrationIntro?.();
+    const recovery = state.runtime.calibrationRecoveryContinuation;
+    if (recovery) {
+        delete state.runtime.calibrationRecoveryContinuation;
+        recovery.reject(new Error('calibration_recovery_cancelled'));
+    }
     state.runtime.cancelVisuospatialTest?.();
     state.runtime.stopValidationSampling?.();
     stopGazeTestsAnalysisLoop();
@@ -1869,6 +1910,7 @@ export function finishSession() {
 function prepareFinalUploadPayload(finishAttemptId, completedAt) {
     const uploadPayload = buildAggregatesPayload(state.sessionData, { forIngest: true });
     if (!uploadPayload) return null;
+    attachMovementSummary(uploadPayload, state.sessionData);
     if (state.sessionData.finalDelivery) uploadPayload.delivery = { ...state.sessionData.finalDelivery };
     if (!uploadPayload.ids.invitationCode) {
         const code = state.sessionData?.ids?.invitationCode
@@ -1885,7 +1927,8 @@ function prepareFinalUploadPayload(finishAttemptId, completedAt) {
         finishAttemptId,
         modules: { ...(getSessionRuntime()?.moduleStatus || state.sessionData.lifecycle?.modules || {}) }
     };
-    return uploadPayload;
+    uploadPayload.quality_assessment = globalThis.EmocogMetricQuality.build(uploadPayload);
+    return fitHeartRateCandidateBudget(uploadPayload);
 }
 
 async function uploadFinalPayload(runtime, finishAttemptId, completedAt) {
@@ -1911,12 +1954,15 @@ async function uploadFinalPayload(runtime, finishAttemptId, completedAt) {
         idempotencyKey: finishAttemptId
     });
     // Server error bodies are untrusted and must not enter exported state.
-    const deliveryError = uploadResult.ok ? null : persistenceErrorCode({ status: uploadResult.status });
+    const deliveryError = uploadResult.ok ? null : persistenceErrorCode(uploadResult);
     state.sessionData.upload = {
         ...(state.sessionData.upload || {}),
         ok: uploadResult.ok,
         attempt: uploadResult.attempt || null,
         error: deliveryError,
+        httpStatus: Number.isInteger(uploadResult.status) && uploadResult.status >= 100 && uploadResult.status <= 599
+            ? uploadResult.status : null,
+        validation: uploadResult.ok ? null : ingestValidationDiagnostics(uploadResult.status, uploadResult.validation),
         qcValidity: uploadResult.result?.qc_validity || null,
         proxyReady: uploadResult.result?.proxy_ready === true,
         updatedAt: Date.now()

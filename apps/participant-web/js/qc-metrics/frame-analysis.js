@@ -5,6 +5,8 @@
  * 
  * @module qc-metrics/frame-analysis
  */
+import { isCapturePoseAcceptable, isCaptureIlluminationAcceptable } from '../precheck-status.mjs?v=20261204-capacity1';
+import { isFaceFramingRejected } from '../session-runtime/face-position-warning.mjs?v=20261204-capacity1';
 
 /**
  * Создание счётчиков инструментов
@@ -64,23 +66,21 @@ export function computeFrameFlags(precheckResult, segmenterResult = null) {
     if (precheckResult.face) {
         const faceDetected = precheckResult.face.detected === true;
         const faceStatus = precheckResult.face.status;
-        const badStatuses = ['too_small', 'too_large', 'out_of_bounds', 'not_found'];
         
         // faceVisible НЕ зависит от окклюзии - лицо может быть видно даже с частичной окклюзией
         flags.faceVisible = faceDetected;
         // faceOk учитывает окклюзию
-        flags.faceOk = faceDetected && !isOccluded && !badStatuses.includes(faceStatus);
+        flags.faceOk = faceDetected && !isOccluded && !isFaceFramingRejected(faceStatus);
     }
     
     // === Pose (LEGACY-compatible) ===
     if (precheckResult.pose) {
-        flags.poseOk = (precheckResult.pose.status === 'stable') || 
-                       (precheckResult.pose.isStable === true && precheckResult.pose.isTilted !== true);
+        flags.poseOk = isCapturePoseAcceptable(precheckResult.pose);
     }
     
     // === Illumination ===
     if (precheckResult.illumination) {
-        flags.illuminationOk = precheckResult.illumination.status === 'optimal';
+        flags.illuminationOk = isCaptureIlluminationAcceptable(precheckResult.illumination);
     }
     
     // === Eyes ===

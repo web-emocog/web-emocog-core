@@ -39,7 +39,8 @@ router.use(requireAuth);
 async function assertProtocolPublishable(definition, mediaReport = null) {
   const { inspectProtocolPreflight } = await import('../../shared/protocol-preflight.mjs');
   const report = inspectProtocolPreflight(definition, { mediaReport });
-  if (!report.ok) throw new HttpError(422, 'Protocol preflight failed', 'protocol_preflight_failed', report);
+  if (!report.ok) throw new HttpError(422, 'Protocol preflight failed',
+    mediaReport && !mediaReport.ok ? 'protocol_stimulus_unavailable' : 'protocol_preflight_failed', report);
   return report;
 }
 
@@ -173,14 +174,13 @@ router.post(
         if (!(await lockProjectWriteAccess(client, project_id, req.user, OPERATIONS.PROTOCOL_WRITE))) throw new HttpError(403, 'Not member of project', 'project_access_denied');
         if (!definition.isDraft) {
           await assertProtocolPublishable(definition);
-          const report = await inspectProtocolStimuli(client, project_id, definition, { user: req.user });
-          if (!report.ok) throw new HttpError(422, 'Protocol references unavailable or private stimulus files', 'protocol_stimulus_unavailable');
-          preflight = await assertProtocolPublishable(definition, report);
         }
         if (definition.isDraft) await checkDraftStimulusAccess(client, project_id, definition, req.user);
         const pinned = definition.isDraft ? definition : await pinProtocolMedia(client, project_id, definition, req.user);
-        if (!definition.isDraft) preflight = await assertProtocolPublishable(pinned,
-          await inspectProtocolStimuli(client, project_id, pinned, { user: req.user }));
+        if (!definition.isDraft) {
+          const report = await inspectProtocolStimuli(client, project_id, pinned, { user: req.user });
+          preflight = await assertProtocolPublishable(pinned, report);
+        }
         return client.query(
         `INSERT INTO protocols (project_id, name, definition) VALUES ($1, $2, $3)
          RETURNING id, project_id, name, definition, created_at, updated_at`,
@@ -189,7 +189,8 @@ router.post(
       });
       res.status(201).json({ ...publicProtocol(r.rows[0]), ...(preflight ? { preflight } : {}) });
     } catch (err) {
-      if (err.code === 'protocol_preflight_failed') return res.status(422).json({ error: err.message, code: err.code, preflight: err.details });
+      if (['protocol_preflight_failed', 'protocol_stimulus_unavailable'].includes(err.code) && err.details?.schemaVersion === 'protocol_preflight.v1')
+        return res.status(422).json({ error: err.message, code: err.code, preflight: err.details });
       if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, code: err.code });
       if (err.code === '23503') return res.status(400).json({ error: 'Project not found' });
       if (err.code === '23505') return rejectProtocolConflict(res, err);
@@ -275,21 +276,21 @@ router.patch('/:id', requireRole('admin', 'PI', 'researcher', 'analyst', 'assist
         }
         if (definition && !definition.isDraft) {
           await assertProtocolPublishable(definition);
-          const report = await inspectProtocolStimuli(client, current.project_id, definition, { user: req.user });
-          if (!report.ok) throw new HttpError(422, 'Protocol references unavailable or private stimulus files', 'protocol_stimulus_unavailable');
-          preflight = await assertProtocolPublishable(definition, report);
         }
         if (definition?.isDraft) await checkDraftStimulusAccess(client, current.project_id, definition, req.user);
         const pinned = definition ? (definition.isDraft ? definition : await pinProtocolMedia(client, current.project_id, definition, req.user)) : current.definition;
-        if (definition && !definition.isDraft) preflight = await assertProtocolPublishable(pinned,
-          await inspectProtocolStimuli(client, current.project_id, pinned, { user: req.user }));
+        if (definition && !definition.isDraft) {
+          const report = await inspectProtocolStimuli(client, current.project_id, pinned, { user: req.user });
+          preflight = await assertProtocolPublishable(pinned, report);
+        }
         return (await client.query(`UPDATE protocols SET name = $1, definition = $2::jsonb, updated_at = current_timestamp
            WHERE id = $3 RETURNING id, project_id, name, definition, updated_at`,
           [req.body.name === undefined ? current.name : req.body.name, JSON.stringify(pinned), current.id])).rows[0];
       });
       return res.json({ ...publicProtocol(row), ...(preflight ? { preflight } : {}) });
     } catch (error) {
-      if (error.code === 'protocol_preflight_failed') return res.status(422).json({ error: error.message, code: error.code, preflight: error.details });
+      if (['protocol_preflight_failed', 'protocol_stimulus_unavailable'].includes(error.code) && error.details?.schemaVersion === 'protocol_preflight.v1')
+        return res.status(422).json({ error: error.message, code: error.code, preflight: error.details });
       if (error instanceof HttpError) return res.status(error.status).json({ error: error.message, code: error.code });
       if (error.code === '23505') return rejectProtocolConflict(res, error);
       return res.status(500).json({ error: 'Update failed' });

@@ -1,4 +1,4 @@
-import { createValidationSamplingWindow } from './validation-sampling.mjs';
+import { createValidationSamplingWindow } from './validation-sampling.mjs?v=20261204-capacity1';
 import { extractFeatureGroups, confidenceFromFeatureGroups } from './features.js?v=20261110-integration1';
 import { MIN_GAZE_CONFIDENCE } from './signal-processing.mjs?v=20261106-143';
 
@@ -11,6 +11,23 @@ export const CORRECTION_POSITIONS = Object.freeze([15, 50, 85].flatMap(y =>
 export const BENCHMARK_POSITIONS = Object.freeze([
     { x: 30, y: 22 }, { x: 70, y: 22 }, { x: 22, y: 70 }, { x: 78, y: 70 }, { x: 50, y: 63 }
 ].map(Object.freeze));
+
+export function trainingTargetsNear(failedTargets = []) {
+    if (!Array.isArray(failedTargets) || failedTargets.some(point =>
+        ![point?.x, point?.y].every(Number.isFinite) || point.x < 0 || point.x > 100 || point.y < 0 || point.y > 100)) {
+        throw new Error('invalid_validation_repair_targets');
+    }
+    const available = CALIBRATION_POSITIONS.filter(point => !BENCHMARK_POSITIONS.some(target =>
+        target.x === point.x && target.y === point.y));
+    return failedTargets.flatMap(target => {
+        let nearest = -1;
+        for (let i = 0; i < available.length; i++) {
+            if (nearest < 0 || Math.hypot(available[i].x - target.x, available[i].y - target.y)
+                < Math.hypot(available[nearest].x - target.x, available[nearest].y - target.y)) nearest = i;
+        }
+        return nearest < 0 ? [] : available.splice(nearest, 1);
+    });
+}
 
 export function calibrationCapturePolicy({ x, y }) {
     if (![x, y].every(Number.isFinite) || x < 0 || x > 100 || y < 0 || y > 100) {
@@ -33,11 +50,10 @@ export function assessCalibrationFrame(frame, policy, includeOverlaps = false) {
         || frame?.eyes?.right?.isOpen === false;
     const eyesRejected = !groups || gazeConfidenceRejected || precheckEyesRejected;
     const pose = frame?.pose;
-    const hasPose = (!eyesRejected || includeOverlaps) && [pose?.yaw, pose?.pitch, pose?.roll].every(Number.isFinite);
-    const poseRejected = (!eyesRejected || includeOverlaps) && (pose?.status === 'error'
+    const hasPose = [pose?.yaw, pose?.pitch, pose?.roll].every(Number.isFinite);
+    const poseRejected = (!eyesRejected || includeOverlaps) && (!hasPose || pose?.status === 'error'
         || pose?.status === 'off_center' && !policy.allowOffCenter
-        || hasPose && (Math.abs(pose.yaw) > policy.yawLimit || Math.abs(pose.pitch) > policy.pitchLimit || Math.abs(pose.roll) > policy.rollLimit)
-        || pose?.status === 'tilted' && !hasPose);
+        || hasPose && (Math.abs(pose.yaw) > policy.yawLimit || Math.abs(pose.pitch) > policy.pitchLimit || Math.abs(pose.roll) > policy.rollLimit));
     return { groups, eyesRejected, poseRejected, gazeConfidenceRejected, precheckEyesRejected };
 }
 

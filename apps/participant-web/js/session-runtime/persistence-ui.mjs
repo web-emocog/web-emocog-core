@@ -4,10 +4,12 @@ const TEXT = {
         restore: 'Не удалось прочитать сохранённую сессию. Не очищайте данные сайта и не начинайте новое прохождение. Закройте другие вкладки исследования и повторите загрузку; если ошибка останется, обратитесь к исследователю.',
         network: 'Нет ответа от сервера. Проверьте подключение и повторите попытку. Сессия не будет создана повторно.',
         permission: 'Сервер отклонил доступ к сессии. Проверьте приглашение у исследователя.',
+        stale: 'На сервере есть более новая промежуточная копия. Не закрывайте вкладку. Скачайте полный JSON и передайте исследователю для сверки копий.',
         consent: 'У сервера нет записи о согласии. Не начинайте новое прохождение и не удаляйте данные браузера. Сохраните доступный JSON и обратитесь к исследователю.',
         expired: 'Приглашение истекло или исчерпан лимит участников. Обратитесь к исследователю.',
         server: 'На сервере временная ошибка. Повторите попытку позже.',
         invalid: 'Сервер отклонил формат данных. Скачайте JSON и передайте исследователю.',
+        tooLarge: 'Сервер не принял результаты из-за размера запроса (413). Это не ошибка прохождения. Не закрывайте вкладку; скачайте полный JSON и передайте исследователю. Повторите отправку после исправления лимита на сервере.',
         prepare: 'Не удалось подготовить резервную копию. Скачайте JSON на финальном экране.',
         saved: 'Промежуточная копия сохранена на сервере.',
         backup: 'Промежуточная копия пока не отправлена. Продолжайте в этой вкладке, не закрывайте её.',
@@ -20,10 +22,12 @@ const TEXT = {
         restore: 'The saved session could not be read. Do not clear site data or start another run. Close other study tabs and reload; if the error persists, contact the researcher.',
         network: 'The server did not respond. Check your connection and retry. This will not create a duplicate session.',
         permission: 'The server denied access to this session. Ask the researcher to check the invitation.',
+        stale: 'The server already has a newer interim copy. Keep this tab open. Download the full JSON and contact the researcher to reconcile the copies.',
         consent: 'The server has no record of consent. Do not start another run or clear browser data. Keep the available JSON and contact the researcher.',
         expired: 'The invitation expired or its participant limit was reached. Contact the researcher.',
         server: 'The server is temporarily unavailable. Please retry later.',
         invalid: 'The server rejected the data format. Download the JSON and send it to the researcher.',
+        tooLarge: 'The results exceed the request-size limit (413). This is not a task-performance error. Keep this tab open, download the full JSON and send it to the researcher. Retry after the server limit is corrected.',
         prepare: 'A backup could not be prepared. Download the JSON on the final screen.',
         saved: 'An interim copy is saved on the server.',
         backup: 'The interim copy has not been uploaded yet. Keep this tab open.',
@@ -36,9 +40,11 @@ export function persistenceErrorCode(error, stage) {
     if (stage === 'local' || error?.code === 'checkpoint_persistence_failed') return 'local';
     if ((error?.payload?.code || error?.code) === 'consent_receipt_required') return 'consent';
     const status = error?.httpStatus ?? error?.status;
+    if (status === 409 && (error?.payload?.code || error?.code) === 'final_delivery_stale') return 'stale';
     if (status === 410) return 'expired';
     if ([401, 403, 404, 409].includes(status)) return 'permission';
-    if ([400, 413, 415, 422].includes(status)) return 'invalid';
+    if (status === 413) return 'tooLarge';
+    if ([400, 415, 422].includes(status)) return 'invalid';
     return status >= 429 ? 'server' : 'network';
 }
 export function persistenceMessage(code, lang) { return (TEXT[lang] || TEXT.en)[code] || (TEXT[lang] || TEXT.en).network; }

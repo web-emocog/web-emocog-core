@@ -1,8 +1,8 @@
 import { extractEyeSignalSample } from '../web-page/eye-signal.js';
-import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261103-1';
-import { SessionQualityDetector } from './quality-detector.mjs?v=20261110-integration1';
+import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { SessionQualityDetector } from './quality-detector.mjs?v=20261204-capacity1';
 import { ERROR_KINDS } from './contracts.mjs';
-import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261122-validtime1';
+import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261204-capacity1';
 import {
     appendEmotionSample,
     endEmotionSession,
@@ -12,20 +12,23 @@ import {
     startEmotionSession
 } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
-import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261120-methods1';
+import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261204-capacity1';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
-import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261103-1';
+import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
 import { getFramePixels } from './frame-pixels.mjs';
+import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';
 import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
-import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261122-validtime1';
+import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261204-capacity1';
+import { FrameLatency, assessFrameHeadroom } from './frame-latency.mjs?v=20261127-maskrows1';
+import { FrameScheduling } from './frame-scheduling.mjs?v=20261201-recovery1';
 
 const SAME_FRAME_RETRY_MS = 8;
 // Native callbacks jitter around the requested cadence. Avoid an extra timer
 // hop for small early arrivals; still process at most one result per frame.
 const FRAME_CALLBACK_TOLERANCE_MS = 2;
 const PRIMARY_STAGES = ['face', 'guideGazeEyes', 'emotionMultimodal', 'quality', 'bpm', 'auxiliaryDispatch'];
-const FACE_TIMINGS = ['modelCallMs', 'bitmapCaptureMs', 'workerRoundTripMs', 'workerWorkMs'];
+const FACE_TIMINGS = ['modelCallMs', 'bitmapCaptureMs', 'workerRoundTripMs', 'workerWorkMs', 'pixelDrawMs', 'pixelReadMs', 'derivedMs'];
 
 function recordTiming(stage, durationMs) {
     stage.frames++;
@@ -98,6 +101,9 @@ export class SessionFramePipeline {
             stages: Object.fromEntries(PRIMARY_STAGES.map(name => [name, { frames: 0, totalMs: 0, maxMs: 0 }])),
             faceTimings: Object.fromEntries(FACE_TIMINGS.map(name => [name, { frames: 0, totalMs: 0, maxMs: 0 }])) };
         this.diagnosticsPublishedAt = null;
+        this.primaryLatency = new FrameLatency();
+        this.frameScheduling = new FrameScheduling(performance.now());
+        this.frameSchedulingStarted = false;
         this.qualityDetector = new SessionQualityDetector();
         this.bpmErrorReported = false;
         this.analysisErrorReported = false;
@@ -108,8 +114,14 @@ export class SessionFramePipeline {
             },
             onError: error => this._reportBpmError(error),
             onRecovered: () => this._recoverBpm(),
-            // Методы ЧСС и дыхания сборщик берёт из определения протокола сам.
-            definition: options.definition || this.state.runtime.invitationProtocolDefinition
+            onRespirationError: () => this.controller.reportIssue({
+                kind: ERROR_KINDS.TECHNICAL, code: 'respiration_module_failed',
+                message: 'Не удалось обработать сигнал дыхания.', recoverable: true, invalidatesBlock: false
+            }),
+            onRespirationRecovered: () => this.controller.resolveIssue('respiration_module_failed'),
+            // Participant runs use one pair. Legacy protocol fields are historical only.
+            heartRateMethod: options.diagnosticUseLegacyPublications === true ? 'pos' : ACTIVE_PHYSIOLOGY_METHODS.heartRate,
+            respirationMethod: options.diagnosticUseLegacyPublications === true ? 'luma' : ACTIVE_PHYSIOLOGY_METHODS.respiration
         });
         this.bodyPose = new ContinuousBodyPoseCollector({
             state: this.state,
@@ -126,6 +138,7 @@ export class SessionFramePipeline {
             clock: this.controller.sessionClock
         });
         this.boundTrackEnded = () => {
+            this.cameraTrackEndedReported = true;
             this.controller.reportIssue({
                 kind: ERROR_KINDS.TECHNICAL,
                 code: 'camera_track_ended',
@@ -154,15 +167,23 @@ export class SessionFramePipeline {
         this.videoFrameObserver?.stop();
         this.cameraFrames = 0;
         this.cameraWindowStarted = performance.now();
+        this.frameScheduling = new FrameScheduling(this.cameraWindowStarted);
+        this.frameSchedulingStarted = true;
         this.cameraEmptySince = null;
         this.diagnosticsPublishedAt = null;
         this.videoFrameObserver = observeVideoFrames(this.video, (_now, count) => {
+            this.frameScheduling.source(performance.now(), count,
+                this.videoFrameSequence > 0 && this.videoFrameSequence !== this.lastVideoTime);
             this.videoFrameSequence++;
             this.cameraFrames += count;
             this._requestFrame();
         });
         this.diagnostics.frameIdentityMethod = this.videoFrameObserver.method;
-        this.qualityDetector.reset();
+        const inheritedIssues = this.controller.getActiveIssues?.() || [];
+        this.qualityDetector.reset(inheritedIssues);
+        this.cameraStallReported = inheritedIssues.some(issue => issue.code === 'camera_frames_stalled');
+        this.analysisErrorReported = inheritedIssues.some(issue => issue.code === 'frame_pipeline_exception');
+        this.cameraTrackEndedReported = inheritedIssues.some(issue => issue.code === 'camera_track_ended');
         this.neutralCalibration?.reset();
         startEmotionSession(this.state.sessionData?.ids?.session || null, { explicitNeutral: !!this.neutralCalibration,
             requiredNeutralFrames: this.profile.emotionCalibration.minSamples });
@@ -195,7 +216,12 @@ export class SessionFramePipeline {
     _schedule(delayMs) {
         if (!this.active) return;
         clearTimeout(this.timeoutId);
-        this.timeoutId = setTimeout(() => { this.timeoutId = null; void this._tick(); }, delayMs);
+        const due = performance.now() + delayMs;
+        this.timeoutId = setTimeout(() => {
+            this.timeoutId = null;
+            this.frameScheduling.timer(due, performance.now());
+            void this._tick();
+        }, delayMs);
     }
 
     _requestFrame() {
@@ -257,6 +283,7 @@ export class SessionFramePipeline {
             }
             this.lastVideoTime = videoTime;
             this.primaryStartedAt = started;
+            this.frameScheduling.start(started);
 
             const context = frameContext(this.state);
             const frame = await this.state.runtime.localAnalyzer.analyzeFrame(this.video);
@@ -293,7 +320,8 @@ export class SessionFramePipeline {
                     pose: frame.pose,
                     frameSize: frame.frameSize
                 });
-                if (gaze && window.handleGazeUpdate) window.handleGazeUpdate(gaze);
+                if (this.controller.requiresGazeCalibration?.() && !['calibration', 'validation'].includes(context.phase)) gaze = null;
+                if (window.handleGazeUpdate) window.handleGazeUpdate(gaze);
             } else if (window.handleGazeUpdate) {
                 window.handleGazeUpdate(null);
             }
@@ -338,21 +366,26 @@ export class SessionFramePipeline {
             if (validTime) validTime.observe(frame.timestamp, validTimeFrameReasons({ frame, segmentation, gaze, metrics,
                 definition: this.state.runtime.invitationProtocolDefinition, viewport: getContentViewport(),
                 issues: this.controller.getActiveIssues?.() || [] }));
-            const validContext = validTime?.context(performance.now()) || null;
-            this.bpm.setValidTimeContext?.(validContext);
+            // Trial/gaze acceptance remains in PassiveValidTime. Optical source
+            // admission is independent; the real presentation boundary still resets its windows.
+            this.bpm.setPresentationBoundary?.(validTime?.startMs ?? null);
+            const sourceAllowed = this.bpm.setCaptureQuality?.(frame) !== false;
             const qualityDone = performance.now();
 
             const hasLandmarks = Array.isArray(frame?.landmarks) && frame.landmarks.length >= 468;
-            const sample = hasLandmarks && (!validContext || validContext.allowed)
+            const sample = hasLandmarks && sourceAllowed
                 ? this.bpm.process(this.video, frame.landmarks, frame.timestamp, getFramePixels(frame), frame.wallTimestamp)
                 : null;
-            this.controller.recordPhysiologyFrame?.(frame?.timestamp, sample, this.bpm.engine?.cfg, hasLandmarks && (!validContext || validContext.allowed));
+            this.controller.recordPhysiologyFrame?.(frame?.timestamp, sample, this.bpm.engine?.cfg, hasLandmarks && sourceAllowed,
+                this.bpm.coverageReasons?.(hasLandmarks));
             const bpmDone = performance.now();
             this._scheduleAuxiliary(frame, multimodalSample);
             const finished = performance.now();
             const elapsed = finished - started;
             this.diagnostics.frames++;
+            this.frameScheduling.complete(finished);
             this.diagnostics.primaryMsTotal += elapsed;
+            this.primaryLatency.record(elapsed);
             this.diagnostics.primaryMsMax = Math.max(this.diagnostics.primaryMsMax, elapsed);
             const stages = this.diagnostics.stages;
             recordTiming(stages.face, faceDone - started);
@@ -367,9 +400,15 @@ export class SessionFramePipeline {
             recordTiming(stages.bpm, bpmDone - qualityDone);
             recordTiming(stages.auxiliaryDispatch, finished - bpmDone);
             this._publishDiagnostics(false, finished);
-            if (this.analysisErrorReported && !frame?.error && !frame?.errorMessage) {
+            const analysisAvailable = frame && typeof frame === 'object' && !frame.error && !frame.errorMessage;
+            if (this.analysisErrorReported && analysisAvailable) {
                 this.analysisErrorReported = false;
                 this.controller.resolveIssue('frame_pipeline_exception');
+            }
+            if (this.cameraTrackEndedReported && analysisAvailable
+                && this.video?.srcObject?.getVideoTracks?.().some(track => track.readyState === 'live')) {
+                this.cameraTrackEndedReported = false;
+                this.controller.resolveIssue('camera_track_ended');
             }
         } catch (error) {
             if (!this.active || generation !== this.generation) return;
@@ -402,7 +441,13 @@ export class SessionFramePipeline {
         if (!force && this.diagnosticsPublishedAt !== null && now - this.diagnosticsPublishedAt < 1000) return;
         this.diagnosticsPublishedAt = now;
         if (!this.state.sessionData.tech) this.state.sessionData.tech = {};
+        const primary = this.primaryLatency.snapshot();
+        const gazeLossPhysiology = this.bpm?.gazeLossSnapshot?.();
         this.state.sessionData.tech.framePipeline = { ...this.diagnostics,
+            ...(gazeLossPhysiology ? { gazeLossPhysiology } : {}),
+            ...(this.frameSchedulingStarted ? { scheduling: this.frameScheduling.snapshot(now) } : {}),
+            latency: { schemaVersion: 'frame_latency.v1', scope: 'completed_primary_frames',
+                primary, headroom: assessFrameHeadroom(primary) },
             profileId: this.profile.id, schedule: this.schedule,
             budget: frameBudget({ sourceFps: this.state.cameraFpsState?.currentFps,
                 primaryMs: this.diagnostics.frames > 0 ? this.diagnostics.primaryMsTotal / this.diagnostics.frames : null,
@@ -414,6 +459,9 @@ export class SessionFramePipeline {
             faceTimings: Object.fromEntries(FACE_TIMINGS.map(name => [name, { ...this.diagnostics.faceTimings[name] }])),
             faceBackend: this.state.runtime.localAnalyzer?.backend || 'legacy_main',
             faceDelegate: this.state.runtime.localAnalyzer?.inferenceDelegate || null,
+            faceOutputPolicy: this.state.runtime.localAnalyzer?.outputFaceBlendshapes === false ? 'landmarks_matrix.v1'
+                : this.state.runtime.localAnalyzer?.outputFaceBlendshapes === true ? 'sdk_full.v1' : null,
+            faceDelegateProbe: this.state.runtime.localAnalyzer?.delegateProbeSummary || null,
             faceDelegateFallbackReason: this.state.runtime.localAnalyzer?.cpuFallbackReason || null,
             segmentBackend: this.state.runtime.faceSegmenter?.backend || 'legacy_main',
             segmentDelegate: this.state.runtime.faceSegmenter?.inferenceDelegate || null,

@@ -35,6 +35,7 @@ async function mount(page: Page) {
   await page.addScriptTag({ url: '/apps/web/analytics-visualizations.js' });
   await page.addScriptTag({ url: '/apps/web/analytics-explorer-charts.js' });
   await page.addScriptTag({ url: '/apps/web/analytics-explorer.js' });
+  await page.addScriptTag({ url: '/apps/web/analytics-pdf.js' });
   await page.evaluate(({ snapshot, initialPlan }) => {
     const win = window as any;
     win.API_BASE = ''; win.apiRequestHeaders = () => ({ 'content-type': 'application/json' });
@@ -55,6 +56,7 @@ test('forty summaries, keyboard navigation, silhouette and chart drilling are us
   await page.locator('[data-open-preview=R2]').click();
   await expect(page.locator('.ax-detail h3')).toHaveText('Быстрые и медленные ответы');
   await expect(page.locator('.ax-detail svg.ax-chart')).toHaveCount(1);
+  await page.locator('.ax-detail [data-chart-dots]').check();
   await page.locator('.ax-detail [data-point]').first().click();
   await expect(page.locator('.ax-point-detail')).not.toHaveText(/Выберите/);
   await page.locator('[data-row-page="100"]').click();
@@ -83,7 +85,18 @@ test('sector explanations keep the ring stable and chart zoom and observation co
   await page.locator(labelFor('R2')).focus();
   await page.locator('[data-open-preview=R2]').click();
   const detail = page.locator('.ax-detail');
+  const pdfHasDots = () => page.locator('#testHost').evaluate((host) => {
+    const { figures } = (window as any).EmocogAnalyticsPdf.capture(host);
+    const histogram = figures.find((figure: any) => figure.node?.querySelector('.ax-histogram-bin'));
+    if (!histogram) throw new Error('Missing PDF histogram');
+    return !!histogram.node.querySelector('.ax-histogram-observations');
+  });
+  await expect(detail.locator('.ax-histogram-observations')).toBeHidden();
+  expect(await pdfHasDots()).toBe(false);
+  await expect(detail.locator('[data-chart-dots]')).not.toBeChecked();
+  await detail.locator('[data-chart-dots]').check();
   await expect(detail.locator('.ax-histogram-observations')).toBeVisible();
+  expect(await pdfHasDots()).toBe(true);
   await detail.locator('[data-chart-dots]').uncheck();
   await expect(detail.locator('.ax-histogram-observations')).toBeHidden();
   await expect(detail.locator('.ax-histogram-bin').first()).toBeVisible();
@@ -91,6 +104,7 @@ test('sector explanations keep the ring stable and chart zoom and observation co
   await expect(detail.locator('.ax-plot-zoom-controls output')).toHaveText('125%');
   expect(await detail.locator('.ax-plot-viewport').evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
   await detail.locator('.ax-table-wrap [data-point]').first().click();
+  await expect(detail.locator('.ax-histogram-observations')).toBeHidden();
   await expect(detail.locator('.ax-plot-zoom-controls output')).toHaveText('125%');
   await detail.getByRole('button', { name: 'Сбросить масштаб графика' }).click();
   await expect(detail.locator('.ax-plot-zoom-controls output')).toHaveText('100%');
