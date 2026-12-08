@@ -6,8 +6,13 @@ import { moduleReferences } from '../../../docker/web/stage-public.mjs';
 
 const root = new URL('../../../', import.meta.url);
 const tag = '20261204-capacity1';
-const gazeTag = '20261208-gaze1';
+const gazeTag = '20261208-block-calib1';
 const gazeSeeds = [
+    'apps/shared/protocol-preflight.mjs',
+    'apps/web/researcher-builder.js',
+    'apps/participant-web/js/gaze-tracker/calibration-capture.mjs',
+    'apps/participant-web/js/gaze-tracker/GazeTracker.js',
+    'apps/participant-web/js/qc-metrics/QCMetrics.js',
     'apps/participant-web/js/gaze-tracker/participant-gaze-models.mjs',
     'apps/participant-web/js/gaze-tracker/gaze-session-comparison.mjs',
     'apps/participant-web/js/gaze-tracker/gaze-tests/common/analysis-loop.js',

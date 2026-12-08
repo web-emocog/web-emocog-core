@@ -7,8 +7,8 @@ import {
 import { SessionStateMachine } from './session-state-machine.mjs';
 import { SessionCheckpointStore, CheckpointConflictError, matchesCheckpointInvitation } from './checkpoint-store.mjs?v=20261110-integration1';
 import { LongSessionContinuity } from './long-session-continuity.mjs';
-import { SessionRuntimeUI } from './runtime-ui.js?v=20261208-gaze1';
-import { SessionFramePipeline } from './frame-pipeline.js?v=20261208-gaze1';
+import { SessionRuntimeUI } from './runtime-ui.js?v=20261208-block-calib1';
+import { SessionFramePipeline } from './frame-pipeline.js?v=20261208-block-calib1';
 import { prepareNeutralCalibration } from './neutral-calibration-ui.js';
 import { ensureMeasurementStart } from './measurement-clock.mjs';
 import { resolveSessionFeatureFlags } from './feature-flags.mjs?v=20261110-integration1';
@@ -255,7 +255,7 @@ class ParticipantSessionRuntime {
             this.finalRetryTimer = null;
             this.finalRetryListener = null;
             if (this.pageExited) return;
-            import('../web-page/tests-updated.js?v=20261208-gaze1')
+            import('../web-page/tests-updated.js?v=20261208-block-calib1')
                 .then(module => this.pageExited ? null : module.finishSession())
                 .catch(error => console.warn('[SessionRuntime] final upload retry failed:', error));
         };
@@ -500,18 +500,31 @@ class ParticipantSessionRuntime {
         return state.sessionData.calibrationRecovery?.pending === true;
     }
 
-    async ensureGazeCalibration() {
-        if (!this.requiresGazeCalibration()) return true;
+    async ensureGazeCalibration({ scheduledBlock = null } = {}) {
+        const definition = state.runtime.invitationProtocolDefinition;
+        const completed = state.sessionData.completedBlockGazeCalibrations;
+        const plannedId = definition?.settings?.additionalGazeCalibration === true
+            && state.runtime.invitationParticipantShell?.calibration !== false
+            && scheduledBlock?.type === 'cognitive_task'
+            && typeof scheduledBlock.id === 'string' && scheduledBlock.id
+            && !(Array.isArray(completed) && completed.includes(scheduledBlock.id)) ? scheduledBlock.id : null;
+        const recoveryRequired = this.requiresGazeCalibration();
+        if (!recoveryRequired && !plannedId) return true;
         if (this.machine.currentBlock?.stage === 'trial') throw new Error('calibration_requires_trial_boundary');
         if (this.calibrationRecoveryPromise) return this.calibrationRecoveryPromise;
         const pending = (async () => {
             if (!(await this.saveCheckpoint())) throw new Error('calibration_checkpoint_unavailable');
-            await this.ui.showCalibrationRecovery();
+            if (recoveryRequired) await this.ui.showCalibrationRecovery();
             if (this.pageExited || state.runtime.participantPageExited) throw new Error('calibration_recovery_cancelled');
-            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261208-gaze1');
-            if (await runBoundaryRecalibration() !== true) throw new Error('calibration_recovery_incomplete');
-            state.sessionData.calibrationRecovery = { ...state.sessionData.calibrationRecovery, pending: false,
-                completedAt: Date.now() };
+            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261208-block-calib1');
+            if (await runBoundaryRecalibration({ scheduledBlockId: plannedId }) !== true)
+                throw new Error('calibration_recovery_incomplete');
+            if (plannedId) state.sessionData.completedBlockGazeCalibrations = [
+                ...(Array.isArray(completed) ? completed : []), plannedId
+            ].slice(-200);
+            if (this.requiresGazeCalibration()) state.sessionData.calibrationRecovery = {
+                ...state.sessionData.calibrationRecovery, pending: false, completedAt: Date.now()
+            };
             await this.saveCheckpoint();
             return true;
         })();

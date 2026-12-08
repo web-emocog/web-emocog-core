@@ -4,6 +4,9 @@ import { MIN_GAZE_CONFIDENCE } from './signal-processing.mjs?v=20261106-143';
 
 export const CALIBRATION_CAPTURE_VERSION = 'click_capture.v1';
 export const CALIBRATION_CLICKS = 2;
+export const BLOCK_CALIBRATION_CLICKS = 1;
+export const BLOCK_CALIBRATION_POSITIONS = Object.freeze([12, 50, 88].flatMap((y, row) =>
+    (row % 2 ? [88, 50, 12] : [12, 50, 88]).map(x => Object.freeze({ x, y }))));
 export const CALIBRATION_POSITIONS = Object.freeze([8, 29, 50, 71, 92].flatMap((y, row) =>
     (row % 2 ? [92, 71, 50, 29, 8] : [8, 29, 50, 71, 92]).map(x => Object.freeze({ x, y }))));
 export const CORRECTION_POSITIONS = Object.freeze([15, 50, 85].flatMap(y =>

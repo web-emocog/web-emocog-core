@@ -23,7 +23,7 @@ test('ordinary participant finish offers a separate and local comparison downloa
     state.sessionData.ids = { session: 'gaze-comparison-session', participant: 'P-gaze-comparison', invitationCode: 'NOT-IN-COMPARISON' };
     const definition = { blocks: [{ id: 'real-protocol-block', type: 'task' }] };
     state.runtime.invitationProtocolDefinition = definition;
-    const moduleUrl = new URL('js/gaze-tracker/gaze-session-comparison.mjs?v=20261208-gaze1', location.href).href;
+    const moduleUrl = new URL('js/gaze-tracker/gaze-session-comparison.mjs?v=20261208-block-calib1', location.href).href;
     const { createGazeComparison } = await import(moduleUrl);
     state.runtime.gazeComparison = createGazeComparison({ definition,
       participantId: state.sessionData.ids.participant, sessionId: state.sessionData.ids.session,
@@ -36,7 +36,7 @@ test('ordinary participant finish offers a separate and local comparison downloa
       displayX: 400, displayY: 400, featureMethod: 'same_eye_iris.v2' };
     app.handleGazeUpdate(baseline, { t: 100, primary: 'baseline', baseline, eyePatch: null,
       cornerWidth: { ...baseline, correctedX: 450 } });
-    const finishUrl = new URL('js/web-page/tests-updated.js?v=20261208-gaze1', location.href).href;
+    const finishUrl = new URL('js/web-page/tests-updated.js?v=20261208-block-calib1', location.href).href;
     const { finishSession } = await import(finishUrl);
     await finishSession();
     return state.sessionData.finalizedPayload ?? state.sessionData.pendingFinalUpload?.payload;

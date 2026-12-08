@@ -5,6 +5,7 @@ import { createGazeComparison, gazeComparisonFilename } from '../../participant-
 import { buildAggregatesPayload } from '../../participant-web/js/unified-aggregates-new.js';
 import GazeTracker from '../../participant-web/js/gaze-tracker/GazeTracker.js';
 import { rememberFramePixels } from '../../participant-web/js/session-runtime/frame-pixels.mjs';
+import { BLOCK_CALIBRATION_CLICKS, BLOCK_CALIBRATION_POSITIONS, BENCHMARK_POSITIONS } from '../../participant-web/js/gaze-tracker/calibration-capture.mjs';
 import { syntheticEyeImage } from '../../autotests/fixtures/issue143-eye-image.mjs';
 import { landmarksForGaze } from './fixtures/gaze-topology.js';
 
@@ -13,6 +14,34 @@ const frameSize = { width: 640, height: 480 };
 const prediction = (t, x, y, featureMethod = 'same_eye_iris.v2') => ({
     frameTimestamp: t, rawX: x, rawY: y, correctedX: x, correctedY: y,
     displayX: x, displayY: y, onScreen: x >= 0, valid: true, featureMethod,
+});
+
+test('the scheduled grid refits all three models from one capture at each of nine distinct targets', () => {
+    assert.equal(BLOCK_CALIBRATION_CLICKS, 1);
+    assert.equal(BLOCK_CALIBRATION_POSITIONS.length, 9);
+    assert.ok(BLOCK_CALIBRATION_POSITIONS.every(p => !BENCHMARK_POSITIONS.some(t => p.x === t.x && p.y === t.y)));
+    const models = createParticipantGazeModels();
+    const tracker = new GazeTracker({ screenWidth: viewport.width, screenHeight: viewport.height });
+    const runtime = { gazeTracker: tracker, gazeModels: models };
+    const capture = ({ x, y }, timestamp) => {
+        const gazeX = (x - 50) / 50, gazeY = (y - 50) / 50;
+        const landmarks = landmarksForGaze(gazeX, gazeY);
+        return rememberFramePixels({ frameSize, landmarks, timestamp }, syntheticEyeImage(landmarks, { gazeX, gazeY }));
+    };
+    models.open(false, viewport);
+    for (const [i, point] of BLOCK_CALIBRATION_POSITIONS.entries()) {
+        const frame = capture(point, i);
+        const target = [point.x / 100 * viewport.width, point.y / 100 * viewport.height];
+        models.capture(frame, frame.landmarks);
+        assert.ok(tracker.addAveragedCalibrationPoint([frame.landmarks], ...target));
+        models.click([frame.landmarks], ...target, 1);
+        if (i === 7) assert.equal(tracker.calibrate({ scheduled: true }), false);
+    }
+    assert.equal(tracker.calibrate(), false, 'ordinary calibration still requires its original minimum');
+    assert.equal(tracker.calibrate({ scheduled: true }), true);
+    models.fit(viewport, false, { scheduled: true });
+    const { comparison } = predictParticipantFrame(runtime, capture({ x: 45, y: 58 }, 100), viewport);
+    for (const name of ['baseline', 'eyePatch', 'cornerWidth']) assert.equal(comparison[name]?.frameTimestamp, 100, name);
 });
 class OracleTracker {
     constructor({ experimentalEyePatch } = {}) { this.patch = experimentalEyePatch; }

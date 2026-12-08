@@ -1,4 +1,4 @@
-import {GAZE_MODELS} from './participant-gaze-models.mjs?v=20261208-gaze1';
+import {GAZE_MODELS} from './participant-gaze-models.mjs?v=20261208-block-calib1';
 import {qcGazeSignal} from './qc-signal.mjs';
 
 const arms=Object.keys(GAZE_MODELS);

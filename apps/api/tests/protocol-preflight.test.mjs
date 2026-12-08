@@ -11,6 +11,22 @@ const base = () => ({ version: 'v2.0_universal', title: 'Test', testHubMetrics: 
     trials: [{ stimulusId: 'std_simple_black_square', action: 'KeyD', duration: 1000, repetitions: 2 }] }] });
 const codes = report => report.errors.map(item => item.code);
 
+test('scheduled gaze calibration is opt-in and does not change published trial timing', () => {
+  const duration = inspect(base()).duration;
+  for (const enabled of [true, false]) {
+    const protocol = base();
+    protocol.settings.additionalGazeCalibration = enabled;
+    const result = inspect(protocol);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.duration, duration);
+  }
+  for (const invalid of ['true', 1, null, {}]) {
+    const protocol = base();
+    protocol.settings.additionalGazeCalibration = invalid;
+    assert.deepEqual(codes(inspect(protocol)), ['additional_gaze_calibration_invalid']);
+  }
+});
+
 test('#186 media failures have localized reasons without raw metadata, filenames or decoder output', () => {
   const reasons = ['passive_valid_time_media_unsupported', 'stimulus_record_missing', 'stimulus_not_saved_on_server',
     'stimulus_media_type_unsupported', 'audio_spatial_aoi_unsupported', 'stimulus_checksum_mismatch'];

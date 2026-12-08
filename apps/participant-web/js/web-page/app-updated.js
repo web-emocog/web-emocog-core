@@ -17,16 +17,16 @@ import {
     stopPreCheckOnLeave,
     downloadData,
     downloadGazeComparison
-} from './ui-updated.js?v=20261208-gaze1';
+} from './ui-updated.js?v=20261208-block-calib1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261208-gaze1';
+import { startPreCheck } from './precheck-updated.js?v=20261208-block-calib1';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261208-gaze1';
+} from './tests-updated.js?v=20261208-block-calib1';
 
 import {
     deriveInvitationHubMetrics,
@@ -35,7 +35,7 @@ import {
 } from './protocol-invite-utils.js?v=20260915-1';
 
 import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261208-gaze1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261208-block-calib1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -49,7 +49,7 @@ import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/
 import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { mediaContentRect } from './stimulus-geometry.mjs?v=20261025-1';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';
-import {PARTICIPANT_EYE_PATCH_METHOD,PARTICIPANT_MIXED_GAZE_METHOD} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-gaze1';
+import {PARTICIPANT_EYE_PATCH_METHOD,PARTICIPANT_MIXED_GAZE_METHOD} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-calib1';
 import {
     captureAudioConsent,
     configureAudioConsentUI
@@ -130,8 +130,10 @@ window.downloadData = downloadData;
 
 const gazeComparisonPhases=new Set(['cognitive_stimulus','tracking_test','vpc_familiarization','vpc_pair','visuospatial_drawing']);
 export function handleGazeUpdate(gazeData,comparison=null) {
-    const customDot = document.getElementById('customGazeDot');
     state.runtime.currentGazePrediction = gazeData || null;
+    // Validation reads the in-memory prediction, not the measured gaze series.
+    if (state.runtime.calibrationRecoveryContinuation?.scheduledBlockId) return;
+    const customDot = document.getElementById('customGazeDot');
     const measuring=state.flags.isRecording&&gazeComparisonPhases.has(state.runtime.currentPhase);
     let comparisonViewport, comparisonRect;
     if(comparison&&measuring&&state.runtime.gazeComparison){

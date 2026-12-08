@@ -1248,3 +1248,12 @@ const participantKeypressLabels = {
 Object.entries(participantKeypressLabels).forEach(([locale, text]) => {
     translations[locale].runtime_response_keypress = text;
 });
+
+Object.assign(translations.ru, {
+    block_calibration_title: 'Калибровка взгляда перед заданием',
+    block_calibration_click: 'Посмотрите в центр каждого из девяти красных кругов и нажмите на него один раз. Между точками можно моргать.'
+});
+Object.assign(translations.en, {
+    block_calibration_title: 'Gaze calibration before the task',
+    block_calibration_click: 'Look at the centre of each of the nine red circles and click it once. You can blink between points.'
+});

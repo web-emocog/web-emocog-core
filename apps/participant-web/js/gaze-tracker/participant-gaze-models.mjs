@@ -1,4 +1,4 @@
-import GazeTracker from './GazeTracker.js?v=20261110-integration1';
+import GazeTracker from './GazeTracker.js?v=20261208-block-calib1';
 import {EYE_PATCH_METHOD,eyePatchFeaturesForFrame} from './eye-patch-features.mjs?v=20261107-143';
 import {fitValidationCorrection,assessCorrectionBenchmark,validationMeetsTargetLimits} from './validation-metrics.mjs?v=20261204-capacity1';
 import {createValidationSamplingWindow,validationTargetCoverage} from './validation-sampling.mjs?v=20261204-capacity1';
@@ -56,14 +56,14 @@ export function createParticipantGazeModels({Tracker=GazeTracker, readPatch=eyeP
             }
             for(const f of frames)features.delete(f);
         },
-        fit(viewport,targeted){
+        fit(viewport,targeted,{scheduled=false}={}){
             for(const k of controls){
                 const model=models[k];
                 if(!model)continue;
                 try{
                     model.updateScreenSize(viewport.width,viewport.height);
                     if(k==='eyePatch'&&targeted&&model.isCalibrated())continue;
-                    if(!model.calibrate())reject(k,missedClicks[k]?'insufficient_calibration_features':'calibration_fit_failed');
+                    if(!model.calibrate({scheduled}))reject(k,missedClicks[k]?'insufficient_calibration_features':'calibration_fit_failed');
                 }catch(_){reject(k,'calibration_fit_failed');}
             }
             features=new WeakMap();

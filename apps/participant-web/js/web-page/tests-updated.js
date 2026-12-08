@@ -6,12 +6,12 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261208-gaze1';
-import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261208-gaze1';
-import { stopPreCheck } from './precheck-updated.js?v=20261208-gaze1';
+import { translations } from '../../translations.js?v=20261208-block-calib1';
+import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261208-block-calib1';
+import { stopPreCheck } from './precheck-updated.js?v=20261208-block-calib1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
-import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261208-gaze1';
+import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261208-block-calib1';
 import {
     deriveInvitationHubMetrics,
     definitionForCognitiveRunner,
@@ -23,15 +23,16 @@ import {
     runProtocolTestSequence,
     startTestHub,
     stopHubEmotionPreview
-} from '../gaze-tracker/gaze-tests/index.js?v=20261208-gaze1';
-import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261208-gaze1';
+} from '../gaze-tracker/gaze-tests/index.js?v=20261208-block-calib1';
+import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261208-block-calib1';
 import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS,
-    CORRECTION_POSITIONS, BENCHMARK_POSITIONS, calibrationCapturePolicy, collectCalibrationClick, trainingTargetsNear
-} from '../gaze-tracker/calibration-capture.mjs?v=20261204-capacity1';
+    BLOCK_CALIBRATION_CLICKS, BLOCK_CALIBRATION_POSITIONS, CORRECTION_POSITIONS, BENCHMARK_POSITIONS,
+    calibrationCapturePolicy, collectCalibrationClick, trainingTargetsNear
+} from '../gaze-tracker/calibration-capture.mjs?v=20261208-block-calib1';
 import { calibrationFeedback } from '../gaze-tracker/calibration-feedback.mjs?v=20261110-integration1';
-import { createParticipantGazeModels, predictParticipantFrame, GAZE_MODELS } from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-gaze1';
-import { createGazeComparison } from '../gaze-tracker/gaze-session-comparison.mjs?v=20261208-gaze1';
+import { createParticipantGazeModels, predictParticipantFrame, GAZE_MODELS } from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-calib1';
+import { createGazeComparison } from '../gaze-tracker/gaze-session-comparison.mjs?v=20261208-block-calib1';
 import { calculateValidationMetrics as sharedValidationMetrics,
     fitValidationCorrection, assessCorrectionBenchmark, validationMeetsTargetLimits } from '../gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
 import { createValidationSamplingWindow, validationTargetCoverage } from '../gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
@@ -53,7 +54,7 @@ import {
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261208-gaze1';
+} from '../session-runtime/index.js?v=20261208-block-calib1';
 import {
     setHeadPoseGuideMode,
     setCalibrationGuideTarget,
@@ -374,15 +375,18 @@ function waitForCalibrationIntroduction(options = {}) {
     const t = translations[state.currentLang] || translations.en;
     if (kicker) kicker.textContent = t.calib_progress;
     const targeted = options.targeted === true;
+    const scheduled = options.scheduled === true;
     if (title) {
-        title.textContent = targeted ? t.calib_progress : t.runtime_instruction_title;
+        title.textContent = scheduled ? participantMessage('block_calibration_title')
+            : targeted ? t.calib_progress : t.runtime_instruction_title;
     }
     if (text) {
         text.textContent = options.viewportChanged
             ? calibrationFeedback(state.currentLang, 'viewport_changed')
-            : (targeted ? `${t.qc_failed_full} ${t.calib_click_instruction}` : (t.calibration_intro_body || t.calib_click_instruction));
+            : scheduled ? participantMessage('block_calibration_click')
+            : targeted ? `${t.qc_failed_full} ${t.calib_click_instruction}` : (t.calibration_intro_body || t.calib_click_instruction);
     }
-    button.textContent = targeted || options.viewportChanged ? t.runtime_recalibrate : t.runtime_instruction_action;
+    button.textContent = targeted || scheduled || options.viewportChanged ? t.runtime_recalibrate : t.runtime_instruction_action;
     intro.hidden = false;
     const focusFrame = requestAnimationFrame(() => button.focus());
 
@@ -453,7 +457,7 @@ function calibrationGeometry() {
     return { ...getContentViewport(), dpr: window.devicePixelRatio };
 }
 
-export function runBoundaryRecalibration() {
+export function runBoundaryRecalibration({ scheduledBlockId = null } = {}) {
     if (state.runtime.calibrationRecoveryContinuation) return state.runtime.calibrationRecoveryContinuation.promise;
     const runtime = getSessionRuntime();
     if (runtime?.machine?.currentBlock?.stage === 'trial') return Promise.reject(new Error('calibration_requires_trial_boundary'));
@@ -466,8 +470,9 @@ export function runBoundaryRecalibration() {
     };
     let resolve, reject;
     const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
-    state.runtime.calibrationRecoveryContinuation = { promise, resolve, reject, phase, restoreLayout };
-    void startCalibration({ targetedPositions: [{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 80 }] })
+    state.runtime.calibrationRecoveryContinuation = { promise, resolve, reject, phase, restoreLayout, scheduledBlockId };
+    void startCalibration(scheduledBlockId ? { scheduled: true }
+        : { targetedPositions: [{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 80 }] })
         .then(() => {
             if (state.runtime.currentPhase !== 'calibration' && state.runtime.calibrationRecoveryContinuation?.promise === promise) {
                 delete state.runtime.calibrationRecoveryContinuation;
@@ -493,6 +498,8 @@ async function prepareCalibration(options) {
     if (state.runtime.participantPageExited) return;
     const generation = ++calibrationGeneration;
     calibrationGeometryWatch?.abort();
+    const scheduledBlockId = state.runtime.calibrationRecoveryContinuation?.scheduledBlockId;
+    const scheduled = options.scheduled === true && Boolean(scheduledBlockId);
     const targetedPositions = normalizeCalibrationTargets(options.targetedPositions);
     const targeted = targetedPositions.length > 0
         && state.runtime?.gazeTracker?.isCalibrated?.() === true;
@@ -520,8 +527,10 @@ async function prepareCalibration(options) {
     await state.runtime.localAnalyzer?.pendingFrame?.catch(() => {});
     if (state.runtime.participantPageExited || generation !== calibrationGeneration) return;
     setSessionPhase('calibration', { source: 'startCalibration' });
-    recordSessionEvent(targeted ? 'calibration_targeted_start' : 'calibration_start', {
-        targetCount: targeted ? targetedPositions.length : 25,
+    const plannedEvent = scheduledBlockId ? { blockId: scheduledBlockId, reason: 'scheduled_block_calibration' } : {};
+    recordSessionEvent(targeted || scheduled ? 'calibration_targeted_start' : 'calibration_start', {
+        targetCount: scheduled ? BLOCK_CALIBRATION_POSITIONS.length : targeted ? targetedPositions.length : CALIBRATION_POSITIONS.length,
+        ...plannedEvent,
         repairAttempt: Number(options.repairAttempt) || 0
     });
     clearTaskContext();
@@ -545,7 +554,7 @@ async function prepareCalibration(options) {
         if (state.runtime.participantPageExited) return;
         dbg('qc', 'module:ready:QCMetrics', { resolved: true });
     }
-    if (!targeted) {
+    if (!targeted && !scheduledBlockId) {
         state.runtime.qcMetrics?.stop?.();
         const previousSummary = state.runtime.qcMetrics?.getSummary?.() || state.sessionData.qcSummary;
         state.runtime.qcMetrics = new QCMetrics();
@@ -554,6 +563,7 @@ async function prepareCalibration(options) {
         state.runtime.sessionStartTime = Date.now();
         dbg('qc', 'QCMetrics:instance:created', {});
     }
+    if (scheduledBlockId) state.runtime.qcMetrics?.pauseGazeAvailability?.();
 
     // === ИНИЦИАЛИЗАЦИЯ GAZE TRACKER ===
     if (window.GazeTrackerReady) {
@@ -634,7 +644,7 @@ async function prepareCalibration(options) {
     showCalibrationHeadPoseGuide(true);
     const instructionPanel = instructionText?.closest('.calib-instruction');
     if (instructionPanel) instructionPanel.style.display = 'none';
-    const acknowledged = await waitForCalibrationIntroduction({ targeted, viewportChanged: options.viewportChanged === true });
+    const acknowledged = await waitForCalibrationIntroduction({ targeted, scheduled, viewportChanged: options.viewportChanged === true });
     if (!acknowledged || state.runtime.participantPageExited || generation !== calibrationGeneration
         || state.runtime.currentPhase !== 'calibration' || !calibScreen.classList.contains('active')) return;
     if (instructionPanel) instructionPanel.style.display = '';
@@ -694,17 +704,17 @@ async function prepareCalibration(options) {
     }
     ownerTracker.updateScreenSize(contentViewport.width, contentViewport.height);
 
-    instructionText.innerText = translations[state.currentLang].calib_click_instruction;
+    const clickInstruction = scheduled ? participantMessage('block_calibration_click') : translations[state.currentLang].calib_click_instruction;
+    instructionText.innerText = clickInstruction;
 
-    const fullCalibrationPositions = CALIBRATION_POSITIONS;
-    const positions = targeted ? targetedPositions : fullCalibrationPositions;
+    const positions = scheduled ? BLOCK_CALIBRATION_POSITIONS : targeted ? targetedPositions : CALIBRATION_POSITIONS;
     const gazeModels=state.runtime.gazeModels;
     gazeModels?.open(targeted,contentViewport);
     
     const video = document.getElementById('precheckVideo');
     let i = 0;
-    const CLICKS_PER_POINT = targeted ? 3 : CALIBRATION_CLICKS;
-    const calibrationBuildTag = targeted
+    const CLICKS_PER_POINT = scheduled ? BLOCK_CALIBRATION_CLICKS : targeted ? 3 : CALIBRATION_CLICKS;
+    const calibrationBuildTag = scheduled ? 'calib-block-grid-3x3-v1' : targeted
         ? 'calib-targeted-repair-v2-click-capture'
         : 'calib-grid-5x5-v4-click-capture';
     window.__gazeCalibrationDebug = {
@@ -778,8 +788,7 @@ async function prepareCalibration(options) {
         progressText.innerText = `${translations[state.currentLang].calib_progress} ${i + 1} ${translations[state.currentLang].point_of} ${positions.length} (${clicksOnCurrentPoint}/${CLICKS_PER_POINT})`;
     };
 
-    // Обработчик клика на точку для калибровки
-    // Два клика на точку; свежая серия открытых глаз с прежними pose limits.
+    // Every click still captures a fresh series with open eyes and the same pose limits.
     const handleCalibClick = async () => {
         if (state.runtime.participantPageExited) return;
         if (clickPending || document.hidden || !ownsCalibration() || geometryWatch.signal.aborted) return;
@@ -849,7 +858,7 @@ async function prepareCalibration(options) {
         clicksOnCurrentPoint++;
         if (captureStatus) captureStatus.hidden = true;
         if (recoveryButton) recoveryButton.hidden = true;
-        instructionText.innerText = translations[state.currentLang].calib_click_instruction;
+        instructionText.innerText = clickInstruction;
         
         if (clicksOnCurrentPoint >= CLICKS_PER_POINT) {
             // Все клики на текущей точке собраны — переходим к следующей
@@ -859,16 +868,17 @@ async function prepareCalibration(options) {
         
         if (i >= positions.length) {
             // Калибровка завершена
-            recordSessionEvent(targeted ? 'calibration_targeted_complete' : 'calibration_complete', {
+            recordSessionEvent(targeted || scheduled ? 'calibration_targeted_complete' : 'calibration_complete', {
                 calibrationPointCount: positions.length,
                 clicksPerPoint: CLICKS_PER_POINT,
+                ...plannedEvent,
                 repairAttempt: Number(options.repairAttempt) || 0
             });
             
             // === GAZE: Обучаем модель ===
             if (state.runtime.gazeTracker) {
-                const calibrated = state.runtime.gazeTracker.calibrate();
-                gazeModels?.fit(contentViewport,targeted);
+                const calibrated = state.runtime.gazeTracker.calibrate({ scheduled });
+                gazeModels?.fit(contentViewport,targeted,{ scheduled });
                 dbg('gaze', 'calibration:completed', { calibrated: !!calibrated });
             }
             
@@ -1457,8 +1467,8 @@ export function startGazeValidation() {
             calibScreen.classList.remove('active');
             showCalibrationHeadPoseGuide(false);
             state.runtime.validationRepairAttempt = 0;
-            state.runtime.qcMetrics?.resetGazeAvailability?.();
             const recovery = state.runtime.calibrationRecoveryContinuation;
+            if (!recovery?.scheduledBlockId) state.runtime.qcMetrics?.resetGazeAvailability?.();
             if (recovery) {
                 delete state.runtime.calibrationRecoveryContinuation;
                 recovery.restoreLayout?.();
@@ -1481,7 +1491,7 @@ export function startGazeValidation() {
                 if (validationResult) validationResult.hidden = true;
                 const nextRepairAttempt = (Number(state.runtime.validationRepairAttempt) || 0) + 1;
                 state.runtime.validationRepairAttempt = nextRepairAttempt;
-                startCalibration(!validationPassed && worstTargets.length
+                startCalibration(!state.runtime.calibrationRecoveryContinuation?.scheduledBlockId && !validationPassed && worstTargets.length
                     ? { targetedPositions: trainingTargetsNear(worstTargets), repairAttempt: nextRepairAttempt }
                     : {});
             };

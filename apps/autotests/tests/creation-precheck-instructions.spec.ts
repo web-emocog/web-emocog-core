@@ -126,7 +126,7 @@ test('precheck overlay follows the mirrored letterbox and the real gate accepts 
     shared.runtime.precheckData = frame;
     shared.runtime.successFrames = 1000;
     shared.indicatorsStatus = { illumination: 'passed', face: 'passed', pose: 'passed', visibility: 'passed' };
-    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261208-gaze1', location.href).href);
+    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261208-block-calib1', location.href).href);
     precheck.checkAllIndicators();
     return { translations, status: canvas.dataset.precheckStatus, pass: shared.sessionData.precheck.pass_fail };
   });
