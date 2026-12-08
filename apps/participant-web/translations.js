@@ -76,6 +76,7 @@ export const translations = {
         qc_passed: "✅ Условия регистрации прошли QC",
         label_secure_sender: "Включить дополнительную защищенную отправку (security2 sender)",
         btn_download: "📥 Скачать JSON",
+        btn_download_gaze_comparison: "Скачать JSON сравнения gaze on target",
         btn_restart: "Начать заново",
         // pre-check
         label_light: "Освещение",
@@ -355,6 +356,7 @@ export const translations = {
         qc_passed: "✅ Recording conditions passed QC",
         label_secure_sender: "Enable additional secure upload (security2 sender)",
         btn_download: "📥 Download JSON",
+        btn_download_gaze_comparison: "Download gaze on target comparison JSON",
         btn_restart: "Start Over",
         // pre-check
         label_light: "Lighting",

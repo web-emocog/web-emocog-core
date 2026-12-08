@@ -309,8 +309,10 @@ describe('gaze signal semantics', () => {
       path.join(participantRoot, 'session-runtime/frame-pipeline.js'),
       'utf8'
     );
-    assert.match(pipeline, /timestamp:\s*frame\.timestamp/);
-    assert.match(pipeline, /wallTimestamp:\s*frame\.wallTimestamp/);
+    assert.match(pipeline, /predictParticipantFrame\(this\.state\.runtime,\s*frame,/);
+    const sharedPredictor = fs.readFileSync(path.join(participantRoot, 'gaze-tracker/participant-gaze-models.mjs'), 'utf8');
+    assert.match(sharedPredictor, /timestamp:\s*frame\.timestamp/);
+    assert.match(sharedPredictor, /wallTimestamp:\s*frame\.wallTimestamp/);
   });
 
   it('separates whole-session blink metrics from post-calibration scope', async () => {

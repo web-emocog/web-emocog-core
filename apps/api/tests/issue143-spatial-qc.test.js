@@ -84,6 +84,10 @@ test('new feature-method provenance survives aggregate compaction without raw fa
   const errors = validateSessionFeaturePayload(payload);
   assert.equal(errors.some(error => error.path === '/meta/tech/gazeFeatureMethod'), false);
   assert.equal(errors.some(error => error.path === '/meta/tech/gazeQcSignalMethod'), false);
+  for (const method of ['eye_patch_ridge.v1', 'mixed_session_gaze.v1']) {
+    payload.meta.tech.gazeFeatureMethod = method;
+    assert.equal(validateSessionFeaturePayload(payload).some(error => error.path === '/meta/tech/gazeFeatureMethod'), false);
+  }
   for (const invalid of [null, false, {}, [], 'unknown', 'corner_width_iris.experimental.v1',
     'camera_pixel_quadratic.experimental.v1', 'normalized_linear.experimental.v1', 'camera_pixel_linear.experimental.v1',
     'normalized_axis_mixed.experimental.v1', 'camera_pixel_axis_mixed.experimental.v1', 'normalized_quadratic.experimental.v1',

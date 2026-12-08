@@ -220,6 +220,8 @@ function gazeFixture() {
   const context = vm.createContext({ console, state, Date, performance: { now: () => 1 },
     document: { getElementById: () => video }, window: { handleGazeUpdate() { updates++; } },
     ANALYSIS_LOOP: { targetIntervalMs: 33, sameFrameRetryMs: 8, segmenterStride: 1 },
+    getContentViewport: () => ({ width: 640, height: 480 }),
+    predictParticipantFrame: runtime => ({ prediction: runtime.gazeTracker.predict(), comparison: null }),
     isContinuousSessionAnalysisRunning: () => continuous, extractEyeSignalSample: () => null,
     setTimeout(fn) { timers.set(++sequence, fn); return sequence; }, clearTimeout: id => timers.delete(id) });
   const subject = load('gaze-tracker/gaze-tests/common/analysis-loop.js', context,

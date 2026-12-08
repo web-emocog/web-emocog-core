@@ -7,8 +7,8 @@ import {
 import { SessionStateMachine } from './session-state-machine.mjs';
 import { SessionCheckpointStore, CheckpointConflictError, matchesCheckpointInvitation } from './checkpoint-store.mjs?v=20261110-integration1';
 import { LongSessionContinuity } from './long-session-continuity.mjs';
-import { SessionRuntimeUI } from './runtime-ui.js?v=20261204-capacity1';
-import { SessionFramePipeline } from './frame-pipeline.js?v=20261204-capacity1';
+import { SessionRuntimeUI } from './runtime-ui.js?v=20261208-gaze1';
+import { SessionFramePipeline } from './frame-pipeline.js?v=20261208-gaze1';
 import { prepareNeutralCalibration } from './neutral-calibration-ui.js';
 import { ensureMeasurementStart } from './measurement-clock.mjs';
 import { resolveSessionFeatureFlags } from './feature-flags.mjs?v=20261110-integration1';
@@ -173,6 +173,7 @@ class ParticipantSessionRuntime {
             const resumeInterruptedFinish = restored.machineSnapshot.state === SESSION_STATES.FINISHING
                 || (restored.sessionData.experimentMeta?.protocolProgress?.status === 'ready_to_finish' && !restored.machineSnapshot.currentBlock);
             replaceObject(state.sessionData, restored.sessionData);
+            state.runtime.gazeComparisonResumed=true;
             this.restorePhysiologyIntervals();
             this.protocolRecoveryPending = true;
             this.restoredProtocolProgress = state.sessionData.experimentMeta?.protocolProgress || null;
@@ -254,7 +255,7 @@ class ParticipantSessionRuntime {
             this.finalRetryTimer = null;
             this.finalRetryListener = null;
             if (this.pageExited) return;
-            import('../web-page/tests-updated.js?v=20261204-capacity1')
+            import('../web-page/tests-updated.js?v=20261208-gaze1')
                 .then(module => this.pageExited ? null : module.finishSession())
                 .catch(error => console.warn('[SessionRuntime] final upload retry failed:', error));
         };
@@ -507,7 +508,7 @@ class ParticipantSessionRuntime {
             if (!(await this.saveCheckpoint())) throw new Error('calibration_checkpoint_unavailable');
             await this.ui.showCalibrationRecovery();
             if (this.pageExited || state.runtime.participantPageExited) throw new Error('calibration_recovery_cancelled');
-            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261204-capacity1');
+            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261208-gaze1');
             if (await runBoundaryRecalibration() !== true) throw new Error('calibration_recovery_incomplete');
             state.sessionData.calibrationRecovery = { ...state.sessionData.calibrationRecovery, pending: false,
                 completedAt: Date.now() };

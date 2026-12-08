@@ -6,14 +6,15 @@
  */
 import { participantDebug as dbg, participantDebugError as dbgErr } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
 import { state, recordSessionEvent } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261204-capacity1';
-import { stopPreCheck, resetIndicatorsToWaiting, checkAllIndicators } from './precheck-updated.js?v=20261204-capacity1';
+import { translations } from '../../translations.js?v=20261208-gaze1';
+import { stopPreCheck, resetIndicatorsToWaiting, checkAllIndicators } from './precheck-updated.js?v=20261208-gaze1';
 import { measureRenderFPS } from './camera.js?v=20261104-4';
 import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261204-capacity1';
 import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
 import { getParticipantShell } from './protocol-invite-utils.js?v=20260915-1';
 import { primeParticipantSession } from '../session-runtime/ingest-transport.mjs?v=20261204-capacity1';
 import { persistenceErrorCode, persistenceMessage } from '../session-runtime/persistence-ui.mjs?v=20261204-capacity1';
+import { gazeComparisonFilename } from '../gaze-tracker/gaze-session-comparison.mjs?v=20261208-gaze1';
 
 const MVP_STEP = {
     INTRO: 1,
@@ -75,7 +76,7 @@ async function maybeStartInvitationSessionAfterShell() {
     if (!shell || !isInvitationSession()) return false;
     if (shell.precheck || shell.calibration) return false;
     try {
-        const mod = await import('./tests-updated.js?v=20261204-capacity1');
+        const mod = await import('./tests-updated.js?v=20261208-gaze1');
         if (typeof mod.continueInvitationSessionAfterShell === 'function') {
             return (await mod.continueInvitationSessionAfterShell()) !== false;
         }
@@ -228,6 +229,8 @@ export function nextStep(stepNumber) {
     } else {
         dbgErr('ui', 'step:change:invalid', { resolved: targetStep, missingId: 'step' + targetStep });
     }
+    const gazeDownload=document.getElementById('downloadGazeComparisonBtn');
+    if(gazeDownload)gazeDownload.hidden=nextEl?.id!=='step7'||!completedGazeComparison();
 
     if (targetStep === MVP_STEP.SESSION) {
         void maybeStartInvitationSessionAfterShell();
@@ -927,3 +930,30 @@ export function downloadData(status = document.getElementById('downloadResultSta
 }
 
 window.downloadData = downloadData;
+
+function completedGazeComparison(){
+    const report=state.runtime.gazeComparisonReport;
+    return report&&state.sessionData.lifecycle?.status==='completed'&&report.sessionId===state.sessionData.ids?.session&&
+        report.participantId===state.sessionData.ids?.participant?report:null;
+}
+
+export function downloadGazeComparison(status=document.getElementById('downloadResultStatus')){
+    const report=completedGazeComparison(), filename=gazeComparisonFilename(report);
+    if(!filename)return;
+    let url, anchor;
+    if(status){status.hidden=true;status.textContent='';}
+    try{
+        url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+        anchor=document.createElement('a');
+        anchor.href=url;anchor.download=filename;anchor.hidden=true;
+        document.body.appendChild(anchor);anchor.click();
+    }catch(_){
+        if(status){
+            status.hidden=false;status.textContent=participantText('Не удалось скачать сравнение. Попробуйте ещё раз.',
+                'Could not download the comparison. Try again.');
+        }
+    }finally{
+        anchor?.remove();
+        if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+}

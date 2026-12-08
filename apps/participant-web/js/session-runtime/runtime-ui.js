@@ -1,6 +1,6 @@
 import { ERROR_KINDS, SESSION_STATES } from './contracts.mjs';
 import { setHeadPoseGuideMode } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
-import { translations } from '../../translations.js?v=20261204-capacity1';
+import { translations } from '../../translations.js?v=20261208-gaze1';
 
 const POLICY_TEXT = {
     ru: {

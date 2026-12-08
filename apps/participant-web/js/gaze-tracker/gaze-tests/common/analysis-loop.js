@@ -1,7 +1,9 @@
 import { state } from '../../../web-page/state.js?v=20261025-1';
 import { extractEyeSignalSample } from '../../../web-page/eye-signal.js';
 import { ANALYSIS_LOOP } from '../constants.js?v=20261106-metrics1';
-import { isContinuousSessionAnalysisRunning } from '../../../session-runtime/index.js?v=20261204-capacity1';
+import { isContinuousSessionAnalysisRunning } from '../../../session-runtime/index.js?v=20261208-gaze1';
+import {predictParticipantFrame} from '../../participant-gaze-models.mjs?v=20261208-gaze1';
+import {getContentViewport} from '../../viewport-coordinates.mjs';
 
 function getVideoTime(videoElement) {
     if (!videoElement || videoElement.readyState < 2) return -1;
@@ -81,10 +83,10 @@ async function runTick(run) {
             precheckResult &&
             precheckResult.landmarks
         ) {
-            const gaze = state.runtime.gazeTracker.predict(precheckResult.landmarks);
-            if (gaze && window.handleGazeUpdate) {
-                window.handleGazeUpdate(gaze);
-            }
+            const {prediction,comparison}=predictParticipantFrame(state.runtime,precheckResult,getContentViewport(),{
+                blocked:state.runtime.sessionRuntime?.requiresGazeCalibration?.()===true,
+            });
+            window.handleGazeUpdate?.(prediction,comparison);
         }
 
         const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
@@ -170,6 +172,7 @@ export function stopGazeTestsAnalysisLoop() {
         if (state.runtime.gazeTracker && typeof state.runtime.gazeTracker.resetSmoothingState === 'function') {
             state.runtime.gazeTracker.resetSmoothingState();
         }
+        state.runtime.gazeModels?.resetSmoothing();
         state.runtime.currentGaze = { x: null, y: null };
     }
 }
