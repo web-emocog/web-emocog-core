@@ -50,6 +50,20 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
     r.startContinuousModules = async () => true;
     r.isAnalysisRunning = () => true;
     s.runtime.localAnalyzer = {};
+    if (type === 'passive') {
+      // The incumbent sees the same held-out capture stamps as the new oracle.
+      // Use a perfect incumbent so a tie cannot replace the active calibration.
+      const { getContentViewport } = await import(new URL('js/gaze-tracker/viewport-coordinates.mjs', location.href).href);
+      s.runtime.acceptedGazeGeometry = { ...getContentViewport(), dpr: devicePixelRatio };
+      w.previousTracker = s.runtime.gazeTracker = {
+        isCalibrated: () => true, updateScreenSize() {}, resetSmoothingState() {}, reset() { w.incumbentDisposed = true; },
+        predict(_landmarks: unknown, { timestamp }: { timestamp: number }) {
+          const rect = document.getElementById('fullscreenCalibPoint')!.getBoundingClientRect();
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          return { rawX: x, rawY: y, correctedX: x, correctedY: y, frameTimestamp: timestamp, valid: true };
+        },
+      };
+    }
     w.qcPaused = 0;
     w.qcReset = 0;
     s.runtime.qcMetrics = {
@@ -69,7 +83,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000, action: 'Space' }] }],
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261208-block-calib1', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261208-block-choice1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   }, { landmarks: landmarksForGaze(0, 0), type });
   const start = page.locator('#cogStartBtn');
@@ -109,30 +123,45 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
   await page.evaluate(() => {
     const w = window as any, s = w.__WECOG_STATE__;
     clearInterval(w.captureTimer);
+    w.challengerTracker = s.runtime.gazeTracker;
     // Synthetic validation oracle for sequencing only, not a test of accuracy.
-    Object.defineProperty(s.runtime, 'currentGazePrediction', { configurable: true, get() {
+    Object.defineProperty(s.runtime, 'currentGazePrediction', { configurable: true, set() {}, get() {
       const rect = document.getElementById('fullscreenCalibPoint')!.getBoundingClientRect();
       const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
       const stamp = Math.floor(performance.now() / 67) * 67;
       return { rawX: x, rawY: y, correctedX: x, correctedY: y,
         frameTimestamp: stamp, timestamp: Date.now() - (performance.now() - stamp), valid: true };
     } });
+    if (w.previousTracker) w.previousCaptureTimer = setInterval(() => {
+      const stamp = Math.floor(performance.now() / 67) * 67;
+      s.runtime.observePreviousCalibrationFrame?.({ timestamp: stamp, landmarks: [] },
+        {width: innerWidth, height: innerHeight});
+    }, 67);
     document.getElementById('validationIntroStartBtn')!.click();
   });
   await page.clock.runFor(46000);
+  const validation = await page.evaluate(() => {
+    const result = (window as any).__WECOG_STATE__.sessionData.gazeValidation;
+    return { passed: result?.passed, coverage: result?.coverage, technicalError: result?.technicalError };
+  });
+  expect(validation, JSON.stringify(validation)).toMatchObject({ passed: true });
   await expect(page.locator('#continueAfterValidationBtn')).toBeVisible();
   await page.locator('#continueAfterValidationBtn').evaluate((button: HTMLElement) => button.click());
   await page.clock.runFor(100);
   const after = await page.evaluate(async () => {
     const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
+    clearInterval(w.previousCaptureTimer);
     const skipped = await r.ensureGazeCalibration({ scheduledBlock: { id: 'view', type: 'cognitive_task' } });
     const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261204-capacity1', location.href).href);
     return { done: s.sessionData.completedBlockGazeCalibrations, reset: w.qcReset, block: r.getCurrentBlock()?.blockId,
       skipped, phase: s.runtime.currentPhase,
+      incumbentKept: !!w.previousTracker && !w.incumbentDisposed && s.runtime.gazeTracker === w.previousTracker,
+      challengerDisposed: !w.challengerTracker.isCalibrated(), observerReleased: !s.runtime.observePreviousCalibrationFrame,
       extraWireField: 'completedBlockGazeCalibrations' in buildAggregatesPayload(s.sessionData, { forIngest: true }) };
   });
   expect(after).toEqual({ done: ['view'], reset: 0, block: 'view', skipped: true,
-    phase: 'cognitive_stimulus', extraWireField: false });
+    phase: 'cognitive_stimulus', extraWireField: false, incumbentKept: type === 'passive',
+    challengerDisposed: type === 'passive', observerReleased: true });
 });
 
 test('scheduled calibration does not add a gate to non-task blocks or old protocols', async ({ page }) => {

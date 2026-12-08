@@ -7,11 +7,11 @@ import {
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
 import { translations } from '../../translations.js?v=20261208-block-calib1';
-import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261208-block-calib1';
+import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261208-block-choice1';
 import { stopPreCheck } from './precheck-updated.js?v=20261208-block-calib1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
-import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261208-block-calib1';
+import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261208-block-choice1';
 import {
     deriveInvitationHubMetrics,
     definitionForCognitiveRunner,
@@ -23,16 +23,16 @@ import {
     runProtocolTestSequence,
     startTestHub,
     stopHubEmotionPreview
-} from '../gaze-tracker/gaze-tests/index.js?v=20261208-block-calib1';
-import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261208-block-calib1';
+} from '../gaze-tracker/gaze-tests/index.js?v=20261208-block-choice1';
+import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261208-block-choice1';
 import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS,
     BLOCK_CALIBRATION_CLICKS, BLOCK_CALIBRATION_POSITIONS, CORRECTION_POSITIONS, BENCHMARK_POSITIONS,
     calibrationCapturePolicy, collectCalibrationClick, trainingTargetsNear
 } from '../gaze-tracker/calibration-capture.mjs?v=20261208-block-calib1';
 import { calibrationFeedback } from '../gaze-tracker/calibration-feedback.mjs?v=20261110-integration1';
-import { createParticipantGazeModels, predictParticipantFrame, GAZE_MODELS } from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-calib1';
-import { createGazeComparison } from '../gaze-tracker/gaze-session-comparison.mjs?v=20261208-block-calib1';
+import { chooseBlockCalibration, createParticipantGazeModels, predictParticipantFrame, GAZE_MODELS } from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
+import { createGazeComparison } from '../gaze-tracker/gaze-session-comparison.mjs?v=20261208-block-choice1';
 import { calculateValidationMetrics as sharedValidationMetrics,
     fitValidationCorrection, assessCorrectionBenchmark, validationMeetsTargetLimits } from '../gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
 import { createValidationSamplingWindow, validationTargetCoverage } from '../gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
@@ -54,7 +54,7 @@ import {
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261208-block-calib1';
+} from '../session-runtime/index.js?v=20261208-block-choice1';
 import {
     setHeadPoseGuideMode,
     setCalibrationGuideTarget,
@@ -457,6 +457,41 @@ function calibrationGeometry() {
     return { ...getContentViewport(), dpr: window.devicePixelRatio };
 }
 
+function startCalibrationChallenger(recovery) {
+    if (recovery.challengerPending) {
+        state.runtime.gazeTracker?.reset();
+        state.runtime.gazeModels?.dispose();
+    } else {
+        const {gazeTracker,gazeModels,acceptedGazeGeometry}=state.runtime;
+        if (acceptedGazeGeometry&&(gazeModels?.hasValidatedPrimary()??gazeTracker?.isCalibrated?.())) {
+            recovery.previousCalibration={gazeTracker,gazeModels,geometry:acceptedGazeGeometry};
+        }
+    }
+    state.runtime.gazeModels=null;
+    recovery.challengerPending=true;
+}
+
+function settleCalibrationChallenger(recovery, winner) {
+    if(!recovery?.challengerPending)return;
+    const previous=recovery.previousCalibration;
+    if(winner!=='new'){
+        state.runtime.gazeTracker?.reset();
+        state.runtime.gazeModels?.dispose();
+        state.runtime.gazeTracker=winner==='current'?previous?.gazeTracker??null:null;
+        state.runtime.gazeModels=winner==='current'?previous?.gazeModels??null:null;
+    }
+    if(winner!=='current'){
+        previous?.gazeTracker?.reset();
+        previous?.gazeModels?.dispose();
+    }else{
+        previous?.gazeTracker?.resetSmoothingState();
+        previous?.gazeModels?.resetSmoothing();
+    }
+    recovery.previousCalibration=null;
+    recovery.challengerPending=false;
+    state.runtime.currentGazePrediction=null;
+}
+
 export function runBoundaryRecalibration({ scheduledBlockId = null } = {}) {
     if (state.runtime.calibrationRecoveryContinuation) return state.runtime.calibrationRecoveryContinuation.promise;
     const runtime = getSessionRuntime();
@@ -475,11 +510,15 @@ export function runBoundaryRecalibration({ scheduledBlockId = null } = {}) {
         : { targetedPositions: [{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 80 }] })
         .then(() => {
             if (state.runtime.currentPhase !== 'calibration' && state.runtime.calibrationRecoveryContinuation?.promise === promise) {
+                settleCalibrationChallenger(state.runtime.calibrationRecoveryContinuation,'current');
                 delete state.runtime.calibrationRecoveryContinuation;
                 reject(new Error('calibration_recovery_not_started'));
             }
         }, () => {
-            if (state.runtime.calibrationRecoveryContinuation?.promise === promise) delete state.runtime.calibrationRecoveryContinuation;
+            if (state.runtime.calibrationRecoveryContinuation?.promise === promise) {
+                settleCalibrationChallenger(state.runtime.calibrationRecoveryContinuation,'current');
+                delete state.runtime.calibrationRecoveryContinuation;
+            }
             reject(new Error('calibration_recovery_not_started'));
         });
     return promise;
@@ -498,7 +537,8 @@ async function prepareCalibration(options) {
     if (state.runtime.participantPageExited) return;
     const generation = ++calibrationGeneration;
     calibrationGeometryWatch?.abort();
-    const scheduledBlockId = state.runtime.calibrationRecoveryContinuation?.scheduledBlockId;
+    const recovery = state.runtime.calibrationRecoveryContinuation;
+    const scheduledBlockId = recovery?.scheduledBlockId;
     const scheduled = options.scheduled === true && Boolean(scheduledBlockId);
     const targetedPositions = normalizeCalibrationTargets(options.targetedPositions);
     const targeted = targetedPositions.length > 0
@@ -572,6 +612,7 @@ async function prepareCalibration(options) {
         dbg('gaze', 'module:ready:GazeTracker', { resolved: true });
     }
     if (!targeted) {
+        if(scheduledBlockId)startCalibrationChallenger(recovery);
         state.runtime.gazeTracker = new GazeTracker({
             onGazeUpdate: (gazeData) => {
                 if (window.handleGazeUpdate) {
@@ -587,13 +628,13 @@ async function prepareCalibration(options) {
         if(state.runtime.gazeComparisonSessionId!==state.sessionData.ids.session){
             state.runtime.gazeModels?.dispose();
             state.runtime.gazeComparisonSessionId=state.sessionData.ids.session;
-            state.runtime.gazeModels=createParticipantGazeModels();
             state.runtime.gazeComparison=createGazeComparison({definition:state.runtime.invitationProtocolDefinition,
                 participantId:state.sessionData.ids.participant,sessionId:state.sessionData.ids.session,
                 resumed:state.runtime.gazeComparisonResumed===true});
             state.runtime.gazeComparisonReport=null;
             state.runtime.recordedPrimaryGazeMethod=state.runtime.gazeComparisonResumed?state.sessionData.tech?.gazeFeatureMethod??null:null;
         }
+        state.runtime.gazeModels??=createParticipantGazeModels();
     }
 
     // Скрываем pre-check интерфейс
@@ -962,6 +1003,21 @@ export function startGazeValidation() {
     });
     
     const validationViewport = getContentViewport();
+    const geometry = calibrationGeometry();
+    const challenge = state.runtime.calibrationRecoveryContinuation;
+    const previous = challenge?.previousCalibration;
+    const canCompare = previous && Object.keys(geometry).every(key=>previous.geometry[key]===geometry[key]);
+    let previousPoint = null, previousPrediction = null;
+    const previousPoints = [];
+    const observePrevious = (frame,viewport) => {
+        if(!previousPoint)return;
+        const {gazeTracker,gazeModels}=previous;
+        try {
+            previousPrediction=gazeModels?gazeModels.predictPrimary(frame,viewport,gazeTracker):
+                predictParticipantFrame(previous,frame,viewport).prediction;
+        } catch (_) { previousPrediction=null; }
+    };
+    if(canCompare)state.runtime.observePreviousCalibrationFrame=observePrevious;
     const gazeModels=state.runtime.gazeModels;
     gazeModels?.startValidation();
     const screenW = validationViewport.width;
@@ -1009,6 +1065,9 @@ export function startGazeValidation() {
         state.runtime.validationSamplingInterval = null;
         samplingInterval = samplingDelayTimeout = null;
         stopValidationPredictionLoop();
+        if(state.runtime.observePreviousCalibrationFrame===observePrevious)state.runtime.observePreviousCalibrationFrame=null;
+        previousPrediction=null;
+        previousPoint=null;
         state.runtime.stopValidationSampling = null;
     }
     state.runtime.stopValidationSampling = stopValidationSampling;
@@ -1106,9 +1165,19 @@ export function startGazeValidation() {
             };
             const samplingWindow = createValidationSamplingWindow(windowStart);
             gazeModels?.openPoint(validationStage,currentPoint,targetX,targetY,windowStart);
+            if(canCompare&&validationStage==='benchmark'){
+                previousPrediction=null;
+                previousPoint={pointIndex:currentPoint,targetX,targetY,samples:[],clock:createValidationSamplingWindow(windowStart)};
+            }
             // Начинаем сбор семплов
             samplingInterval = setInterval(() => {
                 gazeModels?.poll();
+                if(previousPoint&&previousPrediction?.valid===true&&
+                    [previousPrediction.correctedX,previousPrediction.correctedY].every(Number.isFinite)&&previousPoint.clock.accept(previousPrediction)){
+                    previousPoint.samples.push({gazeX:previousPrediction.correctedX,gazeY:previousPrediction.correctedY,
+                        rawX:previousPrediction.rawX,rawY:previousPrediction.rawY,
+                        targetX,targetY,frameTimestamp:previousPrediction.frameTimestamp});
+                }
                 const prediction = state.runtime.currentGazePrediction;
                 const signalX = validationStage === 'correction'
                     ? prediction?.rawX
@@ -1159,6 +1228,11 @@ export function startGazeValidation() {
                         timestamp: Date.now()
                     });
                     gazeModels?.closePoint();
+                    if(previousPoint){
+                        const {clock,...data}=previousPoint;
+                        previousPoints.push({...data,sampling:clock.summary()});
+                        previousPoint=null;previousPrediction=null;
+                    }
                     
                     currentPoint++;
                     showNextPoint();
@@ -1244,9 +1318,15 @@ export function startGazeValidation() {
 
     function finishValidationSafely() {
         try {
+            if(challenge?.challengerPending){
+                const currentGeometry=calibrationGeometry();
+                if(Object.keys(geometry).some(key=>geometry[key]!==currentGeometry[key]))throw new Error('calibration_viewport_changed');
+            }
             finishValidation();
         } catch (error) {
             stopValidationSampling();
+            settleCalibrationChallenger(challenge,'current');
+            previousPoints.length=0;
             state.runtime.gazeTracker?.clearPostCalibrationCorrection?.();
 
             const technicalError = error?.message || String(error);
@@ -1254,8 +1334,8 @@ export function startGazeValidation() {
                 timestamp: Date.now(),
                 coordinateSpace: 'content_viewport',
                 targetBlindPrediction: true,
-                correctionSet: correctionStageResult,
-                benchmarkPoints: state.runtime.validationBenchmarkPoints,
+                ...(!challenge?.scheduledBlockId?{correctionSet:correctionStageResult,
+                    benchmarkPoints:state.runtime.validationBenchmarkPoints}:{}),
                 points: [],
                 metrics: null,
                 postCalibrationCorrection: {
@@ -1266,6 +1346,12 @@ export function startGazeValidation() {
                 passed: false,
                 technicalError
             };
+            if(challenge?.scheduledBlockId){
+                state.runtime.validationPoints=[];
+                state.runtime.validationBenchmarkPoints=[];
+                correctionStageResult=null;
+                currentSamples=[];
+            }
             recordSessionEvent('validation_calculation_failed', {
                 category: 'technical',
                 severity: 'error',
@@ -1383,9 +1469,10 @@ export function startGazeValidation() {
                 coverage.complete
                 && validationMeetsTargetLimits(selectedPoints, validationViewport)
         };
+        let comparisonSummary=null;
         if(gazeModels){
             const c=gazeModels.finishValidation(state.sessionData.gazeValidation,validationViewport,minimums);
-            state.runtime.gazeComparison?.calibration(c);
+            comparisonSummary=c;
             if(c.primary==='eyePatch'){
                 state.sessionData.gazeValidation={...c.primaryValidation,timestamp:Date.now()};
                 ({points:selectedPoints,metrics,coverage,postCalibrationCorrection}=c.primaryValidation);
@@ -1393,6 +1480,41 @@ export function startGazeValidation() {
             state.sessionData.tech??={};
             state.sessionData.tech.gazeFeatureMethod=state.runtime.recordedPrimaryGazeMethod??GAZE_MODELS[c.primary];
         }
+        if(challenge?.challengerPending){
+            const challenger=state.sessionData.gazeValidation;
+            const decision=chooseBlockCalibration(previousPoints,challenger,validationViewport,minimums);
+            if(decision.winner==='current'){
+                const status=previous.gazeModels?.status()??{primary:'baseline',fallbackReason:null};
+                const {points,metrics:currentMetrics,coverage:currentCoverage,passed}=decision.current;
+                postCalibrationCorrection={applied:status.models?.[status.primary]?.correctionApplied===true};
+                selectedPoints=points;metrics=currentMetrics;coverage=currentCoverage;
+                state.sessionData.gazeValidation={passed,metrics,rawMetrics:decision.current.rawMetrics,coverage,postCalibrationCorrection,
+                    timestamp:Date.now(),coordinateSpace:'content_viewport',targetBlindPrediction:true,points};
+                state.sessionData.tech??={};
+                state.sessionData.tech.gazeFeatureMethod=state.runtime.recordedPrimaryGazeMethod??GAZE_MODELS[status.primary];
+                comparisonSummary={primary:status.primary,fallbackReason:status.fallbackReason,models:{
+                    [status.primary]:{passed,coverageComplete:coverage.complete,reason:null,accuracyPx:metrics.accuracyPx,
+                        precisionPx:metrics.precisionPx,correctionApplied:postCalibrationCorrection.applied},
+                }};
+            }else if(!decision.winner){
+                // Keep only the failure summary for the retry screen.
+                const {passed,metrics,rawMetrics,coverage,postCalibrationCorrection}=challenger;
+                state.sessionData.gazeValidation={passed,metrics,rawMetrics,coverage,postCalibrationCorrection};
+                comparisonSummary=null;
+            }
+            settleCalibrationChallenger(challenge,decision.winner);
+            if(comparisonSummary)comparisonSummary={...comparisonSummary,blockCalibration:{
+                blockId:challenge.scheduledBlockId,selected:decision.winner,
+                reason:!previous?'no_current_calibration':!canCompare?'current_geometry_changed':decision.reason,
+            }};
+            previousPoints.length=0;
+            state.runtime.validationPoints=[];
+            state.runtime.validationBenchmarkPoints=[];
+            correctionStageResult=null;
+            currentSamples=[];
+        }
+        if(comparisonSummary)state.runtime.gazeComparison?.calibration(comparisonSummary);
+        state.runtime.acceptedGazeGeometry=state.sessionData.gazeValidation.passed?geometry:null;
         const qcValidationSamples=flattenValidationSamples(selectedPoints);
         recordSessionEvent('validation_complete', {
             validationSampleCount: qcValidationSamples.length,
@@ -1887,6 +2009,7 @@ export function stopParticipantTestLoops() {
     state.runtime.cancelCalibrationIntro?.();
     const recovery = state.runtime.calibrationRecoveryContinuation;
     if (recovery) {
+        settleCalibrationChallenger(recovery,state.runtime.participantPageExited||state.runtime.currentPhase==='final'?null:'current');
         delete state.runtime.calibrationRecoveryContinuation;
         recovery.reject(new Error('calibration_recovery_cancelled'));
     }
@@ -2084,7 +2207,7 @@ async function finishSessionOnce() {
         // Teardown does not depend on analytics or final-screen DOM succeeding.
         stopSessionMediaResources();
     }
-    state.runtime.gazeComparisonReport=state.runtime.gazeComparison?.finish()??null;
+    state.runtime.gazeComparisonReport=state.runtime.gazeComparison?.finish(state.sessionData.cognitiveResults)??null;
     state.runtime.gazeModels?.dispose();
     
     const customDot = document.getElementById('customGazeDot');

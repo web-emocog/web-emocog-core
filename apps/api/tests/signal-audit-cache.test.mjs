@@ -7,6 +7,12 @@ import { moduleReferences } from '../../../docker/web/stage-public.mjs';
 const root = new URL('../../../', import.meta.url);
 const tag = '20261204-capacity1';
 const gazeTag = '20261208-block-calib1';
+const blockChoiceTag = '20261208-block-choice1';
+const blockChoiceSeeds = [
+    'apps/participant-web/js/gaze-tracker/gaze-session-comparison.mjs',
+    'apps/participant-web/js/gaze-tracker/participant-gaze-models.mjs',
+    'apps/participant-web/js/web-page/tests-updated.js',
+];
 const gazeSeeds = [
     'apps/shared/protocol-preflight.mjs',
     'apps/web/researcher-builder.js',
@@ -99,7 +105,8 @@ function auditGraph() {
         } while (result.size !== previousSize);
         return result;
     }
-    return { manifest, affected: closure(seeds), gazeAffected: closure(gazeSeeds), edges };
+    return { manifest, affected: closure(seeds), gazeAffected: closure(gazeSeeds),
+        blockChoiceAffected: closure(blockChoiceSeeds), edges };
 }
 
 test('signal audit publishes the RGB continuity helper exactly once', () => {
@@ -109,7 +116,7 @@ test('signal audit publishes the RGB continuity helper exactly once', () => {
 });
 
 test('signal audit invalidates every transitive public importer and affected HTML entrypoint', () => {
-    const { affected, gazeAffected, edges } = auditGraph();
+    const { affected, gazeAffected, blockChoiceAffected, edges } = auditGraph();
     for (const entry of [
         'apps/participant-web/mvp_with_precheck_1-updated.html',
         'apps/participant-web/test-qc-metrics.html',
@@ -122,8 +129,9 @@ test('signal audit invalidates every transitive public importer and affected HTM
     ]) assert.ok(affected.has(entry), `missing signal-audit dependency path from ${entry}`);
     let checked = 0;
     for (const edge of edges) {
-        if (!affected.has(edge.target) && !gazeAffected.has(edge.target)) continue;
-        const expected = gazeAffected.has(edge.target) ? gazeTag : edge.target === analyticsEntry ? analyticsTag : tag;
+        if (!affected.has(edge.target) && !gazeAffected.has(edge.target) && !blockChoiceAffected.has(edge.target)) continue;
+        const expected = blockChoiceAffected.has(edge.target) ? blockChoiceTag
+            : gazeAffected.has(edge.target) ? gazeTag : edge.target === analyticsEntry ? analyticsTag : tag;
         assert.equal(new URL(edge.ref, new URL(edge.file, root)).searchParams.get('v'), expected,
             `${edge.file}: stale or unversioned dependency ${edge.ref}`);
         checked++;
@@ -132,7 +140,7 @@ test('signal audit invalidates every transitive public importer and affected HTM
 });
 
 test('signal audit preserves unrelated recovery, state, model and heatmap versions', () => {
-    const { affected, gazeAffected, edges } = auditGraph();
+    const { affected, gazeAffected, blockChoiceAffected, edges } = auditGraph();
     const preserved = new Map([
         ['apps/participant-web/js/precheck-analyzer.js', '20261201-recovery1'],
         ['apps/participant-web/js/face-segmenter.js', '20261201-recovery1'],
@@ -148,7 +156,8 @@ test('signal audit preserves unrelated recovery, state, model and heatmap versio
     const checked = new Set();
     for (const edge of edges) {
         if (!preserved.has(edge.target)) continue;
-        const expected = gazeAffected.has(edge.target) ? gazeTag : affected.has(edge.target) ? tag : preserved.get(edge.target);
+        const expected = blockChoiceAffected.has(edge.target) ? blockChoiceTag
+            : gazeAffected.has(edge.target) ? gazeTag : affected.has(edge.target) ? tag : preserved.get(edge.target);
         assert.equal(new URL(edge.ref, new URL(edge.file, root)).searchParams.get('v'), expected,
             `${edge.file}: unrelated dependency version changed for ${edge.target}`);
         checked.add(edge.target);

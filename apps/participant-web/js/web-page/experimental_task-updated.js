@@ -8,10 +8,10 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261208-block-calib1';
+import { finishSession } from './tests-updated.js?v=20261208-block-choice1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js';
-import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-calib1';
+import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {getContentViewport} from '../gaze-tracker/viewport-coordinates.mjs';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
 import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
@@ -28,7 +28,7 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261208-block-calib1';
+} from '../session-runtime/index.js?v=20261208-block-choice1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues

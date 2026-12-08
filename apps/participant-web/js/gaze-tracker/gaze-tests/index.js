@@ -13,8 +13,8 @@ import {
     startGazeTestsAnalysisLoop,
     stopGazeTestsAnalysisLoop,
     isGazeTestsAnalysisLoopRunning
-} from './common/analysis-loop.js?v=20261208-block-calib1';
-import { getSessionRuntime } from '../../session-runtime/index.js?v=20261208-block-calib1';
+} from './common/analysis-loop.js?v=20261208-block-choice1';
+import { getSessionRuntime } from '../../session-runtime/index.js?v=20261208-block-choice1';
 
 let hubBusy = false;
 let hubEmotionTimer = null;

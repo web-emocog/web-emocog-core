@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createParticipantGazeModels, predictParticipantFrame } from '../../participant-web/js/gaze-tracker/participant-gaze-models.mjs';
+import { chooseBlockCalibration, createParticipantGazeModels, predictParticipantFrame } from '../../participant-web/js/gaze-tracker/participant-gaze-models.mjs';
 import { createGazeComparison, gazeComparisonFilename } from '../../participant-web/js/gaze-tracker/gaze-session-comparison.mjs';
 import { buildAggregatesPayload } from '../../participant-web/js/unified-aggregates-new.js';
 import GazeTracker from '../../participant-web/js/gaze-tracker/GazeTracker.js';
@@ -11,6 +11,25 @@ import { landmarksForGaze } from './fixtures/gaze-topology.js';
 
 const viewport = { width: 1000, height: 800 };
 const frameSize = { width: 640, height: 480 };
+
+test('block recalibration retains the current fit unless a valid contender improves paired independent samples', () => {
+    const points = (offset, start = 1, missing = null) => [[200, 200], [800, 200], [500, 400]].map(([targetX, targetY], pointIndex) => ({
+        pointIndex, targetX, targetY, samples: missing === pointIndex ? [] : Array.from({ length: 4 }, (_, i) => ({
+            targetX, targetY, rawX: targetX + offset, rawY: targetY, gazeX: targetX + offset, gazeY: targetY,
+            frameTimestamp: start + pointIndex * 10 + i,
+        })),
+    }));
+    const candidate = (offset, start, missing) => ({ passed: true, benchmarkPoints: points(offset, start, missing) });
+    const decide = (old, next) => chooseBlockCalibration(old, next, viewport, [3, 3, 3]);
+    assert.equal(decide(points(40), candidate(10)).winner, 'new');
+    assert.equal(decide(points(10), candidate(40)).reason, 'no_paired_improvement');
+    assert.equal(decide(points(10), candidate(10)).winner, 'current');
+    assert.equal(decide(points(10), candidate(0, 100)).reason, 'insufficient_common_captures');
+    assert.equal(decide(points(10), candidate(0, 1, 2)).reason, 'insufficient_common_captures');
+    assert.equal(decide(points(10), { passed: false }).reason, 'new_failed');
+    assert.equal(decide(points(300), candidate(40)).reason, 'current_failed');
+    assert.equal(decide(points(300), { passed: false }).winner, null);
+});
 const prediction = (t, x, y, featureMethod = 'same_eye_iris.v2') => ({
     frameTimestamp: t, rawX: x, rawY: y, correctedX: x, correctedY: y,
     displayX: x, displayY: y, onScreen: x >= 0, valid: true, featureMethod,
@@ -188,6 +207,8 @@ test('report keeps bounded, matched, time-sliced comparisons and never enters th
     assert.equal(report.session.frames, 2);
     assert.deepEqual(report.session.primaryFrames, { baseline: 1, eyePatch: 1 });
     assert.equal(report.session.models.cornerWidth.missing, 2);
+    assert.deepEqual(report.headPoseExclusions.intervals, []);
+    assert.equal(report.headPoseExclusions.presentationsWithValidTime, 0);
     assert.deepEqual(report.session.pairedWithBaseline.eyePatch,
         { common: 2, bothOnScreen: 1, disagreeOnScreen: 1, meanDistancePx: 300 });
     assert.deepEqual(report.aois[0].inAoi, { baseline: 0, eyePatch: 2, cornerWidth: 0 });
@@ -198,4 +219,33 @@ test('report keeps bounded, matched, time-sliced comparisons and never enters th
     for (const forbidden of ['gaze_on_target_comparison.v1', 'validation_coverage_incomplete', 'cornerWidth', 'eyePatch']) {
         assert.equal(JSON.stringify(ingest).includes(forbidden), false);
     }
+});
+
+test('pose exclusions reuse ordinary valid-time intervals for exact measured presentations, without copying unrelated rows', () => {
+    const reportBuilder = createGazeComparison({ participantId: 'P-123', sessionId: 'S-456', resumed: true });
+    const context = { blockId: 'b1', attempt: 2, presentationId: 'measured' };
+    const observe = (t, task) => reportBuilder.observe({ t, primary: 'eyePatch' }, task, viewport, null);
+    observe(100, context);
+    observe(200, { ...context, presentationId: 'good' });
+    const row = { ...context, validTime: { schemaVersion: 'passive_valid_time.v1', actualMs: 1200, excludedSegments: [
+        { startMs: 0, endMs: 300, reasons: ['head_pose', 'low_light'] },
+        { startMs: 300, endMs: 400, reasons: ['low_light'] },
+        { startMs: 500, endMs: 800, reasons: ['head_pose'] },
+        { startMs: 1000, endMs: 2000, reasons: ['head_pose'] },
+    ] }, unrelated: 'DO_NOT_COPY' };
+    const original = JSON.stringify(row);
+    const report = reportBuilder.finish([
+        { ...row, presentationId: 'before-reload' }, { ...row, attempt: 1 }, { ...row, blockId: 'other' },
+        row, row, { ...row, presentationId: 'good', validTime: { ...row.validTime, excludedSegments: [] } },
+    ]);
+    assert.deepEqual(report.headPoseExclusions, {
+        source: 'passive_valid_time.v1', reason: 'head_pose', timeBase: 'presentation_onset_ms',
+        presentationsWithValidTime: 2, truncated: false, intervals: [
+            { ...context, startMs: 0, endMs: 300 },
+            { ...context, startMs: 500, endMs: 800 },
+        ],
+    });
+    assert.equal(JSON.stringify(row), original);
+    assert.doesNotMatch(JSON.stringify(report), /before-reload|DO_NOT_COPY|low_light/);
+    assert.equal(reportBuilder.finish([]), report);
 });

@@ -14,7 +14,7 @@ import {
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
 import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261204-capacity1';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
-import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-calib1';
+import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
 import { getFramePixels } from './frame-pixels.mjs';
 import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';

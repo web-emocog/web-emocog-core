@@ -8,7 +8,7 @@ import { SessionStateMachine } from './session-state-machine.mjs';
 import { SessionCheckpointStore, CheckpointConflictError, matchesCheckpointInvitation } from './checkpoint-store.mjs?v=20261110-integration1';
 import { LongSessionContinuity } from './long-session-continuity.mjs';
 import { SessionRuntimeUI } from './runtime-ui.js?v=20261208-block-calib1';
-import { SessionFramePipeline } from './frame-pipeline.js?v=20261208-block-calib1';
+import { SessionFramePipeline } from './frame-pipeline.js?v=20261208-block-choice1';
 import { prepareNeutralCalibration } from './neutral-calibration-ui.js';
 import { ensureMeasurementStart } from './measurement-clock.mjs';
 import { resolveSessionFeatureFlags } from './feature-flags.mjs?v=20261110-integration1';
@@ -255,7 +255,7 @@ class ParticipantSessionRuntime {
             this.finalRetryTimer = null;
             this.finalRetryListener = null;
             if (this.pageExited) return;
-            import('../web-page/tests-updated.js?v=20261208-block-calib1')
+            import('../web-page/tests-updated.js?v=20261208-block-choice1')
                 .then(module => this.pageExited ? null : module.finishSession())
                 .catch(error => console.warn('[SessionRuntime] final upload retry failed:', error));
         };
@@ -516,7 +516,7 @@ class ParticipantSessionRuntime {
             if (!(await this.saveCheckpoint())) throw new Error('calibration_checkpoint_unavailable');
             if (recoveryRequired) await this.ui.showCalibrationRecovery();
             if (this.pageExited || state.runtime.participantPageExited) throw new Error('calibration_recovery_cancelled');
-            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261208-block-calib1');
+            const { runBoundaryRecalibration } = await import('../web-page/tests-updated.js?v=20261208-block-choice1');
             if (await runBoundaryRecalibration({ scheduledBlockId: plannedId }) !== true)
                 throw new Error('calibration_recovery_incomplete');
             if (plannedId) state.sessionData.completedBlockGazeCalibrations = [

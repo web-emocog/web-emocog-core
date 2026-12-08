@@ -17,7 +17,7 @@ import {
     stopPreCheckOnLeave,
     downloadData,
     downloadGazeComparison
-} from './ui-updated.js?v=20261208-block-calib1';
+} from './ui-updated.js?v=20261208-block-choice1';
 
 import { startPreCheck } from './precheck-updated.js?v=20261208-block-calib1';
 
@@ -26,7 +26,7 @@ import {
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261208-block-calib1';
+} from './tests-updated.js?v=20261208-block-choice1';
 
 import {
     deriveInvitationHubMetrics,
@@ -35,7 +35,7 @@ import {
 } from './protocol-invite-utils.js?v=20260915-1';
 
 import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261208-block-calib1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261208-block-choice1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -49,7 +49,7 @@ import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/
 import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { mediaContentRect } from './stimulus-geometry.mjs?v=20261025-1';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';
-import {PARTICIPANT_EYE_PATCH_METHOD,PARTICIPANT_MIXED_GAZE_METHOD} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-calib1';
+import {PARTICIPANT_EYE_PATCH_METHOD,PARTICIPANT_MIXED_GAZE_METHOD} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {
     captureAudioConsent,
     configureAudioConsentUI
