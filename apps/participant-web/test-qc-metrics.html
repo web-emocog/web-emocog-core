@@ -17,12 +17,12 @@
     if (!window.EmocogAuthGuard) location.replace('../web/developer/login.html');
     else window.WecogDiagnosticAccess = window.EmocogAuthGuard.ensureProtectedPage({ loginPath:'../web/developer/login.html', allowedRoles:['admin','developer'], preserveAuthOnRoleDenied:true, roleDeniedRedirect:'../web/researcher.html' });
   </script>
-  <header><h1>QC протокола</h1><a href="../web/developer.html?v=20261104-4">К диагностике</a></header>
+  <header><h1>QC протокола</h1><a href="../web/developer.html?v=20261208-block-choice1">К диагностике</a></header>
   <p>Реальный QCMetrics и обработчики протокола. Случайные точки и устаревшие синтетические проверки не используются. Видео и кадры не сохраняются.</p>
   <main>
     <section class="card"><video id="video" muted playsinline></video><button id="btnStart" type="button">Запустить камеру</button><button id="btnStop" type="button" disabled>Остановить</button><p id="status" role="status">Камера не запрашивалась.</p></section>
     <section class="card"><h2>Текущие показатели QC</h2><pre id="qcDetails">Нет измерений</pre></section>
   </main>
-  <script type="module" src="../web/developer/qc-test.js?v=20261204-capacity1"></script>
+  <script type="module" src="../web/developer/qc-test.js?v=20261208-block-choice1"></script>
 </body>
 </html>

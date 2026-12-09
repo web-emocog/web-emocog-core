@@ -11,6 +11,7 @@ import { extractEyeSignalSample } from '../../../participant-web/js/web-page/eye
 import { MultimodalSessionCollector } from '../../../participant-web/js/multimodal/session-collector.js';
 import { validTimeFrameReasons } from '../../../participant-web/js/session-runtime/passive-valid-time.mjs';
 import { DEFAULT_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs';
+import { predictParticipantFrame } from '../../../participant-web/js/gaze-tracker/participant-gaze-models.mjs';
 
 const BASE = 1900000000000;
 function mesh() {
@@ -94,7 +95,7 @@ export async function frameCoverage(source, { profile = 'protocol_signals.v2', f
         // The golden compares legacy accepted channels; the new pair has its own integration tests.
         ACTIVE_PHYSIOLOGY_METHODS: DEFAULT_PHYSIOLOGY_METHODS,
         observeVideoFrames, ContinuousBpmCollector, ContinuousBodyPoseCollector: BodyAdapter, SessionQualityDetector,
-        NeutralCalibration, extractEyeSignalSample, validTimeFrameReasons, ERROR_KINDS: { TECHNICAL: 'technical' },
+        NeutralCalibration, extractEyeSignalSample, predictParticipantFrame, validTimeFrameReasons, ERROR_KINDS: { TECHNICAL: 'technical' },
         getFramePixels: () => capturedPixels, updateHeadPoseGuide() {}, updateQcOverlay() {},
         getContentViewport: () => ({ width: 1000, height: 800, offsetLeft: 0, offsetTop: 0 }) });
     vm.runInContext(source.replace(/^import[\s\S]*?;\n/gm, '').replace('export class SessionFramePipeline', 'class SessionFramePipeline')

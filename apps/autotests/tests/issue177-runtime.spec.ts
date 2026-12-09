@@ -104,7 +104,7 @@ test('passive timing uses FPS and gaze QC while optical capture only stops on ph
   const result = await page.evaluate(async () => {
     const shared = (window as any).__WECOG_STATE__;
     const base = new URL('js/session-runtime/', location.href);
-    const { SessionFramePipeline } = await import(new URL('frame-pipeline.js?v=20261204-capacity1', base).href);
+    const { SessionFramePipeline } = await import(new URL('frame-pipeline.js?v=20261208-block-choice1', base).href);
     const { PassiveValidTime } = await import(new URL('passive-valid-time.mjs?v=20261122-validtime1', base).href);
     const { physiologyCaptureReasons } = await import(new URL('physiology-capture-policy.mjs?v=20261204-capacity1', base).href);
     const boundaries: (number | null)[] = [], measured: boolean[] = [], votes: number[] = [];

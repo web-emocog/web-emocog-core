@@ -164,6 +164,10 @@ class QCMetrics {
         }
     }
 
+    pauseGazeAvailability() {
+        this._gazeState = { ...this._gazeState, valid: false, onScreen: null };
+    }
+
     resetGazeAvailability() {
         for (const key of ['gazeTotal', 'gazeValid', 'gazeOnScreen']) this._counters[key] = this._gazeBaseline?.[key] || 0;
         this._gazeState = createGazeState();

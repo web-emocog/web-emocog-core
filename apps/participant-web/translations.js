@@ -76,6 +76,7 @@ export const translations = {
         qc_passed: "✅ Условия регистрации прошли QC",
         label_secure_sender: "Включить дополнительную защищенную отправку (security2 sender)",
         btn_download: "📥 Скачать JSON",
+        btn_download_gaze_comparison: "Скачать JSON сравнения gaze on target",
         btn_restart: "Начать заново",
         // pre-check
         label_light: "Освещение",
@@ -355,6 +356,7 @@ export const translations = {
         qc_passed: "✅ Recording conditions passed QC",
         label_secure_sender: "Enable additional secure upload (security2 sender)",
         btn_download: "📥 Download JSON",
+        btn_download_gaze_comparison: "Download gaze on target comparison JSON",
         btn_restart: "Start Over",
         // pre-check
         label_light: "Lighting",
@@ -1245,4 +1247,13 @@ const participantKeypressLabels = {
 };
 Object.entries(participantKeypressLabels).forEach(([locale, text]) => {
     translations[locale].runtime_response_keypress = text;
+});
+
+Object.assign(translations.ru, {
+    block_calibration_title: 'Калибровка взгляда перед заданием',
+    block_calibration_click: 'Посмотрите в центр каждого из девяти красных кругов и нажмите на него один раз. Между точками можно моргать.'
+});
+Object.assign(translations.en, {
+    block_calibration_title: 'Gaze calibration before the task',
+    block_calibration_click: 'Look at the centre of each of the nine red circles and click it once. You can blink between points.'
 });

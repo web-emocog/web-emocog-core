@@ -7,12 +7,12 @@ import { createValidationAttemptRecorder, collectValidationTargets, calibrationR
 import { DiagnosticRun, SerialDiagnosticStage } from './diagnostic-run.mjs?v=20261104-4';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS, CORRECTION_POSITIONS,
   BENCHMARK_POSITIONS, calibrationCapturePolicy, collectCalibrationClick, compareCalibrationClicks, assessCalibrationFrame
-} from '../../participant-web/js/gaze-tracker/calibration-capture.mjs?v=20261204-capacity1';
+} from '../../participant-web/js/gaze-tracker/calibration-capture.mjs?v=20261208-block-calib1';
 import { createValidationSamplingWindow, validationTargetCoverage } from '../../participant-web/js/gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
 import { fitValidationCorrection, assessCorrectionBenchmark } from '../../participant-web/js/gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
 import { getContentViewport, targetCenterInContentViewport } from '../../participant-web/js/gaze-tracker/viewport-coordinates.mjs';
 import { createModelComparison, commonAppearanceCalibrationFrames, commonGradientCalibrationFrames, commonTophatCalibrationFrames,
-  commonMaskedCalibrationFrames, commonNuisanceCalibrationFrames, comparisonSignals, comparisonSignalKeys, comparisonPairs } from './gaze-benchmark-models.mjs?v=20261110-143v';
+  commonMaskedCalibrationFrames, commonNuisanceCalibrationFrames, comparisonSignals, comparisonSignalKeys, comparisonPairs } from './gaze-benchmark-models.mjs?v=20261208-block-calib1';
 import { eyePatchFeaturesForFrame } from '../../participant-web/js/gaze-tracker/eye-patch-features.mjs?v=20261107-143';
 import { eyeGradientFeaturesForFrame } from '../../participant-web/js/gaze-tracker/eye-gradient-features.mjs?v=20261107-143g';
 import { eyeTophatFeaturesForFrame } from '../../participant-web/js/gaze-tracker/eye-tophat-features.mjs?v=20261110-integration1';
