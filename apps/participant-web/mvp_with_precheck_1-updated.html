@@ -60,9 +60,9 @@
     <!-- Face Segmenter Module (проверка видимости частей лица) -->
     <script src="js/face-segmenter.js?v=20261204-capacity1"></script>
     <!-- QC Metrics Module -->
-    <script src="js/qc-metrics.js?v=20261204-capacity1"></script>
+    <script src="js/qc-metrics.js?v=20261208-block-calib1"></script>
     <!-- Gaze Tracker Module (iris landmarks → screen coordinates) -->
-    <script src="js/gaze-tracker.js?v=20261110-integration1"></script>
+    <script src="js/gaze-tracker.js?v=20261208-block-calib1"></script>
     <script src="js/web-page/consent-signature.js?v=20261110-integration1"></script>
     <script src="js/photodiode.js?v=20261009-1"></script>
 
@@ -541,6 +541,7 @@
             </label>
             <p id="downloadResultStatus" role="status" hidden></p>
             <button class="btn" id="downloadBtn" data-i18n="btn_download">📥 Скачать JSON</button>
+            <button type="button" class="btn" id="downloadGazeComparisonBtn" data-i18n="btn_download_gaze_comparison" hidden>Скачать JSON сравнения gaze on target</button>
             <button class="btn btn-secondary" id="restartBtn" data-i18n="btn_restart">Начать заново</button>
         </div>
 
@@ -575,7 +576,7 @@
     <script src="../shared/standard-stimuli.js?v=20261110-integration1"></script>
     <script src="../web/cognitive-task-protocols.js?v=20260919-1"></script>
     <script src="../shared/survey-contract.js?v=20260828-2"></script>
-    <script type="module" src="js/web-page/app-updated.js?v=20261204-capacity1"></script>
+    <script type="module" src="js/web-page/app-updated.js?v=20261208-block-choice1"></script>
     
 </body>
 </html>

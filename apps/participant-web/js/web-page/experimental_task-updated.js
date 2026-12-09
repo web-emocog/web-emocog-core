@@ -8,15 +8,17 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261204-capacity1';
+import { finishSession } from './tests-updated.js?v=20261208-block-choice1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js';
+import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
+import {getContentViewport} from '../gaze-tracker/viewport-coordinates.mjs';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
 import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
 import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
 import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
 import { getEmotionSample, appendEmotionSample } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { translations } from '../../translations.js?v=20261204-capacity1';
+import { translations } from '../../translations.js?v=20261208-block-calib1';
 import { definitionForCognitiveRunner } from './protocol-invite-utils.js?v=20260915-1';
 import { createBlockMediaPreparation } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { createPresentationPlan, restorePresentationPlan, resolveBlockPresentationPlan,
@@ -26,7 +28,7 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261204-capacity1';
+} from '../session-runtime/index.js?v=20261208-block-choice1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
@@ -1232,10 +1234,10 @@ async function runCognitiveAnalysisTick(generation) {
             precheckResult &&
             precheckResult.landmarks
         ) {
-            const gaze = state.runtime.gazeTracker.predict(precheckResult.landmarks);
-            if (gaze && window.handleGazeUpdate) {
-                window.handleGazeUpdate(gaze);
-            }
+            const {prediction,comparison}=predictParticipantFrame(state.runtime,precheckResult,getContentViewport(),{
+                blocked:state.runtime.sessionRuntime?.requiresGazeCalibration?.()===true,
+            });
+            window.handleGazeUpdate?.(prediction,comparison);
         }
 
         const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
@@ -2283,7 +2285,7 @@ async function prepareTaskBlockMedia(block) {
     }
 }
 
-function showTaskBlockInstruction(block, { mediaError = null } = {}) {
+function showTaskBlockInstruction(block, { mediaError = null, calibrationError = false, trialPlan = null } = {}) {
     ex_state.task.area.style.display = 'none';
     ex_state.instruction.container.style.display = 'block';
     const t = translations[state.currentLang] || translations.en;
@@ -2318,7 +2320,7 @@ function showTaskBlockInstruction(block, { mediaError = null } = {}) {
         });
         if (block?.blockConfig?.fullscreenStimulus) await requestCognitiveFullscreen();
         if (!current()) return;
-        startTaskBlock(block);
+        startTaskBlock(block, trialPlan);
     };
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
@@ -2350,7 +2352,15 @@ function showTaskBlockInstruction(block, { mediaError = null } = {}) {
             button.onclick = begin;
         } catch (error) { unavailable(error); }
     };
-    if (mediaError) unavailable(mediaError);
+    if (calibrationError) {
+        status.dataset.blockMediaStatus = 'ready';
+        status.textContent = state.currentLang === 'ru'
+            ? 'Калибровка взгляда не завершена. Пробы не начались.'
+            : 'Gaze calibration was not completed. No trials have started.';
+        button.disabled = false;
+        button.innerText = t.runtime_recalibrate;
+        button.onclick = begin;
+    } else if (mediaError) unavailable(mediaError);
     else void prepare();
 }
 
@@ -2374,17 +2384,23 @@ async function startTaskBlock(block, trialPlan = null) {
     const start = { generation: mediaRunGeneration };
     pendingBlockStart = start;
     ex_state.instruction.btn.disabled = true;
+    const ownsStart = () => pendingBlockStart === start && start.generation === mediaRunGeneration
+        && !cognitiveFinished && experimentProtocol.blocks[currentBlockIndex] === block;
+    let mediaReady = false;
     try {
-        await getSessionRuntime()?.ensureGazeCalibration();
         await prepareTaskBlockMedia(block);
+        if (!ownsStart()) return;
+        mediaReady = true;
+        await getSessionRuntime()?.ensureGazeCalibration({ scheduledBlock: block });
     } catch (error) {
         if (pendingBlockStart === start) {
             pendingBlockStart = null;
-            if (error?.name !== 'AbortError') showTaskBlockInstruction(block, { mediaError: error });
+            if (error?.name !== 'AbortError') showTaskBlockInstruction(block, mediaReady
+                ? { calibrationError: true, trialPlan } : { mediaError: error, trialPlan });
         }
         return;
     }
-    if (pendingBlockStart !== start || cognitiveFinished || experimentProtocol.blocks[currentBlockIndex] !== block) return;
+    if (!ownsStart()) return;
     if (window.Photodiode?.isEnabled()) {
         if (pendingPhotodiodeTaskStart) return;
         const pending = {};

@@ -313,7 +313,7 @@ export interface SessionFeatureV1 {
   lifecycle: SessionLifecycleV1;
   events: SessionEventV1[];
   meta?: (Record<string, unknown> & {
-    tech?: (Record<string, unknown> & { gazeFeatureMethod?: 'same_eye_iris.v2'; gazeCalibrationSampling?: 'open_eye_calibration.v1'; gazeQcSignalMethod?: 'corrected_validity.v1';
+    tech?: (Record<string, unknown> & { gazeFeatureMethod?: 'same_eye_iris.v2' | 'eye_patch_ridge.v1' | 'mixed_session_gaze.v1'; gazeCalibrationSampling?: 'open_eye_calibration.v1'; gazeQcSignalMethod?: 'corrected_validity.v1';
       framePipeline?: Record<string, unknown> & { gazeLossPhysiology?: GazeLossPhysiologyV1; latency?: FrameLatencyV1; scheduling?: FrameSchedulingV1; faceOutputPolicy?: 'landmarks_matrix.v1' | 'sdk_full.v1' | null; faceDelegateProbe?: FaceDelegateProbeV1 | null; faceTimings?: Partial<Record<
         'modelCallMs' | 'bitmapCaptureMs' | 'workerRoundTripMs' | 'workerWorkMs' | 'pixelDrawMs' | 'pixelReadMs' | 'derivedMs', FrameTimingV1>> }
     }) | null;

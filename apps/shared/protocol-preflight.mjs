@@ -45,6 +45,12 @@ export function inspectProtocolPreflight(definition, { mediaReport = null } = {}
   if (profile != null && !['protocol_signals.v1', 'protocol_signals.v2'].includes(profile)) {
     fail('signal_profile_unsupported', '/settings/signalProfileId', 'Неизвестный профиль измерений.', 'Unsupported signal profile.');
   }
+  if (Object.hasOwn(definition.settings || {}, 'additionalGazeCalibration')
+      && typeof definition.settings.additionalGazeCalibration !== 'boolean') {
+    fail('additional_gaze_calibration_invalid', '/settings/additionalGazeCalibration',
+      'Дополнительные калибровки взгляда должны быть включены или выключены.',
+      'Extra gaze calibrations must be enabled or disabled.');
+  }
   const physiologyMethods = physiologyMethodsSource(definition);
   if (validatePhysiologyMethods(physiologyMethods).length)
     fail('physiology_method_unsupported', '/settings/physiologyMethods', 'Неизвестный метод оценки ЧСС или дыхания.', 'Unsupported heart-rate or respiration method.');
