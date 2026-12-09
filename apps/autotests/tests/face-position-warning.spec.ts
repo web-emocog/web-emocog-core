@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-const guideUrl = '/apps/participant-web/js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
-const overlayUrl = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261204-capacity1';
+const guideUrl = '/apps/participant-web/js/gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1';
+const overlayUrl = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
 
 test('precheck letterboxing keeps the full camera frame and its source contour aligned', async ({ page }) => {
   const result = await page.evaluate(async guideUrl => {
@@ -41,7 +41,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.goto('/apps/participant-web/tools/session-report.html');
 });
 
-test('guide, mask and detector share smaller baseline displacement and never substitute missing pose with zero', async ({ page }) => {
+test('guide and trial QC tolerate the former baseline displacement without accepting missing pose', async ({ page }) => {
   const result = await page.evaluate(async ({ guideUrl, overlayUrl }) => {
     const guide = await import(guideUrl), overlay = await import(overlayUrl);
     const runtimeBase = '/apps/participant-web/js/session-runtime/';
@@ -56,13 +56,15 @@ test('guide, mask and detector share smaller baseline displacement and never sub
     const shifted = { ...f, face: { ...f.face, bbox: { ...f.face.bbox, x: .34 } } };
     for (let i = 0; i < 80; i++) guide.updateHeadPoseGuide(shifted);
     const shiftedSnapshot = guide.getHeadPoseGuideSnapshot();
-    const instructionGuide = document.getElementById('calibrationHeadPoseGuide')!.classList.contains('active');
+    const instructionGuide = document.getElementById('calibrationHeadPoseGuide')?.classList.contains('active') ?? false;
     const detector = new SessionQualityDetector();
     detector.update(shifted, null, 0);
-    const warned = detector.update(shifted, null, 750).raised.map((issue: any) => issue.code);
+    const warned = detector.update(shifted, null, 2500).raised.map((issue: any) => issue.code);
     const maskAccepts = overlay.isCurrentFrameAcceptable(shifted);
+    for (let i = 0; i < 80; i++) guide.updateHeadPoseGuide({ ...f, face: { ...f.face, bbox: { ...f.face.bbox, x: .42 } } });
+    const largeShiftGuide = document.getElementById('calibrationHeadPoseGuide')?.classList.contains('active') ?? false;
     guide.setHeadPoseGuideMode('hidden');
-    const activeGuideHidden = !document.getElementById('calibrationHeadPoseGuide')!.classList.contains('active');
+    const activeGuideHidden = !document.getElementById('calibrationHeadPoseGuide')?.classList.contains('active');
     const incomplete = { ...f, pose: { status: 'stable' } };
     const missing = guide.updateHeadPoseGuide(incomplete);
     const refusedReference = guide.captureHeadPoseReference(incomplete);
@@ -70,15 +72,16 @@ test('guide, mask and detector share smaller baseline displacement and never sub
     const stale = guide.updateHeadPoseGuide(staleFrame);
     const staleAccepts = overlay.isCurrentFrameAcceptable(staleFrame);
     const restored = guide.updateHeadPoseGuide(f);
-    return { instructionGuide, activeGuideHidden, shiftedSnapshot, warned, maskAccepts, missing, refusedReference,
+    return { instructionGuide, largeShiftGuide, activeGuideHidden, shiftedSnapshot, warned, maskAccepts, missing, refusedReference,
       restored, stale, staleAccepts, baselineUnchanged: JSON.stringify(baseline) === JSON.stringify(restored.reference),
       opticalReasons: physiologyCaptureReasons(shifted), cameraCalls: (window as any).__cameraCalls };
   }, { guideUrl, overlayUrl });
-  expect(result.shiftedSnapshot.deviation.status).not.toBe('aligned');
-  expect(result.instructionGuide).toBe(true);
+  expect(result.shiftedSnapshot.deviation.status).toBe('aligned');
+  expect(result.instructionGuide).toBe(false);
+  expect(result.largeShiftGuide).toBe(true);
   expect(result.activeGuideHidden).toBe(true);
-  expect(result.warned).toEqual(['head_pose']);
-  expect(result.maskAccepts).toBe(false);
+  expect(result.warned).toEqual([]);
+  expect(result.maskAccepts).toBe(true);
   expect(result.opticalReasons).toEqual([]);
   expect(result.missing.current).toBeNull();
   expect(result.missing.deviation.status).toBe('missing');
@@ -92,7 +95,7 @@ test('guide, mask and detector share smaller baseline displacement and never sub
 });
 
 for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
-  test(`nonblocking mask warns at high QC and leaves active stimulus available (${viewport.width}px)`, async ({ page }) => {
+  test(`moderate pose avoids the mask and a low-QC advisory leaves the active stimulus available (${viewport.width}px)`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.clock.install({ time: new Date('2026-12-03T12:00:00Z') });
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
@@ -108,14 +111,16 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 
       (window as any).__warningFrame = f;
       overlay.updateFromMetrics({ qcScore: .99, illuminationOkPct: 100 }, f);
     }, { guideUrl, overlayUrl });
-    await page.clock.runFor(749);
+    await page.clock.runFor(2500);
     await page.evaluate(async overlayUrl => (await import(overlayUrl)).updateFromMetrics({ qcScore: .99 }, (window as any).__warningFrame), overlayUrl);
     await expect(page.locator('#qc-pause-overlay')).toBeHidden();
-    await page.clock.runFor(1);
-    await page.evaluate(async overlayUrl => (await import(overlayUrl)).updateFromMetrics({ qcScore: .99 }, (window as any).__warningFrame), overlayUrl);
+    await page.evaluate(async overlayUrl => {
+      const f = (window as any).__warningFrame;
+      (await import(overlayUrl)).updateFromMetrics({ qcScore: .2 }, { ...f, pose: { ...f.pose, yaw: 10.1 } });
+    }, overlayUrl);
     const warning = page.locator('#qc-pause-overlay');
     await expect(warning).toBeVisible();
-    await expect(warning).toContainText('starting position');
+    await expect(warning).toContainText('face position');
     await expect(warning).toHaveCSS('pointer-events', 'none');
     await page.locator('#stimulus').click();
     await page.locator('#stimulus').focus();
@@ -156,9 +161,9 @@ test('sustained warning keeps trial and quality UI alive; repeat is deferred unt
     const machine = new SessionStateMachine(), ui = new SessionRuntimeUI({ getLanguage: () => 'en' });
     machine.start(); machine.enterInstruction(); machine.beginBlock({ blockId: 'live', blockType: 'cognitive_task' });
     const d = new SessionQualityDetector(), f = { face: { detected: true },
-      pose: { status: 'stable', isStable: true, yaw: 8.1, pitch: 0, roll: 0 } };
+      pose: { status: 'stable', isStable: true, yaw: 10.1, pitch: 0, roll: 0 } };
     d.update(f, null, 0);
-    const [issue] = d.update(f, null, 750).raised;
+    const [issue] = d.update(f, null, 2500).raised;
     machine.reportIssue(issue); ui.updateState(machine.snapshot()); ui.showIssue(issue, true, 'cognitive_task');
     const during = { id: machine.currentBlock.blockId, stage: machine.currentBlock.stage,
       queued: machine.repeatQueue.length, pauseAllowed: machine.requestPause().accepted,
@@ -167,8 +172,8 @@ test('sustained warning keeps trial and quality UI alive; repeat is deferred unt
       pauseDisplay: (document.getElementById('wecog-session-pause') as HTMLElement).style.display };
     const completed = machine.completeBlock({ success: true });
     d.reset([issue]);
-    const unknown = d.update({ face: { detected: true } }, null, 800).resolved;
-    const resolved = d.update({ ...f, pose: { ...f.pose, yaw: 0 } }, null, 900).resolved;
+    const unknown = d.update({ face: { detected: true } }, null, 2600).resolved;
+    const resolved = d.update({ ...f, pose: { ...f.pose, yaw: 0 } }, null, 2700).resolved;
     ui.suspend();
     return { during, completed: completed.completed, repeated: completed.repeatRequired,
       queued: machine.repeatQueue.map((item: any) => item.blockId), unknown, resolved,

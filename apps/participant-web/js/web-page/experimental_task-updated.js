@@ -8,17 +8,17 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261208-block-choice1';
+import { finishSession } from './tests-updated.js?v=20261209-pre-dec04-checks1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {getContentViewport} from '../gaze-tracker/viewport-coordinates.mjs';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
 import { getEmotionSample, appendEmotionSample } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { translations } from '../../translations.js?v=20261208-block-calib1';
+import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
 import { definitionForCognitiveRunner } from './protocol-invite-utils.js?v=20260915-1';
 import { createBlockMediaPreparation } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { createPresentationPlan, restorePresentationPlan, resolveBlockPresentationPlan,
@@ -28,12 +28,12 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261208-block-choice1';
+} from '../session-runtime/index.js?v=20261209-pre-dec04-checks1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
 } from '../session-runtime/trial-quality.mjs';
-import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261204-capacity1';
+import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261209-pre-dec04-checks1';
 import {
     RtResponseCollector,
     normalizeResponseMode,

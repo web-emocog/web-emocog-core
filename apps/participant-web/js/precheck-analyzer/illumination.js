@@ -6,7 +6,7 @@
  * @module precheck-analyzer/illumination
  */
 
-import { ILLUMINATION_THRESHOLDS } from './thresholds.js?v=20261204-capacity1';
+import { ILLUMINATION_THRESHOLDS, PARTICIPANT_ILLUMINATION_THRESHOLDS } from './thresholds.js?v=20261209-pre-dec04-checks1';
 import { EYE_LANDMARK_INDICES } from './constants.js';
 
 const MAX_REGION_SAMPLES = 256;
@@ -40,6 +40,61 @@ function validFrame(frame) {
     const length = frame.width * frame.height * 4;
     return Number.isSafeInteger(length) &&
         (Array.isArray(frame.data) || ArrayBuffer.isView(frame.data)) && frame.data.length === length;
+}
+
+function boundingRect(points, width, height, padding) {
+    let minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (const point of points || []) {
+        if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+        minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+    }
+    if (maxX <= minX || maxY <= minY) return null;
+    const padX = (maxX - minX) * padding, padY = (maxY - minY) * padding;
+    const sx = Math.max(0, Math.floor((minX - padX) * width));
+    const sy = Math.max(0, Math.floor((minY - padY) * height));
+    const ex = Math.min(width, Math.ceil((maxX + padX) * width));
+    const ey = Math.min(height, Math.ceil((maxY + padY) * height));
+    return ex > sx && ey > sy ? { sx, sy, ex, ey } : null;
+}
+
+function meanLuma({ width, data }, { sx, sy, ex, ey }) {
+    let sum = 0;
+    for (let y = sy; y < ey; y++) {
+        const end = (y * width + ex) * 4;
+        for (let i = (y * width + sx) * 4; i < end; i += 4) {
+            sum += 299 * data[i] + 587 * data[i + 1] + 114 * data[i + 2];
+        }
+    }
+    return sum / (1000 * (ex - sx) * (ey - sy));
+}
+
+// Participant precheck and trial QC use the pre-December face-average rule.
+// Regional measurements remain available to diagnostics, not participant admission.
+export function analyzeParticipantIllumination(frame, thresholds = PARTICIPANT_ILLUMINATION_THRESHOLDS,
+    landmarks = null, eyes = EYE_LANDMARK_INDICES) {
+    const { tooDark, tooBright } = thresholds || {};
+    const error = { value: null, rawValue: null, status: 'error', issues: ['illumination_error'] };
+    if (!validFrame(frame) || !Number.isFinite(tooDark) || !Number.isFinite(tooBright)
+        || tooDark < 0 || tooBright > 255 || tooDark >= tooBright) return error;
+    const { width, height } = frame;
+    const face = boundingRect(landmarks, width, height, 0.05);
+    const mean = meanLuma(frame, face || { sx: 0, sy: 0, ex: width, ey: height });
+    if (!Number.isFinite(mean) || mean < 0 || mean > 255) return error;
+    const status = mean < tooDark ? 'too_dark' : mean > tooBright ? 'too_bright' : 'optimal';
+    const result = { status, value: Math.round(mean / 255 * 100), rawValue: Math.round(mean),
+        roi: face ? 'face' : 'full_frame', issues: status === 'optimal' ? [] : [status] };
+    if (face && Array.isArray(eyes?.left) && Array.isArray(eyes.right)) {
+        const eye = boundingRect([...eyes.left, ...eyes.right].map(i => landmarks[i]), width, height, 0.10);
+        if (eye) {
+            const eyeMean = meanLuma(frame, eye);
+            if (Number.isFinite(eyeMean)) {
+                result.eyeValue = Math.round(eyeMean / 255 * 100);
+                result.eyeRawValue = Math.round(eyeMean);
+            }
+        }
+    }
+    return result;
 }
 
 function validThresholds(t) {

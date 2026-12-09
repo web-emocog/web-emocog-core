@@ -6,7 +6,7 @@
  * @module precheck-analyzer/pose-analyzer
  */
 
-import { POSE_THRESHOLDS, HISTORY_SIZE } from './thresholds.js?v=20261204-capacity1';
+import { POSE_THRESHOLDS, HISTORY_SIZE } from './thresholds.js?v=20261209-pre-dec04-checks1';
 import { LANDMARKS, MIN_LANDMARKS_FULL } from './constants.js';
 
 function validTransform(matrix) {
@@ -83,7 +83,7 @@ export function analyzePose(mpResults, thresholds = POSE_THRESHOLDS) {
  * @param {Array} poseHistory - история позиций
  * @returns {Object} результат проверки стабильности
  */
-export function checkStability(poseHistory) {
+export function checkStability(poseHistory, { stabilityAngleStd = 3, stabilityPositionStd = 0.03 } = POSE_THRESHOLDS) {
     if (poseHistory.length < 5) {
         return { isStable: false, reason: 'insufficient_data' };
     }
@@ -102,14 +102,8 @@ export function checkStability(poseHistory) {
     const centerXStd = calcStdDev(recent.map(p => p.centerX));
     const centerYStd = calcStdDev(recent.map(p => p.centerY));
     
-    const angleThreshold = 2;
-    const positionThreshold = 0.02;
-    
-    const isStable = yawStd < angleThreshold && 
-                    pitchStd < angleThreshold && 
-                    rollStd < angleThreshold &&
-                    centerXStd < positionThreshold &&
-                    centerYStd < positionThreshold;
+    const isStable = yawStd < stabilityAngleStd && pitchStd < stabilityAngleStd && rollStd < stabilityAngleStd
+                    && centerXStd < stabilityPositionStd && centerYStd < stabilityPositionStd;
     
     return { 
         isStable, 

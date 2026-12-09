@@ -8,16 +8,16 @@
  */
 
 import { LANDMARKS, EYE_LANDMARK_INDICES } from './constants.js';
-import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261204-capacity1';
+import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261209-pre-dec04-checks1';
 import { createFaceModel } from './face-model.mjs';
 import { FaceDelegateProbe } from './delegate-probe.mjs?v=20261201-recovery1';
-import { analyzeIllumination } from './illumination.js?v=20261204-capacity1';
-import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261204-capacity1';
-import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261204-capacity1';
-import { analyzeEyes } from './eyes-analyzer.js?v=20261204-capacity1';
-import { analyzeMouth } from './mouth-analyzer.js?v=20261204-capacity1';
+import { analyzeIllumination, analyzeParticipantIllumination } from './illumination.js?v=20261209-pre-dec04-checks1';
+import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261209-pre-dec04-checks1';
+import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261209-pre-dec04-checks1';
+import { analyzeEyes } from './eyes-analyzer.js?v=20261209-pre-dec04-checks1';
+import { analyzeMouth } from './mouth-analyzer.js?v=20261209-pre-dec04-checks1';
 import { createAnalysisCanvas, rememberFramePixels } from '../session-runtime/frame-pixels.mjs';
-import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261204-capacity1';
+import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261209-pre-dec04-checks1';
 
 import { participantDebug as dbg, participantDebugErrorOnce as dbgErrorOnce,
     notifyParticipantCallback, resetParticipantDiagnostics } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
@@ -35,6 +35,8 @@ class PrecheckAnalyzer {
         this.lastFaceTime = 0;
         
         this.thresholds = createThresholds(options);
+        this.strictCaptureDiagnostics = options.strictCaptureDiagnostics === true;
+        this.analyzeLight = this.strictCaptureDiagnostics ? analyzeIllumination : analyzeParticipantIllumination;
         this.outputFaceBlendshapes = options.outputFaceBlendshapes !== false;
         this.LANDMARKS = LANDMARKS;
         
@@ -68,6 +70,7 @@ class PrecheckAnalyzer {
             this.worker = worker;
             try {
                 const initialized = await worker.start({ thresholds: this.thresholds,
+                    strictCaptureDiagnostics: this.strictCaptureDiagnostics,
                     outputFaceBlendshapes: this.outputFaceBlendshapes });
                 if (generation !== this.generation) { worker.dispose(); return false; }
                 this.backend = 'worker';
@@ -230,7 +233,7 @@ class PrecheckAnalyzer {
             const landmarks = mpResults.faceLandmarks?.[0] || null;
 
             // Теперь — illumination по face ROI (если лицо найдено), иначе fallback на полный кадр.
-            const illumination = analyzeIllumination(
+            const illumination = this.analyzeLight(
                 imageData,
                 this.thresholds.illumination,
                 landmarks,
@@ -257,7 +260,7 @@ class PrecheckAnalyzer {
                 this.lastFaceTime = Date.now();
             } else this.poseHistory = [];
             
-            const stability = checkStability(this.poseHistory);
+            const stability = checkStability(this.poseHistory, this.thresholds.pose);
             pose.isStable = poseMeasured && stability.isStable;
             
             if (poseMeasured && pose.status !== 'off_center' && pose.status !== 'tilted') {

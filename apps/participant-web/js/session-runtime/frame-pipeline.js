@@ -1,6 +1,6 @@
 import { extractEyeSignalSample } from '../web-page/eye-signal.js';
-import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { SessionQualityDetector } from './quality-detector.mjs?v=20261204-capacity1';
+import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+import { SessionQualityDetector } from './quality-detector.mjs?v=20261209-pre-dec04-checks1';
 import { ERROR_KINDS } from './contracts.mjs';
 import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261204-capacity1';
 import {
@@ -12,15 +12,15 @@ import {
     startEmotionSession
 } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
-import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261204-capacity1';
+import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261209-pre-dec04-checks1';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
-import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1';
 import { getFramePixels } from './frame-pixels.mjs';
 import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';
 import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
-import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261204-capacity1';
+import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261209-pre-dec04-checks1';
 import { FrameLatency, assessFrameHeadroom } from './frame-latency.mjs?v=20261127-maskrows1';
 import { FrameScheduling } from './frame-scheduling.mjs?v=20261201-recovery1';
 

@@ -83,7 +83,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000, action: 'Space' }] }],
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261208-block-choice1', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261209-pre-dec04-checks1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   }, { landmarks: landmarksForGaze(0, 0), type });
   const start = page.locator('#cogStartBtn');

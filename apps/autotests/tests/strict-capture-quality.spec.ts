@@ -30,14 +30,18 @@ test('real browser modules reject regional shadows/glare and strict small head d
     const shadow = lighting.analyzeIllumination(image, undefined, points);
     paint(0, 400, 0, 400, 150); paint(80, 175, 170, 245, 255);
     const glare = lighting.analyzeIllumination(image, undefined, points);
+    const participant = lighting.analyzeParticipantIllumination(image, undefined, points);
     const neutral = { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 };
-    return { good: good.status, shadow: shadow.status, glareIssues: glare.issues,
+    return { good: good.status, shadow: shadow.status, glareIssues: glare.issues, participant: participant.status,
       boundedSamples: good.diagnostics.sampleCount, neutral: policy.precheckPoseStatus(neutral),
-      tilted: policy.precheckPoseStatus({ ...neutral, yaw: 8.5 }), unknown: policy.precheckPoseStatus({ status: 'stable' }) };
+      moderate: policy.precheckPoseStatus({ ...neutral, yaw: 8.5 }),
+      tilted: policy.precheckPoseStatus({ ...neutral, yaw: 10.5 }), unknown: policy.precheckPoseStatus({ status: 'stable' }) };
   });
   expect(result.good).toBe('optimal'); expect(result.shadow).not.toBe('optimal');
   expect(result.glareIssues).toContain('glare'); expect(result.boundedSamples).toBeLessThanOrEqual(1280);
-  expect(result.neutral).toBe('passed'); expect(result.tilted).toBe('failed'); expect(result.unknown).toBe('failed');
+  expect(result.participant).toBe('optimal');
+  expect(result.neutral).toBe('passed'); expect(result.moderate).toBe('passed');
+  expect(result.tilted).toBe('failed'); expect(result.unknown).toBe('failed');
 });
 
 test('lighting UI never gives a green pass to shadow, glare, unknown or missing measurements', async ({ page }) => {
@@ -59,7 +63,7 @@ test('pose UI cannot pass a stale stable label or missing angles', async ({ page
   const results = await page.evaluate(async () => {
     const ui = await import(String('/apps/participant-web/js/web-page/precheck-updated.js'));
     const good = { status: 'stable', isStable: true, yaw: 0, pitch: 0, roll: 0 };
-    return [good, { status: 'stable' }, { ...good, yaw: 8.5 }, { ...good, roll: 6.5 },
+    return [{ ...good, yaw: 8.5, roll: 6.5 }, { status: 'stable' }, { ...good, yaw: 10.5 }, { ...good, roll: 8.5 },
       { ...good, isStable: false }, { status: 'unknown' }].map(pose => {
       ui.updatePoseIndicator(pose);
       return { className: document.getElementById('PoseIndicator')!.className,

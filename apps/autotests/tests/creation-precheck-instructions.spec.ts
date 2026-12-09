@@ -81,7 +81,7 @@ test('precheck contour follows real pose and distance checks, not an ideal face 
   await page.goto(participant);
   const result = await page.evaluate(async () => {
     const { updateHeadPoseGuide, resetHeadPoseReference, setHeadPoseGuideMode } = await import(
-      new URL('js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1', location.href).href);
+      new URL('js/gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1', location.href).href);
     resetHeadPoseReference();
     setHeadPoseGuideMode('precheck');
     const frame = {
@@ -117,7 +117,7 @@ test('precheck overlay follows the mirrored letterbox and the real gate accepts 
     const translations: number[][] = [];
     const translate = context.translate.bind(context);
     context.translate = (x, y) => { translations.push([x, y]); translate(x, y); };
-    const guide = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1', location.href).href);
+    const guide = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1', location.href).href);
     guide.resetHeadPoseReference();
     guide.setHeadPoseGuideMode('precheck');
     translations.length = 0;
@@ -126,7 +126,7 @@ test('precheck overlay follows the mirrored letterbox and the real gate accepts 
     shared.runtime.precheckData = frame;
     shared.runtime.successFrames = 1000;
     shared.indicatorsStatus = { illumination: 'passed', face: 'passed', pose: 'passed', visibility: 'passed' };
-    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261208-block-calib1', location.href).href);
+    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261209-pre-dec04-checks1', location.href).href);
     precheck.checkAllIndicators();
     return { translations, status: canvas.dataset.precheckStatus, pass: shared.sessionData.precheck.pass_fail };
   });

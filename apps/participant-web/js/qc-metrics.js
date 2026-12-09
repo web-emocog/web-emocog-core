@@ -579,7 +579,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (typeof window !== 'undefined') {
     window.QCMetrics = QCMetricsInline;
-    window.QCMetricsReady = import('./qc-metrics/index.js?v=20261208-block-calib1')
+    window.QCMetricsReady = import('./qc-metrics/index.js?v=20261209-pre-dec04-checks1')
         .then(module => {
             const Model = module.QCMetrics || module.default;
             if (typeof Model !== 'function') throw new Error('qc_export_missing');

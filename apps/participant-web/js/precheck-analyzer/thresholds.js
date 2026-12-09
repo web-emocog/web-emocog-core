@@ -21,11 +21,13 @@ export const ILLUMINATION_THRESHOLDS = {
     sampleStep: 3
 };
 
+export const PARTICIPANT_ILLUMINATION_THRESHOLDS = Object.freeze({ tooDark: 30, tooBright: 220 });
+
 /**
  * Пороги для лица
  */
 export const FACE_THRESHOLDS = {
-    minSize: 1.5,      // % от кадра; дополнительно проверяется высота лица
+    minSize: 5,        // % от кадра
     maxSize: 72,       // % от кадра (чуть выше — комфортная дистанция + предчек)
     minConfidence: 0.5,
     validZone: {
@@ -40,15 +42,24 @@ export const FACE_THRESHOLDS = {
  * Пороги для позы головы
  */
 export const POSE_THRESHOLDS = {
-    maxYaw: 8,
-    maxPitch: 8,
-    maxRoll: 6,
+    maxYaw: 10,
+    maxPitch: 10,
+    maxRoll: 8,
     stabilityThreshold: 0.05,
+    stabilityAngleStd: 3,
+    stabilityPositionStd: 0.03,
     stabilityWindow: 500,  // ms
     // Пороги для центрирования глаз
-    eyesCenterMaxDeviation: 0.10,
-    eyesCenterOptimalDeviation: 0.06
+    eyesCenterMaxDeviation: 0.15,
+    eyesCenterOptimalDeviation: 0.08
 };
+
+export const DIAGNOSTIC_POSE_THRESHOLDS = Object.freeze({
+    ...POSE_THRESHOLDS,
+    maxYaw: 8, maxPitch: 8, maxRoll: 6,
+    stabilityAngleStd: 2, stabilityPositionStd: 0.02,
+    eyesCenterMaxDeviation: 0.10, eyesCenterOptimalDeviation: 0.06
+});
 
 /**
  * Пороги для глаз
@@ -69,26 +80,26 @@ export const HISTORY_SIZE = 15;
  * @returns {Object} объединённые пороги
  */
 export function createThresholds(options = {}) {
+    const strict = options.strictCaptureDiagnostics === true;
+    const light = strict ? ILLUMINATION_THRESHOLDS : PARTICIPANT_ILLUMINATION_THRESHOLDS;
+    const pose = strict ? DIAGNOSTIC_POSE_THRESHOLDS : POSE_THRESHOLDS;
     return {
         illumination: {
-            ...ILLUMINATION_THRESHOLDS,
-            tooDark: options.illuminationTooDark ?? ILLUMINATION_THRESHOLDS.tooDark,
-            tooBright: options.illuminationTooBright ?? ILLUMINATION_THRESHOLDS.tooBright
+            ...light,
+            tooDark: options.illuminationTooDark ?? light.tooDark,
+            tooBright: options.illuminationTooBright ?? light.tooBright
         },
         face: {
-            minSize: options.faceMinSize ?? FACE_THRESHOLDS.minSize,
+            minSize: options.faceMinSize ?? (strict ? 1.5 : FACE_THRESHOLDS.minSize),
             maxSize: options.faceMaxSize ?? FACE_THRESHOLDS.maxSize,
             minConfidence: FACE_THRESHOLDS.minConfidence,
             validZone: { ...FACE_THRESHOLDS.validZone }
         },
         pose: {
-            maxYaw: options.maxYaw ?? POSE_THRESHOLDS.maxYaw,
-            maxPitch: options.maxPitch ?? POSE_THRESHOLDS.maxPitch,
-            maxRoll: options.maxRoll ?? POSE_THRESHOLDS.maxRoll,
-            stabilityThreshold: POSE_THRESHOLDS.stabilityThreshold,
-            stabilityWindow: POSE_THRESHOLDS.stabilityWindow,
-            eyesCenterMaxDeviation: POSE_THRESHOLDS.eyesCenterMaxDeviation,
-            eyesCenterOptimalDeviation: POSE_THRESHOLDS.eyesCenterOptimalDeviation
+            ...pose,
+            maxYaw: options.maxYaw ?? pose.maxYaw,
+            maxPitch: options.maxPitch ?? pose.maxPitch,
+            maxRoll: options.maxRoll ?? pose.maxRoll
         },
         eyes: { ...EYES_THRESHOLDS }
     };

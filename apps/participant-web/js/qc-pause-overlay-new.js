@@ -6,9 +6,8 @@
  * @module qc-pause-overlay-new
  */
 
-import { isCaptureIlluminationAcceptable } from './precheck-status.mjs?v=20261204-capacity1';
-import { getHeadPoseGuideSnapshot } from './gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
-import { evaluateFacePositionWarning, FACE_POSITION_WARNING_LIMITS } from './session-runtime/face-position-warning.mjs?v=20261204-capacity1';
+import { isCaptureFrameFresh, isCaptureIlluminationAcceptable, isCapturePoseAcceptable,
+    isFaceFramingRejected } from './precheck-status.mjs?v=20261209-pre-dec04-checks1';
 
 const DEFAULT_CONFIG = {
     /** Порог QC score (0–1). Ниже — показываем overlay. */
@@ -22,15 +21,11 @@ const DEFAULT_CONFIG = {
 const REASON_MESSAGES = {
     ru: {
         face_lost: 'Верните лицо в кадр',
-        head_pose: 'Вернитесь в исходное положение, держите лицо прямо',
-        position_unknown: 'Положение лица не измерено. Проверьте, что лицо целиком видно в кадре.',
         low_qc: 'Улучшите условия: освещение и положение лица',
         low_light: 'Улучшите освещение'
     },
     en: {
         face_lost: 'Return your face to the frame',
-        head_pose: 'Return to your starting position and face the camera',
-        position_unknown: 'Face position unavailable. Keep your entire face in view.',
         low_qc: 'Improve conditions: lighting and face position',
         low_light: 'Improve lighting'
     }
@@ -40,14 +35,13 @@ let overlayEl = null;
 let visible = false;
 let config = { ...DEFAULT_CONFIG };
 let faceLostSince = null;
-let positionWarningSince = null;
-let positionWarningState = null;
 let getLang = () => 'ru';
 let hideDebounceTimer = null;
 let acceptableFrameStreak = 0;
 let lastAcceptableFrameAt = null;
 const HIDE_DEBOUNCE_MS = 400;
 const ACCEPTABLE_STREAK_TO_HIDE = 3;
+const MAX_RECOVERY_FRAME_AGE_MS = 1000;
 let lastVisibleReason = null;
 
 /**
@@ -83,7 +77,7 @@ function ensureOverlay() {
 }
 
 /**
- * @param {'face_lost'|'head_pose'|'low_qc'|'low_light'} reason
+ * @param {'face_lost'|'low_qc'|'low_light'} reason
  */
 function logOverlayTransition(action, reason, extra) {
     try {
@@ -131,8 +125,6 @@ export function hide() {
 /** Сброс таймера потери лица (например, при старте tracking test). */
 export function resetFaceLostTimer() {
     faceLostSince = null;
-    positionWarningSince = null;
-    positionWarningState = null;
     acceptableFrameStreak = 0;
     lastAcceptableFrameAt = null;
     clearHideDebounce();
@@ -140,18 +132,13 @@ export function resetFaceLostTimer() {
 
 /**
  * Текущий кадр приемлем для overlay-гейта (не путать с session-cumulative qcScore).
- * Warning-only pose limits are independent of measurement/capture gates.
  */
 export function isCurrentFrameAcceptable(precheckResult) {
-    if (!precheckResult) return false;
+    if (!isCaptureFrameFresh(precheckResult)) return false;
     const pr = precheckResult;
     if (!pr.face || pr.face.detected !== true) return false;
-    if (currentPositionWarning(pr).state !== 'good' || !isCaptureIlluminationAcceptable(pr.illumination)) return false;
-    return true;
-}
-
-function currentPositionWarning(frame) {
-    return evaluateFacePositionWarning(frame, getHeadPoseGuideSnapshot().reference);
+    return !isFaceFramingRejected(pr.face.status)
+        && isCapturePoseAcceptable(pr.pose) && isCaptureIlluminationAcceptable(pr.illumination);
 }
 
 export function isVisible() {
@@ -170,8 +157,6 @@ export function updateFromMetrics(metrics, precheckResult) {
     const faceDetected = precheckResult?.face?.detected === true;
 
     if (!faceDetected) {
-        positionWarningSince = null;
-        positionWarningState = null;
         acceptableFrameStreak = 0;
         clearHideDebounce();
         if (faceLostSince == null) faceLostSince = now;
@@ -182,20 +167,6 @@ export function updateFromMetrics(metrics, precheckResult) {
         }
     } else {
         faceLostSince = null;
-        const position = currentPositionWarning(precheckResult);
-        if (position.state !== 'good') {
-            acceptableFrameStreak = 0;
-            clearHideDebounce();
-            if (positionWarningSince == null || positionWarningState !== position.state) positionWarningSince = now;
-            positionWarningState = position.state;
-            if (now - positionWarningSince >= FACE_POSITION_WARNING_LIMITS.holdMs) {
-                show(position.state === 'unknown' ? 'position_unknown' : 'head_pose');
-                return;
-            }
-        } else {
-            positionWarningSince = null;
-            positionWarningState = null;
-        }
     }
 
     const qcScore = metrics?.qcScore;
@@ -205,7 +176,7 @@ export function updateFromMetrics(metrics, precheckResult) {
         if (!isCurrentFrameAcceptable(precheckResult)) {
             acceptableFrameStreak = 0;
             clearHideDebounce();
-            const illumOk = metrics.illuminationOkPct != null && metrics.illuminationOkPct >= 50;
+            const illumOk = isCaptureIlluminationAcceptable(precheckResult?.illumination);
             show(illumOk ? 'low_qc' : 'low_light');
             return;
         }
@@ -228,7 +199,7 @@ export function updateFromMetrics(metrics, precheckResult) {
     hideDebounceTimer = setTimeout(() => {
         hideDebounceTimer = null;
         if (acceptableFrameStreak >= ACCEPTABLE_STREAK_TO_HIDE && lastAcceptableFrameAt != null
-            && Date.now() - lastAcceptableFrameAt <= FACE_POSITION_WARNING_LIMITS.maxFrameAgeMs) hide();
+            && Date.now() - lastAcceptableFrameAt <= MAX_RECOVERY_FRAME_AGE_MS) hide();
     }, HIDE_DEBOUNCE_MS);
 }
 

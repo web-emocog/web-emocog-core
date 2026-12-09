@@ -15,10 +15,10 @@ const good = () => ({ face: { detected: true, status: 'ok' },
     pose: { status: 'stable', isStable: true, isTilted: false, yaw: 0, pitch: 0, roll: 0 },
     illumination: { status: 'optimal' } });
 
-test('precheck and runtime share strict finite pose limits, not a stale stable label', () => {
+test('precheck and runtime share restored finite pose limits, not a stale stable label', () => {
     const limits = createThresholds();
-    assert.deepEqual([limits.pose.maxYaw, limits.pose.maxPitch, limits.pose.maxRoll], [8, 8, 6]);
-    for (const [axis, edge] of [['yaw', 8], ['pitch', 8], ['roll', 6]]) {
+    assert.deepEqual([limits.pose.maxYaw, limits.pose.maxPitch, limits.pose.maxRoll], [10, 10, 8]);
+    for (const [axis, edge] of [['yaw', 10], ['pitch', 10], ['roll', 8]]) {
         for (const sign of [-1, 1]) {
             const frame = good(); frame.pose[axis] = sign * edge;
             assert.equal(precheckPoseStatus(frame.pose), 'passed');
@@ -43,16 +43,15 @@ test('invalid face transforms and missing values cannot become a stable pose', (
     assert.equal(precheckPoseStatus(analyzePose({ facialTransformationMatrixes: [{ data: identity }] })), 'passed');
 });
 
-test('protocol warns at smaller pose deviations without pausing a trial or waiting2.5s', () => {
+test('protocol warns only after 2.5s of genuinely bad pose or exposure', () => {
     const detector = new SessionQualityDetector();
-    const frame = good(); frame.pose.yaw = 8.5;
+    const frame = good(); frame.pose.yaw = 10.5;
     assert.equal(detector.update(frame, null, 0).raised.length, 0);
-    assert.equal(detector.update(frame, null, 749).raised.length, 0);
-    const raised = detector.update(frame, null, 750).raised;
+    assert.equal(detector.update(frame, null, 2499).raised.length, 0);
+    const raised = detector.update(frame, null, 2500).raised;
     assert.equal(raised.length, 1); assert.equal(raised[0].code, 'head_pose');
-    assert.match(raised[0].message, /параллельно/);
-    assert.deepEqual(detector.update(good(), null, 800).resolved, ['head_pose']);
-    for (const status of ['uneven', 'eye_shadow', 'glare', 'insufficient_data']) {
+    assert.deepEqual(detector.update(good(), null, 2600).resolved, ['head_pose']);
+    for (const status of ['too_dark', 'too_bright', 'error']) {
         const d = new SessionQualityDetector(), f = good(); f.illumination.status = status;
         assert.equal(computeFrameFlags(f).illuminationOk, false);
         d.update(f, null, 0);

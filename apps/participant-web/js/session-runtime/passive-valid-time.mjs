@@ -1,5 +1,6 @@
 import * as shared from '../../../shared/passive-valid-time.js?v=20261122-validtime1';
-import { computeFrameFlags } from '../qc-metrics/frame-analysis.js?v=20261204-capacity1';
+import { computeFrameFlags } from '../qc-metrics/frame-analysis.js?v=20261209-pre-dec04-checks1';
+import { hasBadCaptureIllumination } from '../precheck-status.mjs?v=20261209-pre-dec04-checks1';
 import { qcGazeSignal } from '../gaze-tracker/qc-signal.mjs';
 
 const api = shared.default || globalThis.WecogPassiveValidTime;
@@ -17,7 +18,7 @@ export function validTimeFrameReasons({ frame, segmentation, gaze, metrics, defi
         || segmentation.faceVisibility.isComplete !== true) reasons.push('face_visibility_unavailable');
     if (flags.occlusionDetected) reasons.push('face_occluded');
     if (!qcGazeSignal(gaze, viewport)) reasons.push('protocol_qc_gazeValid');
-    if (!flags.illuminationOk) reasons.push('low_light');
+    if (hasBadCaptureIllumination(frame?.illumination)) reasons.push('low_light');
     const rules = definition?.settings?.qualityControl?.rules || {};
     if (rules.lighting?.enabled && !flags.illuminationOk) reasons.push('protocol_qc_lighting');
     if (rules.fpsStable?.enabled && (!Number.isFinite(metrics?.analysisFps) || metrics.analysisFps < rules.fpsStable.threshold)) reasons.push('protocol_qc_fpsStable');
