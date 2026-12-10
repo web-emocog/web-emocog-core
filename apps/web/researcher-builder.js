@@ -236,6 +236,10 @@ function ExperimentBuilderView(options = {}) {
     return normalizeParticipantShell(protocolMeta.participantShell || DEFAULT_PARTICIPANT_SHELL);
   }
 
+  function getAdditionalGazeCalibration() {
+    return (protocolMeta.additionalGazeCalibration ?? parsedExperimentData?.json?.settings?.additionalGazeCalibration) === true;
+  }
+
   function defaultExportTrialsForCognitiveBlock(content) {
     const existing = Array.isArray(content?.trials) ? content.trials : [];
     if (existing.length) return existing;
@@ -406,7 +410,8 @@ function ExperimentBuilderView(options = {}) {
     protocolUndoStack.push({
       reason,
       blocks: JSON.parse(JSON.stringify(experimentBlocks)),
-      selectedBlockId
+      selectedBlockId,
+      additionalGazeCalibration: getAdditionalGazeCalibration()
     });
     if (protocolUndoStack.length > 30) protocolUndoStack.shift();
   }
@@ -419,6 +424,10 @@ function ExperimentBuilderView(options = {}) {
     }
     experimentBlocks = previous.blocks;
     selectedBlockId = previous.selectedBlockId;
+    protocolMeta.additionalGazeCalibration = previous.additionalGazeCalibration;
+    const calibrationOption = canvasCol.querySelector('#additionalGazeCalibration');
+    if (calibrationOption) calibrationOption.checked = previous.additionalGazeCalibration;
+    persistMetadataDraft();
     localStorage.setItem('emocog_protocol_blocks', JSON.stringify(experimentBlocks));
     renderCanvasBlocks();
     toast(trb('Изменение отменено', 'Change undone'));
@@ -437,6 +446,7 @@ function ExperimentBuilderView(options = {}) {
       protocolId: editingExp?.metadata?.protocolId || editingExp?.protocolId || '',
       estimatedDuration: editingExp?.metadata?.estimatedDuration || '',
       description: editingExp?.metadata?.description || '',
+      additionalGazeCalibration: editingExp?.metadata?.additionalGazeCalibration ?? editingExp?.definition?.settings?.additionalGazeCalibration,
       participantShell: normalizeParticipantShell(
         editingExp?.metadata?.participantShell || DEFAULT_PARTICIPANT_SHELL
       )
@@ -2407,6 +2417,17 @@ function ExperimentBuilderView(options = {}) {
               </div>
               <button type="button" id="undoProtocolBtn" class="quick-btn" title="${trb('Также работает Ctrl/Cmd+Z', 'Ctrl/Cmd+Z also works')}" style="font-size:11px;white-space:nowrap;">↶ ${trb('Отменить', 'Undo')}</button>
             </div>
+            <div style="flex-shrink:0;margin-bottom:10px;padding:8px 10px;border:1px solid var(--stroke);border-radius:9px;background:var(--card-bg);">
+              <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;font-weight:600;line-height:1.4;">
+                <input type="checkbox" id="additionalGazeCalibration" aria-describedby="additionalGazeCalibrationHint"
+                  ${getAdditionalGazeCalibration() ? 'checked' : ''}>
+                ${trb('Добавить дополнительные калибровки взгляда в ходе протокола', 'Add extra gaze calibrations during the protocol')}
+              </label>
+              <div id="additionalGazeCalibrationHint" style="margin-left:22px;font-size:11px;color:var(--muted);line-height:1.45;">
+                ${trb('Добавляет короткую калибровку взгляда перед инструкциями к заданиям, кроме первого. Рекомендуется для глазодвигательных исследований.',
+                  'Adds a short gaze calibration before task instructions, except for the first task. Recommended for eye movement studies.')}
+              </div>
+            </div>
             <div id="protoCanvas" style="flex:1;overflow-y:auto;border:2px dashed var(--stroke);border-radius:14px;padding:10px;background:rgba(255,255,255,.2);min-height:200px;"></div>
             <div style="display:flex;justify-content:space-between;margin-top:10px;flex-shrink:0;">
               <button class="quick-btn" id="backBtn0" style="font-size:12px;">${tKey('builderBack')}</button>
@@ -2440,6 +2461,11 @@ function ExperimentBuilderView(options = {}) {
 
     renderCanvasBlocks();
     canvasCol.querySelector('#undoProtocolBtn')?.addEventListener('click', undoProtocolChange);
+    canvasCol.querySelector('#additionalGazeCalibration').addEventListener('change', event => {
+      rememberProtocolState('gaze_calibration');
+      protocolMeta.additionalGazeCalibration = event.currentTarget.checked;
+      persistMetadataDraft();
+    });
 
     function syncParticipantShellFromForm() {
       protocolMeta.participantShell = { ...DEFAULT_PARTICIPANT_SHELL };
@@ -4852,6 +4878,7 @@ function ExperimentBuilderView(options = {}) {
         ...(srcData.settings || { backgroundColor:'#1a1a2e', textColor:'#ffffff' }),
         featureFlags: sessionFeatureFlags,
         signalProfileId,
+        additionalGazeCalibration: getAdditionalGazeCalibration(),
         qualityControl: { schemaVersion: 'protocol_quality.v1', rules: getBuilderQCThresholds() },
         persistence: getBuilderPersistenceSettings()
       },
@@ -4997,7 +5024,7 @@ function ExperimentBuilderView(options = {}) {
     // Validate the actual exported runtime definition, not incomplete builder cards.
     // Drafts remain editable; neither a failed preflight nor Cancel overwrites a live link.
     if (!draftOnly) {
-      const { inspectProtocolPreflight } = await import('../shared/protocol-preflight.mjs?v=20261204-capacity1');
+      const { inspectProtocolPreflight } = await import('../shared/protocol-preflight.mjs?v=20261208-block-calib1');
       const report = inspectProtocolPreflight(json);
       const aoiValidation = globalThis.EmocogAoiProtocol?.validateProtocolAois(json);
       if (aoiValidation && !aoiValidation.ok) {

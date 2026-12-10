@@ -119,7 +119,7 @@ test('changed model loaders and transport owners invalidate their entire public 
         'continuous-body-pose.js', 'frame-pipeline.js', 'frame-scheduling.mjs', 'delegate-probe.mjs',
         'ingest-transport.mjs', 'ingest-validation.mjs', 'ingest-validation-fields.mjs', 'delivery.mjs',
         'data-sender.js', 'researcher-analytics-production.js'];
-    const captureOwners = new Set([
+    const restoredCaptureOwners = new Set([
         'apps/participant-web/js/precheck-analyzer.js',
         'apps/participant-web/js/face-segmenter.js',
         'apps/participant-web/js/precheck-analyzer/PrecheckAnalyzer.js',
@@ -130,6 +130,8 @@ test('changed model loaders and transport owners invalidate their entire public 
         'apps/participant-web/js/session-runtime/vision-worker.js',
         'apps/participant-web/js/session-runtime/continuous-body-pose.js',
         'apps/participant-web/js/session-runtime/frame-pipeline.js',
+    ].map(file => new URL(file, root).href));
+    const captureOwners = new Set([
         'apps/participant-web/js/session-runtime/ingest-transport.mjs',
         'apps/participant-web/js/session-runtime/ingest-validation.mjs',
         'apps/participant-web/js/session-runtime/ingest-validation-fields.mjs',
@@ -144,7 +146,9 @@ test('changed model loaders and transport owners invalidate their entire public 
             if (!owners.some(name => ref === name || ref.endsWith('/' + name))) continue;
             const target = new URL(ref, new URL(file, root));
             target.search = ''; target.hash = '';
-            const expected = target.href.endsWith('/apps/web/researcher-analytics-production.js') ? '20261204-coverage2'
+            const expected = restoredCaptureOwners.has(target.href) || target.href.endsWith('/apps/participant-web/js/web-page/data-sender.js')
+                ? '20261210-delivery-boundary1'
+                : target.href.endsWith('/apps/web/researcher-analytics-production.js') ? '20261204-coverage2'
                 : captureOwners.has(target.href) ? '20261204-capacity1' : '20261201-recovery1';
             assert.equal(version, expected, `${file}: cached ${ref} must not retain old imports`);
             checked++;

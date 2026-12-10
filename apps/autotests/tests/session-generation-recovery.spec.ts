@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 test('recovery starts a new generation and finalizes each pipeline once without losing signal history', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const s = (window as any).__WECOG_STATE__, runtime = s.runtime.sessionRuntime;
-    const { SessionFramePipeline } = await import(new URL('js/session-runtime/frame-pipeline.js?v=20261204-capacity1', location.href).href);
+    const { SessionFramePipeline } = await import(new URL('js/session-runtime/frame-pipeline.js?v=20261210-delivery-boundary1', location.href).href);
     const originalStart = SessionFramePipeline.prototype.start, originalStop = SessionFramePipeline.prototype.stop;
     let starts = 0, stops = 0, multimodalStarts = 0;
     SessionFramePipeline.prototype.start = async function () {
@@ -57,7 +57,7 @@ test('recovery starts a new generation and finalizes each pipeline once without 
 test('a late start cannot revive a stopped generation or stop its replacement', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const s = (window as any).__WECOG_STATE__, runtime = s.runtime.sessionRuntime;
-    const { SessionFramePipeline } = await import(new URL('js/session-runtime/frame-pipeline.js?v=20261204-capacity1', location.href).href);
+    const { SessionFramePipeline } = await import(new URL('js/session-runtime/frame-pipeline.js?v=20261210-delivery-boundary1', location.href).href);
     const originalStart = SessionFramePipeline.prototype.start, originalStop = SessionFramePipeline.prototype.stop;
     let release!: () => void, starts = 0, stops = 0;
     const delayed = new Promise<void>(resolve => { release = resolve; });
@@ -85,7 +85,7 @@ test('a late start cannot revive a stopped generation or stop its replacement', 
 test('the replacement pipeline reconciles old QC from new measurements, not by erasing the issue history', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const s = (window as any).__WECOG_STATE__, runtime = s.runtime.sessionRuntime;
-    const { SessionFramePipeline } = await import(new URL('js/session-runtime/frame-pipeline.js?v=20261204-capacity1', location.href).href);
+    const { SessionFramePipeline } = await import(new URL('js/session-runtime/frame-pipeline.js?v=20261210-delivery-boundary1', location.href).href);
     const old = runtime.reportIssue({ code: 'head_pose', kind: 'quality', invalidatesBlock: true, recoverable: true });
     runtime.reportIssue({ code: 'camera_frames_stalled', kind: 'technical', invalidatesBlock: true, recoverable: true });
     const video = document.getElementById('precheckVideo') as HTMLVideoElement;
@@ -122,7 +122,7 @@ test('a final packet describes its completed lifecycle before it is frozen for u
   const packet = await page.evaluate(async () => {
     const s = (window as any).__WECOG_STATE__;
     s.sessionData.ids = { session: 'generation-final', participant: 'synthetic', invitationCode: 'synthetic' };
-    const { finishSession } = await import(new URL('js/web-page/tests-updated.js?v=20261204-capacity1', location.href).href);
+    const { finishSession } = await import(new URL('js/web-page/tests-updated.js?v=20261210-delivery-boundary1', location.href).href);
     await finishSession();
     return s.sessionData.pendingFinalUpload?.payload || s.sessionData.finalizedPayload;
   });

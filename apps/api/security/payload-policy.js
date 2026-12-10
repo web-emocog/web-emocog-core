@@ -604,8 +604,8 @@ function validateSessionFeaturePayload(payload, customLimits = {}) {
     addError(errors, '/meta/tech', 'type', 'meta.tech must be an object or null');
   }
   if (payload.meta?.tech?.gazeFeatureMethod !== undefined
-    && payload.meta.tech.gazeFeatureMethod !== 'same_eye_iris.v2') {
-    addError(errors, '/meta/tech/gazeFeatureMethod', 'const', 'unsupported gaze feature method');
+    && !['same_eye_iris.v2', 'eye_patch_ridge.v1', 'mixed_session_gaze.v1'].includes(payload.meta.tech.gazeFeatureMethod)) {
+    addError(errors, '/meta/tech/gazeFeatureMethod', 'enum', 'unsupported gaze feature method');
   }
   if (payload.meta?.tech?.gazeCalibrationSampling !== undefined
     && payload.meta.tech.gazeCalibrationSampling !== 'open_eye_calibration.v1') {

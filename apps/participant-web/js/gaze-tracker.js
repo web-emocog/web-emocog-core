@@ -4,7 +4,7 @@
  * previously produced different smoothing and calibration semantics.
  */
 (function loadCanonicalGazeTracker() {
-    const loading = import('./gaze-tracker/index.js?v=20261110-integration1')
+    const loading = import('./gaze-tracker/index.js?v=20261208-block-calib1')
         .then(module => {
             const Tracker = module.GazeTracker || module.default;
             if (typeof Tracker !== 'function') throw new Error('gaze_export_missing');

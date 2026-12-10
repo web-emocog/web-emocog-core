@@ -1,8 +1,7 @@
 import { ERROR_KINDS } from './contracts.mjs';
-import { hasRegionalFaceOcclusion } from '../qc-metrics/frame-analysis.js?v=20261204-capacity1';
-import { isCaptureIlluminationAcceptable } from '../precheck-status.mjs?v=20261204-capacity1';
-import { getHeadPoseGuideSnapshot } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
-import { evaluateFacePositionWarning, FACE_POSITION_WARNING_LIMITS } from './face-position-warning.mjs?v=20261204-capacity1';
+import { hasRegionalFaceOcclusion } from '../qc-metrics/frame-analysis.js?v=20261210-delivery-boundary1';
+import { hasBadCaptureIllumination, hasBadCapturePose, isCaptureFrameFresh,
+    isCapturePoseAcceptable } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
 
 const QUALITY_RULES = Object.freeze({
     face_missing: {
@@ -11,11 +10,11 @@ const QUALITY_RULES = Object.freeze({
     },
     low_light: {
         holdMs: 2500,
-        message: 'Нужен мягкий равномерный свет спереди, без засветов и теней вокруг глаз.'
+        message: 'Освещение недостаточно для надёжного измерения.'
     },
     head_pose: {
-        holdMs: FACE_POSITION_WARNING_LIMITS.holdMs,
-        message: 'Держите лицо прямо и параллельно камере, без поворота и наклона.'
+        holdMs: 2500,
+        message: 'Положение головы длительно мешает измерению.'
     },
     face_occluded: {
         holdMs: 2000,
@@ -27,10 +26,6 @@ const QUALITY_RULES = Object.freeze({
     }
 });
 
-function hasBadIllumination(frame) {
-    return !isCaptureIlluminationAcceptable(frame?.illumination);
-}
-
 function hasAnalysisError(frame) {
     return !frame || typeof frame !== 'object'
         || frame?.error === true
@@ -41,8 +36,6 @@ function hasAnalysisError(frame) {
 export class SessionQualityDetector {
     constructor(options = {}) {
         this.now = typeof options.now === 'function' ? options.now : () => Date.now();
-        this.getPoseReference = typeof options.getPoseReference === 'function'
-            ? options.getPoseReference : () => getHeadPoseGuideSnapshot().reference;
         this.rules = { ...QUALITY_RULES, ...(options.rules || {}) };
         this.firstSeen = new Map();
         this.active = new Map();
@@ -53,8 +46,11 @@ export class SessionQualityDetector {
         const cameraFps = Number(context?.cameraFps);
         const available = !hasAnalysisError(frame);
         const faceMeasured = available && typeof frame?.face?.detected === 'boolean';
-        const poseWarning = evaluateFacePositionWarning(frame, this.getPoseReference(), now);
-        const illuminationMeasured = available && ['optimal', 'good', 'ok', 'normal', 'acceptable', 'too_dark', 'too_bright', 'dark', 'bright', 'uneven', 'eye_shadow', 'glare', 'insufficient_data', 'error']
+        const freshPose = isCaptureFrameFresh(frame, now) && frame.face?.detected !== false
+            && frame.pose && frame.pose.status !== 'unknown';
+        const poseCondition = freshPose && hasBadCapturePose(frame.pose) ? true
+            : freshPose && isCapturePoseAcceptable(frame.pose) ? false : null;
+        const illuminationMeasured = available && ['optimal', 'good', 'ok', 'normal', 'acceptable', 'too_dark', 'too_bright', 'dark', 'bright', 'error']
             .includes(String(frame?.illumination?.status || '').toLowerCase());
         const visibility = segmenterResult?.faceVisibility;
         const occlusionMeasured = available && visibility && !segmenterResult.error
@@ -63,8 +59,8 @@ export class SessionQualityDetector {
                 .some(code => ['no_segmentation_data', 'face_region_unavailable', 'face_out_of_frame'].includes(code));
         return {
             face_missing: faceMeasured ? frame.face.detected === false : null,
-            low_light: illuminationMeasured ? hasBadIllumination(frame) : null,
-            head_pose: poseWarning.state === 'unknown' ? null : poseWarning.state === 'bad',
+            low_light: illuminationMeasured ? hasBadCaptureIllumination(frame.illumination) : null,
+            head_pose: poseCondition,
             face_occluded: occlusionMeasured ? hasRegionalFaceOcclusion(segmenterResult) : null,
             low_fps: Number.isFinite(cameraFps) && cameraFps > 0 ? cameraFps < 12 : null
         };

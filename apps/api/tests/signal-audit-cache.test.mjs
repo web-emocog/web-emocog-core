@@ -6,6 +6,58 @@ import { moduleReferences } from '../../../docker/web/stage-public.mjs';
 
 const root = new URL('../../../', import.meta.url);
 const tag = '20261204-capacity1';
+const gazeTag = '20261208-block-calib1';
+const blockChoiceTag = '20261208-block-choice1';
+const participantChecksTag = '20261209-pre-dec04-checks1';
+const deliveryBoundaryTag = '20261210-delivery-boundary1';
+const deliveryBoundarySeeds = [
+    'apps/participant-web/js/precheck-analyzer/thresholds.js',
+    'apps/participant-web/js/precheck-analyzer.js',
+    'apps/participant-web/js/precheck-status.mjs',
+    'apps/participant-web/js/session-runtime/index.js',
+    'apps/participant-web/js/unified-aggregates-new.js',
+    'apps/participant-web/js/web-page/experimental_task-updated.js',
+    'apps/participant-web/js/web-page/tests-updated.js',
+    'apps/web/researcher-builder.js',
+];
+const participantChecksSeeds = [
+    'apps/participant-web/js/gaze-tracker/head-pose-guide.js',
+    'apps/participant-web/js/precheck-analyzer.js',
+    'apps/participant-web/js/precheck-analyzer/PrecheckAnalyzer.js',
+    'apps/participant-web/js/precheck-analyzer/illumination.js',
+    'apps/participant-web/js/precheck-analyzer/pose-analyzer.js',
+    'apps/participant-web/js/precheck-analyzer/thresholds.js',
+    'apps/participant-web/js/precheck-status.mjs',
+    'apps/participant-web/js/qc-metrics/frame-analysis.js',
+    'apps/participant-web/js/qc-pause-overlay-new.js',
+    'apps/participant-web/js/session-runtime/face-position-warning.mjs',
+    'apps/participant-web/js/session-runtime/passive-valid-time.mjs',
+    'apps/participant-web/js/session-runtime/quality-detector.mjs',
+    'apps/participant-web/js/web-page/precheck-updated.js',
+    'apps/participant-web/translations.js',
+];
+const blockChoiceSeeds = [
+    'apps/participant-web/js/gaze-tracker/gaze-session-comparison.mjs',
+    'apps/participant-web/js/gaze-tracker/participant-gaze-models.mjs',
+    'apps/participant-web/js/web-page/tests-updated.js',
+];
+const gazeSeeds = [
+    'apps/shared/protocol-preflight.mjs',
+    'apps/web/researcher-builder.js',
+    'apps/participant-web/js/gaze-tracker/calibration-capture.mjs',
+    'apps/participant-web/js/gaze-tracker/GazeTracker.js',
+    'apps/participant-web/js/qc-metrics/QCMetrics.js',
+    'apps/participant-web/js/gaze-tracker/participant-gaze-models.mjs',
+    'apps/participant-web/js/gaze-tracker/gaze-session-comparison.mjs',
+    'apps/participant-web/js/gaze-tracker/gaze-tests/common/analysis-loop.js',
+    'apps/participant-web/js/session-runtime/frame-pipeline.js',
+    'apps/participant-web/js/session-runtime/index.js',
+    'apps/participant-web/js/web-page/app-updated.js',
+    'apps/participant-web/js/web-page/experimental_task-updated.js',
+    'apps/participant-web/js/web-page/tests-updated.js',
+    'apps/participant-web/js/web-page/ui-updated.js',
+    'apps/participant-web/translations.js',
+];
 const analyticsEntry = 'apps/web/researcher-analytics-production.js';
 const analyticsTag = '20261204-coverage2';
 const helper = 'lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/roi-rgb-continuity.mjs';
@@ -72,13 +124,18 @@ function auditGraph() {
             if (allowed.has(target)) edges.push({ file, target, ref });
         }
     }
-    const affected = new Set(seeds);
-    let previousSize;
-    do {
-        previousSize = affected.size;
-        for (const edge of edges) if (affected.has(edge.target)) affected.add(edge.file);
-    } while (affected.size !== previousSize);
-    return { manifest, affected, edges };
+    function closure(entries) {
+        const result = new Set(entries);
+        let previousSize;
+        do {
+            previousSize = result.size;
+            for (const edge of edges) if (result.has(edge.target)) result.add(edge.file);
+        } while (result.size !== previousSize);
+        return result;
+    }
+    return { manifest, affected: closure(seeds), gazeAffected: closure(gazeSeeds),
+        blockChoiceAffected: closure(blockChoiceSeeds), participantChecksAffected: closure(participantChecksSeeds),
+        deliveryBoundaryAffected: closure(deliveryBoundarySeeds), edges };
 }
 
 test('signal audit publishes the RGB continuity helper exactly once', () => {
@@ -88,7 +145,7 @@ test('signal audit publishes the RGB continuity helper exactly once', () => {
 });
 
 test('signal audit invalidates every transitive public importer and affected HTML entrypoint', () => {
-    const { affected, edges } = auditGraph();
+    const { affected, gazeAffected, blockChoiceAffected, participantChecksAffected, deliveryBoundaryAffected, edges } = auditGraph();
     for (const entry of [
         'apps/participant-web/mvp_with_precheck_1-updated.html',
         'apps/participant-web/test-qc-metrics.html',
@@ -101,8 +158,13 @@ test('signal audit invalidates every transitive public importer and affected HTM
     ]) assert.ok(affected.has(entry), `missing signal-audit dependency path from ${entry}`);
     let checked = 0;
     for (const edge of edges) {
-        if (!affected.has(edge.target)) continue;
-        assert.equal(new URL(edge.ref, new URL(edge.file, root)).searchParams.get('v'), edge.target === analyticsEntry ? analyticsTag : tag,
+        if (!affected.has(edge.target) && !gazeAffected.has(edge.target) && !blockChoiceAffected.has(edge.target)
+            && !participantChecksAffected.has(edge.target) && !deliveryBoundaryAffected.has(edge.target)) continue;
+        const expected = deliveryBoundaryAffected.has(edge.target) ? deliveryBoundaryTag
+            : participantChecksAffected.has(edge.target) ? participantChecksTag
+            : blockChoiceAffected.has(edge.target) ? blockChoiceTag
+            : gazeAffected.has(edge.target) ? gazeTag : edge.target === analyticsEntry ? analyticsTag : tag;
+        assert.equal(new URL(edge.ref, new URL(edge.file, root)).searchParams.get('v'), expected,
             `${edge.file}: stale or unversioned dependency ${edge.ref}`);
         checked++;
     }
@@ -110,7 +172,7 @@ test('signal audit invalidates every transitive public importer and affected HTM
 });
 
 test('signal audit preserves unrelated recovery, state, model and heatmap versions', () => {
-    const { affected, edges } = auditGraph();
+    const { affected, gazeAffected, blockChoiceAffected, participantChecksAffected, deliveryBoundaryAffected, edges } = auditGraph();
     const preserved = new Map([
         ['apps/participant-web/js/precheck-analyzer.js', '20261201-recovery1'],
         ['apps/participant-web/js/face-segmenter.js', '20261201-recovery1'],
@@ -126,7 +188,11 @@ test('signal audit preserves unrelated recovery, state, model and heatmap versio
     const checked = new Set();
     for (const edge of edges) {
         if (!preserved.has(edge.target)) continue;
-        assert.equal(new URL(edge.ref, new URL(edge.file, root)).searchParams.get('v'), affected.has(edge.target) ? tag : preserved.get(edge.target),
+        const expected = deliveryBoundaryAffected.has(edge.target) ? deliveryBoundaryTag
+            : participantChecksAffected.has(edge.target) ? participantChecksTag
+            : blockChoiceAffected.has(edge.target) ? blockChoiceTag
+            : gazeAffected.has(edge.target) ? gazeTag : affected.has(edge.target) ? tag : preserved.get(edge.target);
+        assert.equal(new URL(edge.ref, new URL(edge.file, root)).searchParams.get('v'), expected,
             `${edge.file}: unrelated dependency version changed for ${edge.target}`);
         checked.add(edge.target);
     }

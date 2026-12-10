@@ -76,6 +76,7 @@ export const translations = {
         qc_passed: "✅ Условия регистрации прошли QC",
         label_secure_sender: "Включить дополнительную защищенную отправку (security2 sender)",
         btn_download: "📥 Скачать JSON",
+        btn_download_gaze_comparison: "Скачать JSON сравнения gaze on target",
         btn_restart: "Начать заново",
         // pre-check
         label_light: "Освещение",
@@ -83,8 +84,8 @@ export const translations = {
         label_pose: "Поза головы",
         label_visibility: "Видимость лица",
         status_waiting: "Ожидание...",
-        guide_text: "Камера на уровне глаз, лицо параллельно ей, без поворота и наклона. Нужен мягкий равномерный свет спереди: без засветов и теней вокруг глаз.",
-        precheck_criteria_help: "Зелёный индикатор относится только к своему критерию: видимость лица не подтверждает освещение. Длина полосы не является оценкой качества сигнала. Нужен мягкий равномерный свет; не затемняйте комнату ради индикатора. Камера с автоэкспозицией не измеряет освещённость комнаты.",
+        guide_text: "Расположите лицо в кадре. Веб-камера должна быть примерно на уровне глаз; смотрите на экран и контролируйте положение по индикаторам.",
+        precheck_criteria_help: "Зелёный индикатор означает, что условие выполнено. Длина полосы не является оценкой результата. Если индикатор жёлтый или красный, следуйте подсказкам.",
         precheck_initial: "Нажмите \"Начать проверку\" чтобы включить камеру",
         precheck_requesting: "⏳ Запрашиваем доступ к камере...",
         precheck_checking: "⏳ Проверяем условия...",
@@ -117,18 +118,18 @@ export const translations = {
         status_hair_occlusion: "Волосы закрывают лицо",
         status_face_visible: "Лицо видно полностью",
         //подсказки
-        tip_light_dark: "Добавьте мягкий рассеянный свет спереди. Лицо и кожа вокруг глаз должны быть освещены равномерно, без теней.",
-        tip_light_bright: "Рассеяйте или переместите прямой свет, уберите блики на коже. Не затемняйте комнату: нужен равномерный мягкий свет спереди. Камера может автоматически высветлять лицо даже в темноте.",
+        tip_light_dark: "Слишком темно, необходимо включить лампу или подойти к окну",
+        tip_light_bright: "Слишком ярко, не направляйте свет прямо в камеру или отойдите от окна",
         tip_face_not_found: "Лицо не обнаружено, убедитесь, что вы в центре кадра",
         tip_face_too_small: "Подвиньтесь ближе к камере, лицо должно быть полностью видно",
         tip_face_too_large: "Вы слишком близко, отодвиньтесь от камеры",
         tip_face_out_of_zone: "Расположите лицо по центру кадра",
         tip_face_tilted: "Держите голову прямо, не наклоняйте её",
         tip_pose_no_face: "Лицо не обнаружено, расположитесь по центру кадра",
-        tip_pose_unstable: "Держите лицо параллельно камере, без поворота и наклона. Камера должна быть на уровне глаз.",
+        tip_pose_unstable: "Постарайтесь смотреть прямо в камеру и не двигаться",
         tip_pose_partial_face: "Часть лица не видна. Расположитесь так, чтобы всё лицо было в кадре",
         tip_pose_eyes_off_center: "Глаза не по центру экрана. Сместитесь так, чтобы смотреть прямо в камеру",
-        tip_precheck_camera_eye_level: "Разместите камеру на уровне глаз. Держите лицо параллельно камере, без поворота и наклона. Для встроенной камеры поднимите ноутбук и отрегулируйте экран.",
+        tip_precheck_camera_eye_level: "Разместите камеру на уровне глаз. Смотрите на экран: индикаторы подскажут, как поправить положение лица.",
         tip_pose_move_right: "Сместитесь немного вправо",
         tip_pose_move_left: "Сместитесь немного влево", 
         tip_pose_move_up: "Поднимите камеру или опуститесь ниже",
@@ -355,6 +356,7 @@ export const translations = {
         qc_passed: "✅ Recording conditions passed QC",
         label_secure_sender: "Enable additional secure upload (security2 sender)",
         btn_download: "📥 Download JSON",
+        btn_download_gaze_comparison: "Download gaze on target comparison JSON",
         btn_restart: "Start Over",
         // pre-check
         label_light: "Lighting",
@@ -362,8 +364,8 @@ export const translations = {
         label_pose: "Head Pose",
         label_visibility: "Face Visibility",
         status_waiting: "Waiting...",
-        guide_text: "Place the camera at eye level and keep your face parallel to it, without turning or tilting. Use soft, even front lighting without glare or shadows around your eyes.",
-        precheck_criteria_help: "A green indicator applies only to its own requirement: face visibility does not confirm lighting. Bar length is not signal quality. Use soft, even light; do not darken the room to satisfy an indicator. Camera auto-exposure does not measure room illuminance.",
+        guide_text: "Keep your face in frame. Place the webcam near eye level; look at the screen and use the indicators to adjust your position.",
+        precheck_criteria_help: "A green indicator means the requirement is met. Bar length is not a score. If an indicator is yellow or red, follow the guidance below.",
         precheck_initial: "Click \"Start Check\" to enable camera",
         precheck_requesting: "⏳ Requesting camera access...",
         precheck_checking: "⏳ Checking conditions...",
@@ -396,18 +398,18 @@ export const translations = {
         status_hair_occlusion: "Hair Covers Face",
         status_face_visible: "Face Fully Visible",
         //подсказки
-        tip_light_dark: "Add soft, diffuse light from the front. Light your face and the skin around your eyes evenly, without shadows.",
-        tip_light_bright: "Diffuse or reposition direct light and remove facial glare. Do not darken the room: keep soft, even front lighting. Camera auto-exposure can brighten a face even in a dark room.",
+        tip_light_dark: "Too dark, turn on a lamp or move closer to a window",
+        tip_light_bright: "Too bright, don't point light directly at the camera or move away from the window",
         tip_face_not_found: "Face not detected, make sure you're in the center of the frame",
         tip_face_too_small: "Move closer to the camera, your face must be fully visible",
         tip_face_too_large: "You're too close, move away from the camera",
         tip_face_out_of_zone: "Position your face in the center of the frame",
         tip_face_tilted: "Keep your head straight, don't tilt it",
         tip_pose_no_face: "Face not detected, position yourself in the center of the frame",
-        tip_pose_unstable: "Keep your face parallel to the camera, without turning or tilting. Place the camera at eye level.",
+        tip_pose_unstable: "Try to look straight at the camera and don't move",
         tip_pose_partial_face: "Part of your face is not visible. Position yourself so your entire face is in frame",
         tip_pose_eyes_off_center: "Eyes are not centered on screen. Move so you're looking straight at the camera",
-        tip_precheck_camera_eye_level: "Place the camera at eye level. Keep your face parallel to it, without turning or tilting. For a built-in camera, raise the laptop and adjust its screen.",
+        tip_precheck_camera_eye_level: "Place the webcam near eye level. Look at the screen; the indicators will show how to adjust your face position.",
         tip_pose_move_right: "Move slightly to the right",
         tip_pose_move_left: "Move slightly to the left",
         tip_pose_move_up: "Raise the camera or lower yourself",
@@ -1245,4 +1247,13 @@ const participantKeypressLabels = {
 };
 Object.entries(participantKeypressLabels).forEach(([locale, text]) => {
     translations[locale].runtime_response_keypress = text;
+});
+
+Object.assign(translations.ru, {
+    block_calibration_title: 'Калибровка взгляда перед заданием',
+    block_calibration_click: 'Посмотрите в центр каждого из девяти красных кругов и нажмите на него один раз. Между точками можно моргать.'
+});
+Object.assign(translations.en, {
+    block_calibration_title: 'Gaze calibration before the task',
+    block_calibration_click: 'Look at the centre of each of the nine red circles and click it once. You can blink between points.'
 });

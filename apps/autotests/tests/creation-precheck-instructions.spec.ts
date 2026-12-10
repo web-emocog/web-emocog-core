@@ -81,7 +81,7 @@ test('precheck contour follows real pose and distance checks, not an ideal face 
   await page.goto(participant);
   const result = await page.evaluate(async () => {
     const { updateHeadPoseGuide, resetHeadPoseReference, setHeadPoseGuideMode } = await import(
-      new URL('js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1', location.href).href);
+      new URL('js/gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1', location.href).href);
     resetHeadPoseReference();
     setHeadPoseGuideMode('precheck');
     const frame = {
@@ -117,7 +117,7 @@ test('precheck overlay follows the mirrored letterbox and the real gate accepts 
     const translations: number[][] = [];
     const translate = context.translate.bind(context);
     context.translate = (x, y) => { translations.push([x, y]); translate(x, y); };
-    const guide = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261204-capacity1', location.href).href);
+    const guide = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1', location.href).href);
     guide.resetHeadPoseReference();
     guide.setHeadPoseGuideMode('precheck');
     translations.length = 0;
@@ -126,7 +126,7 @@ test('precheck overlay follows the mirrored letterbox and the real gate accepts 
     shared.runtime.precheckData = frame;
     shared.runtime.successFrames = 1000;
     shared.indicatorsStatus = { illumination: 'passed', face: 'passed', pose: 'passed', visibility: 'passed' };
-    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261204-capacity1', location.href).href);
+    const precheck = await import(new URL('js/web-page/precheck-updated.js?v=20261210-delivery-boundary1', location.href).href);
     precheck.checkAllIndicators();
     return { translations, status: canvas.dataset.precheckStatus, pass: shared.sessionData.precheck.pass_fail };
   });
@@ -134,6 +134,46 @@ test('precheck overlay follows the mirrored letterbox and the real gate accepts 
   expect(result.translations[0][1]).toBeCloseTo(37.5, 1);
   expect(result.status).toBe('passed');
   expect(result.pass).toBe(true);
+});
+
+test('precheck action and live hints stay alongside the camera without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(participant);
+  await page.evaluate(() => {
+    document.querySelectorAll('.step.active').forEach(step => step.classList.remove('active'));
+    document.getElementById('step5')!.classList.add('active');
+  });
+  const start = page.locator('#step5 #startPrecheckBtn');
+  const proceed = page.locator('#step5 #startCalibBtn');
+  const camera = page.locator('#cameraPreview');
+  const hints = page.locator('#step5 .precheck-status');
+  await expect(start).toBeInViewport();
+  await expect(hints).toBeInViewport({ ratio: 1 });
+  const cameraBox = (await camera.boundingBox())!;
+  const startBox = (await start.boundingBox())!;
+  expect(startBox.x).toBeGreaterThan(cameraBox.x + cameraBox.width);
+  expect((await hints.boundingBox())!.x).toBeGreaterThan(cameraBox.x + cameraBox.width);
+  expect(startBox.y + startBox.height).toBeLessThan(cameraBox.y + cameraBox.height);
+
+  await page.evaluate(async () => {
+    const shared = (window as any).__WECOG_STATE__;
+    shared.runtime.precheckData = { face: { detected: true, bbox: { x: .38, y: .32, width: .18, height: .23 } },
+      pose: { status: 'stable', yaw: 0, pitch: 0, roll: 0 } };
+    shared.runtime.successFrames = 1000;
+    shared.indicatorsStatus = { illumination: 'passed', face: 'passed', pose: 'passed', visibility: 'passed' };
+    document.getElementById('startPrecheckBtn')!.style.display = 'none';
+    const { checkAllIndicators } = await import(new URL('js/web-page/precheck-updated.js?v=20261210-delivery-boundary1', location.href).href);
+    checkAllIndicators();
+  });
+  await expect(start).toBeHidden();
+  await expect(proceed).toBeEnabled();
+  await expect(proceed).toBeInViewport();
+  expect((await proceed.boundingBox())!.x).toBeCloseTo(startBox.x, 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(proceed).toBeInViewport();
+  expect((await proceed.boundingBox())!.y).toBeLessThan((await camera.boundingBox())!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('calibration permits blinking between targets in both instruction surfaces', async ({ page }) => {

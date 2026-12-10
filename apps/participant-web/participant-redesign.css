@@ -138,6 +138,32 @@ body {
   background: var(--card-bg);
   box-shadow: 0 24px 70px rgba(16, 33, 27, .09);
 }
+.container:has(> #step5.active) { padding-block: clamp(22px, 4vh, 44px); }
+#step5 > h2 { margin-block-start: 0; }
+#step5 .precheck-container {
+  display: grid;
+  grid-template-areas: "controls" "preview" "indicators";
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  margin-block-start: 18px;
+}
+#step5 .camera-preview { grid-area: preview; }
+#step5 .indicators { grid-area: indicators; }
+.precheck-controls { grid-area: controls; overflow-wrap: anywhere; }
+.precheck-controls .action-buttons { margin-top: 0; }
+.precheck-controls .precheck-status { margin: 14px 0 0; }
+.precheck-controls .status-hint { margin-bottom: 0; font-size: .9rem; line-height: 1.45; }
+
+@media (min-width: 800px) {
+  .container:has(> #step5.active) { max-width: 1120px; }
+  #step5 .precheck-container {
+    grid-template-areas: "preview controls" "indicators controls";
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    column-gap: clamp(16px, 2.4vw, 32px);
+  }
+}
+
 .step { animation: participantStepIn .32s ease both; }
 /* Measurement coordinates must not move with the page entrance animation. */
 #step6 { animation: none; transform: none; }

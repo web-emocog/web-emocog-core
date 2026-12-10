@@ -8102,7 +8102,7 @@
           "additionalProperties": false
         },
         "gazeFeatureMethod": {
-          "const": "same_eye_iris.v2"
+          "enum": ["same_eye_iris.v2", "eye_patch_ridge.v1", "mixed_session_gaze.v1"]
         },
         "gazeCalibrationSampling": {
           "const": "open_eye_calibration.v1"

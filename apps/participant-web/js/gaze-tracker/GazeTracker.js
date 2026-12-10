@@ -353,9 +353,12 @@ export default class GazeTracker {
         return true;
     }
 
-    calibrate() {
+    calibrate({ scheduled = false } = {}) {
         const count = this._calibrationData.length;
-        if (count < DEFAULTS.minCalibrationPoints) return false;
+        // The scheduled 3x3 fit is accepted only with one usable capture from
+        // every distinct target. Its held-out validation is unchanged.
+        if (scheduled ? count !== 9 || targetGroups(this._calibrationData).length !== 9
+            : count < DEFAULTS.minCalibrationPoints) return false;
         try {
             const rawFeatures = this._calibrationData.map(row => row.irisFeatures);
             const width = rawFeatures[0].length - 1;

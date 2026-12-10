@@ -15,17 +15,18 @@ import {
     collectTechDataAndProceed, 
     updateFinalStepWithQC,
     stopPreCheckOnLeave,
-    downloadData
-} from './ui-updated.js?v=20261204-capacity1';
+    downloadData,
+    downloadGazeComparison
+} from './ui-updated.js?v=20261210-delivery-boundary1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261204-capacity1';
+import { startPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261204-capacity1';
+} from './tests-updated.js?v=20261210-delivery-boundary1';
 
 import {
     deriveInvitationHubMetrics,
@@ -33,8 +34,8 @@ import {
     getParticipantShell
 } from './protocol-invite-utils.js?v=20260915-1';
 
-import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261204-capacity1';
+import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261210-delivery-boundary1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -48,6 +49,7 @@ import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/
 import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { mediaContentRect } from './stimulus-geometry.mjs?v=20261025-1';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';
+import {PARTICIPANT_EYE_PATCH_METHOD,PARTICIPANT_MIXED_GAZE_METHOD} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {
     captureAudioConsent,
     configureAudioConsentUI
@@ -126,12 +128,30 @@ window.copyIds = copyIds;
 window.validateEmailField = validateEmailField;
 window.downloadData = downloadData;
 
-export function handleGazeUpdate(gazeData) {
-    const customDot = document.getElementById('customGazeDot');
+const gazeComparisonPhases=new Set(['cognitive_stimulus','tracking_test','vpc_familiarization','vpc_pair','visuospatial_drawing']);
+export function handleGazeUpdate(gazeData,comparison=null) {
     state.runtime.currentGazePrediction = gazeData || null;
-    if (gazeData?.featureMethod === 'same_eye_iris.v2') {
+    // Validation reads the in-memory prediction, not the measured gaze series.
+    if (state.runtime.calibrationRecoveryContinuation?.scheduledBlockId) return;
+    const customDot = document.getElementById('customGazeDot');
+    const measuring=state.flags.isRecording&&gazeComparisonPhases.has(state.runtime.currentPhase);
+    let comparisonViewport, comparisonRect;
+    if(comparison&&measuring&&state.runtime.gazeComparison){
+        try {
+            comparisonViewport=getContentViewport();
+            comparisonRect=currentStimulusContentRect(comparisonViewport);
+            state.runtime.gazeComparison.observe(comparison,getCurrentTaskContext(),comparisonViewport,comparisonRect);
+        } catch (_) { /* local diagnostics must not interrupt measurement */ }
+    }
+    if (['same_eye_iris.v2',PARTICIPANT_EYE_PATCH_METHOD].includes(gazeData?.featureMethod)) {
         state.sessionData.tech ||= {};
-        state.sessionData.tech.gazeFeatureMethod = gazeData.featureMethod;
+        if(!state.runtime.gazeModels){
+            state.sessionData.tech.gazeFeatureMethod = gazeData.featureMethod;
+        }else if(measuring){
+            const current=state.runtime.recordedPrimaryGazeMethod??null;
+            const method=current&&current!==gazeData.featureMethod?PARTICIPANT_MIXED_GAZE_METHOD:gazeData.featureMethod;
+            state.runtime.recordedPrimaryGazeMethod=state.sessionData.tech.gazeFeatureMethod=method;
+        }
         if (gazeData.calibrationSampling === 'open_eye_calibration.v1') {
             state.sessionData.tech.gazeCalibrationSampling = gazeData.calibrationSampling;
         }
@@ -142,7 +162,7 @@ export function handleGazeUpdate(gazeData) {
         && state.runtime.gazeTracker?.isCalibrated?.() === true) {
         state.sessionData.tech ||= {};
         state.sessionData.tech.gazeQcSignalMethod = QC_GAZE_SIGNAL_METHOD;
-        state.runtime.qcMetrics.addGazePoint(qcGazeSignal(gazeData, getContentViewport()), state.runtime.lastPoseData);
+        state.runtime.qcMetrics.addGazePoint(qcGazeSignal(gazeData, comparisonViewport??getContentViewport()), state.runtime.lastPoseData);
     }
     const displayX = Number.isFinite(gazeData?.displayX)
         ? gazeData.displayX
@@ -188,8 +208,8 @@ export function handleGazeUpdate(gazeData) {
         if (gazeData && state.flags.isRecording) {
             const rejectedAt = gazeData.t || gazeData.timestamp || Date.now();
             const taskContext = getCurrentTaskContext();
-            const viewport = getContentViewport();
-            const stimulusRect = currentStimulusContentRect(viewport);
+            const viewport = comparisonViewport??getContentViewport();
+            const stimulusRect = comparisonRect===undefined?currentStimulusContentRect(viewport):comparisonRect;
             const clockStamp = state.runtime.sessionClock?.now?.() || null;
             appendGazeSample({
                 x: null,
@@ -236,7 +256,7 @@ export function handleGazeUpdate(gazeData) {
     state.runtime.currentGaze = { x, y };
     const phase = state.runtime.currentPhase || '';
     const taskContext = getCurrentTaskContext();
-    const viewport = getContentViewport();
+    const viewport = comparisonViewport??getContentViewport();
     const screenWidth = viewport.width;
     const screenHeight = viewport.height;
     // Берём честный onScreen из gaze-tracker (считается по correctedX/correctedY до clamp).
@@ -247,7 +267,7 @@ export function handleGazeUpdate(gazeData) {
         : (x >= 0 && x <= screenWidth && y >= 0 && y <= screenHeight);
     const clipped = typeof gazeData.clipped === 'boolean' ? gazeData.clipped : !onScreen;
     const confidence = Number.isFinite(gazeData.confidence) ? gazeData.confidence : null;
-    const stimulusRect = currentStimulusContentRect(viewport);
+    const stimulusRect = comparisonRect===undefined?currentStimulusContentRect(viewport):comparisonRect;
     // Participant-facing sessions never expose the predicted gaze position.
     // The signal is still collected and remains available in developer tools.
     const showGazeDot = false;
@@ -829,6 +849,8 @@ async function initializeParticipantPage() {
 
     const downloadBtn = document.getElementById('downloadBtn');
     if (downloadBtn) listenForPage(downloadBtn, 'click', () => downloadData());
+    const gazeDownload=document.getElementById('downloadGazeComparisonBtn');
+    if(gazeDownload)listenForPage(gazeDownload,'click',()=>downloadGazeComparison());
 
     const restartBtn = document.getElementById('restartBtn');
     if (restartBtn) listenForPage(restartBtn, 'click', () => window.location.reload());

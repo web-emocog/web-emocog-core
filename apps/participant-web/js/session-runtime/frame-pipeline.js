@@ -1,6 +1,6 @@
 import { extractEyeSignalSample } from '../web-page/eye-signal.js';
-import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { SessionQualityDetector } from './quality-detector.mjs?v=20261204-capacity1';
+import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { SessionQualityDetector } from './quality-detector.mjs?v=20261210-delivery-boundary1';
 import { ERROR_KINDS } from './contracts.mjs';
 import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261204-capacity1';
 import {
@@ -12,14 +12,15 @@ import {
     startEmotionSession
 } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
-import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261204-capacity1';
+import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261210-delivery-boundary1';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
-import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
+import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
 import { getFramePixels } from './frame-pixels.mjs';
 import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';
 import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
-import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261204-capacity1';
+import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261210-delivery-boundary1';
 import { FrameLatency, assessFrameHeadroom } from './frame-latency.mjs?v=20261127-maskrows1';
 import { FrameScheduling } from './frame-scheduling.mjs?v=20261201-recovery1';
 
@@ -304,27 +305,11 @@ export class SessionFramePipeline {
                 }
                 : null;
 
-            let gaze = null;
-            if (
-                this.state.runtime.gazeTracker?.isCalibrated?.()
-                && Array.isArray(frame?.landmarks)
-            ) {
-                const viewport = getContentViewport();
-                this.state.runtime.gazeTracker.updateScreenSize(
-                    viewport.width,
-                    viewport.height
-                );
-                gaze = this.state.runtime.gazeTracker.predict(frame.landmarks, {
-                    timestamp: frame.timestamp,
-                    wallTimestamp: frame.wallTimestamp,
-                    pose: frame.pose,
-                    frameSize: frame.frameSize
-                });
-                if (this.controller.requiresGazeCalibration?.() && !['calibration', 'validation'].includes(context.phase)) gaze = null;
-                if (window.handleGazeUpdate) window.handleGazeUpdate(gaze);
-            } else if (window.handleGazeUpdate) {
-                window.handleGazeUpdate(null);
-            }
+            const validating=['calibration','validation'].includes(context.phase);
+            const blocked=!validating&&this.controller.requiresGazeCalibration?.()===true;
+            const {prediction:gaze,comparison}=this.state.runtime.gazeTracker?.isCalibrated?.()||this.state.runtime.gazeModels?
+                predictParticipantFrame(this.state.runtime,frame,getContentViewport(),{blocked,validating}):{prediction:null,comparison:null};
+            window.handleGazeUpdate?.(gaze,comparison);
 
             const eyeSignal = extractEyeSignalSample(frame, frame.wallTimestamp ?? Date.now());
             if (eyeSignal && window.handleEyeSignalUpdate) {

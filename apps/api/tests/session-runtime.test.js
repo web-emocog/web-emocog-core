@@ -291,7 +291,7 @@ describe('quality detector', () => {
     assert.equal(detector.update(badPose).raised.length, 0);
     now += 500;
     assert.equal(detector.update(badPose).raised.length, 0);
-    now += 300;
+    now += 2000;
     assert.equal(detector.update(badPose).raised[0].code, 'head_pose');
 
     const goodFrame = {
