@@ -1,7 +1,7 @@
 import { state } from '../../../web-page/state.js?v=20261025-1';
 import { extractEyeSignalSample } from '../../../web-page/eye-signal.js';
 import { ANALYSIS_LOOP } from '../constants.js?v=20261106-metrics1';
-import { isContinuousSessionAnalysisRunning } from '../../../session-runtime/index.js?v=20261208-block-choice1';
+import { isContinuousSessionAnalysisRunning } from '../../../session-runtime/index.js?v=20261210-delivery-boundary1';
 import {predictParticipantFrame} from '../../participant-gaze-models.mjs?v=20261208-block-choice1';
 import {getContentViewport} from '../../viewport-coordinates.mjs';
 

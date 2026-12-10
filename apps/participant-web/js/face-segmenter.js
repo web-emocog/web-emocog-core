@@ -166,7 +166,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (typeof window !== 'undefined') {
     window.FaceSegmenter = FaceSegmenterInline;
-    window.FaceSegmenterReady = import('./face-segmenter/index.js?v=20261204-capacity1')
+    window.FaceSegmenterReady = import('./face-segmenter/index.js?v=20261210-delivery-boundary1')
         .then(module => {
             const Model = module.FaceSegmenter || module.default;
             if (typeof Model !== 'function') throw new Error('segment_export_missing');

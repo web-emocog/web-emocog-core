@@ -36,14 +36,14 @@ test('ordinary participant finish offers a separate and local comparison downloa
       displayX: 400, displayY: 400, featureMethod: 'same_eye_iris.v2' };
     app.handleGazeUpdate(baseline, { t: 100, primary: 'baseline', baseline, eyePatch: null,
       cornerWidth: { ...baseline, correctedX: 450 } });
-    const { PassiveValidTime } = await import(new URL('js/session-runtime/passive-valid-time.mjs?v=20261204-capacity1', location.href).href);
+    const { PassiveValidTime } = await import(new URL('js/session-runtime/passive-valid-time.mjs?v=20261210-delivery-boundary1', location.href).href);
     const validTime = new PassiveValidTime({ startMs: 100, targetMs: 1000 });
     validTime.observe(100, ['head_pose']);
     validTime.observe(300, []);
     state.sessionData.cognitiveResults = [{
       ...state.runtime.taskContext, validTime: validTime.snapshot(300, true),
     }];
-    const finishUrl = new URL('js/web-page/tests-updated.js?v=20261208-block-choice1', location.href).href;
+    const finishUrl = new URL('js/web-page/tests-updated.js?v=20261210-delivery-boundary1', location.href).href;
     const { finishSession } = await import(finishUrl);
     await finishSession();
     return state.sessionData.finalizedPayload ?? state.sessionData.pendingFinalUpload?.payload;

@@ -108,6 +108,32 @@ test('transport preserves the exact rejected bytes and bounds 422 retries, inclu
     assert.doesNotMatch(JSON.stringify(result.validation), /PRIVATE-TOKEN|fresh-token/);
 });
 
+test('precheck lighting and legacy upload telemetry serialize to the closed ingest contract', async () => {
+    const { buildAggregatesPayload } = await import('../../participant-web/js/unified-aggregates-new.js');
+    const { validateSessionFeaturePayload } = require('../security/payload-policy.js');
+    const clock = Date.UTC(2026, 11, 10);
+    const data = {
+        ids: { session: 'synthetic-422-precheck' }, events: [
+            { schemaVersion: 'session_event.v1', eventId: 'legacy-upload-1', category: 'upload',
+                severity: 'info', timestamp: clock, type: 'upload_success', status: 201, attempt: 1 }
+        ],
+        lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'running', status: 'in_progress', startedAt: clock },
+        precheck: { illumination: { value: 55, rawValue: 140, eyeValue: 50, eyeRawValue: 128,
+            status: 'optimal', roi: 'face', issues: ['synthetic'], diagnostics: { method: 'regional_skin.v2' } } },
+        gazeComparisonReport: { schemaVersion: 'gaze_on_target_comparison.v1', privateTestMarker: true }
+    };
+    const local = buildAggregatesPayload(data);
+    const packet = buildAggregatesPayload(data, { forIngest: true });
+    assert.deepEqual(validateSessionFeaturePayload(JSON.parse(JSON.stringify(packet))), []);
+    assert.deepEqual(packet.precheck.illumination,
+        { value: 55, rawValue: 140, eyeValue: 50, eyeRawValue: 128, status: 'optimal', roi: 'face' });
+    assert.equal(packet.events[0].httpStatus, 201);
+    assert.equal(Object.hasOwn(packet.events[0], 'status'), false);
+    assert.equal(Object.hasOwn(packet, 'gazeComparisonReport'), false);
+    assert.equal(local.precheck.illumination.diagnostics.method, 'regional_skin.v2');
+    assert.equal(data.events[0].status, 201);
+});
+
 test('final upload persists only projected diagnostics outside pendingFinalUpload', () => {
     const source = fs.readFileSync(new URL('../../participant-web/js/web-page/tests-updated.js', import.meta.url), 'utf8');
     assert.match(source, /validation: uploadResult\.ok \? null : ingestValidationDiagnostics\(uploadResult\.status, uploadResult\.validation\)/);

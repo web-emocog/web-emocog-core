@@ -1454,15 +1454,18 @@ test.describe('Participant session runtime', () => {
       );
     });
     await expect(page.locator('#wecog-session-modal')).toBeVisible();
-    await expect(page.locator('[data-session-modal-body]')).toContainText(
-      'Не засчитано 3 пробы из 10'
-    );
-    await expect(page.locator('[data-session-modal-body]')).toContainText(
-      'Добавьте мягкий рассеянный свет спереди. Лицо и кожа вокруг глаз должны быть освещены равномерно, без теней. Будут повторены только незасчитанные пробы.'
-    );
+    const repeatBody = page.locator('[data-session-modal-body]');
+    await expect(repeatBody).toContainText('Не засчитано 3 пробы из 10');
+    await expect(repeatBody).toContainText('Причины: Слишком темно, необходимо включить лампу или подойти к окну.');
+    await expect(repeatBody).toContainText('Будут повторены только незасчитанные пробы.');
     await expect(page.locator('[data-session-modal-note]')).not.toBeVisible();
     await page.locator('[data-session-modal-action]').click();
-    await page.evaluate(() => (window as any).__partialRepeatPrompt);
+    const repeat = await page.evaluate(() => (window as any).__partialRepeatPrompt);
+    expect(repeat.repeatItems).toEqual([
+      { id: 'trial-2', issueCodes: ['low_light'] },
+      { id: 'trial-6', issueCodes: ['low_light'] },
+      { id: 'trial-9', issueCodes: ['low_light'] },
+    ]);
   });
 
   test('reload restores the session and invalidates only the interrupted block', async ({ page }) => {

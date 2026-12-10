@@ -206,7 +206,7 @@ test('headless canonical UI: real role gate, explicit Start, no camera or task a
   t.after(() => browser.close());
   const preview = await siteFor(t, { preview: true });
   const closed = await siteFor(t);
-  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } });
   t.after(() => context.close());
   const network = [], writes = [], errors = [], httpErrors = [];
   const allowedOrigins = new Set([preview.origin, closed.origin]);
@@ -242,12 +242,14 @@ test('headless canonical UI: real role gate, explicit Start, no camera or task a
   const layout = await page.evaluate(() => {
     const notice = document.getElementById('localPreviewNotice').getBoundingClientRect();
     const content = document.querySelector('.container').getBoundingClientRect();
+    const hints = document.querySelector('#step5 .precheck-status').getBoundingClientRect();
     return { noticeBottom: notice.bottom, contentTop: content.top,
-      contentWidth: content.width, viewportWidth: innerWidth,
+      contentWidth: content.width, viewportWidth: innerWidth, hintsBottom: hints.bottom, viewportHeight: innerHeight,
       fit: getComputedStyle(document.getElementById('precheckVideo')).objectFit };
   });
   assert.ok(layout.noticeBottom <= layout.contentTop + 1, 'preview notice must not squeeze the app into a side column');
   assert.ok(layout.contentWidth >= Math.min(680, layout.viewportWidth * .8));
+  assert.ok(layout.hintsBottom <= layout.viewportHeight, 'precheck hints should fit below the preview notice');
   assert.equal(layout.fit, 'contain');
   assert.match(await page.locator('#inviteLinkHint').textContent(), /Precheck/);
   assert.equal(await page.evaluate(() => window.__previewMediaCalls), 0);

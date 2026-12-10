@@ -1,7 +1,7 @@
 /**
  * Compatibility facade. Transport logic lives only in ingest-transport.mjs.
  */
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261204-capacity1';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261210-delivery-boundary1';
 import { sendSessionFeature } from '../session-runtime/ingest-transport.mjs?v=20261204-capacity1';
 
 export async function sendSessionData(sessionData, options = {}) {

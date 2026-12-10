@@ -2424,8 +2424,8 @@ function ExperimentBuilderView(options = {}) {
                 ${trb('Добавить дополнительные калибровки взгляда в ходе протокола', 'Add extra gaze calibrations during the protocol')}
               </label>
               <div id="additionalGazeCalibrationHint" style="margin-left:22px;font-size:11px;color:var(--muted);line-height:1.45;">
-                ${trb('Добавляет небольшие калибровки взгляда перед блоками задания, рекомендуется для глазодвигательных исследований',
-                  'Adds short gaze calibrations before task blocks. Recommended for eye movement studies.')}
+                ${trb('Добавляет короткую калибровку взгляда перед инструкциями к заданиям, кроме первого. Рекомендуется для глазодвигательных исследований.',
+                  'Adds a short gaze calibration before task instructions, except for the first task. Recommended for eye movement studies.')}
               </div>
             </div>
             <div id="protoCanvas" style="flex:1;overflow-y:auto;border:2px dashed var(--stroke);border-radius:14px;padding:10px;background:rgba(255,255,255,.2);min-height:200px;"></div>

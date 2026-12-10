@@ -17,16 +17,16 @@ import {
     stopPreCheckOnLeave,
     downloadData,
     downloadGazeComparison
-} from './ui-updated.js?v=20261208-block-choice1';
+} from './ui-updated.js?v=20261210-delivery-boundary1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261208-block-calib1';
+import { startPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261208-block-choice1';
+} from './tests-updated.js?v=20261210-delivery-boundary1';
 
 import {
     deriveInvitationHubMetrics,
@@ -34,8 +34,8 @@ import {
     getParticipantShell
 } from './protocol-invite-utils.js?v=20260915-1';
 
-import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261208-block-choice1';
+import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261210-delivery-boundary1';
 import {
     getContentViewport,
     contentToLayoutViewport

@@ -1,4 +1,4 @@
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261204-capacity1';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261210-delivery-boundary1';
 import { buildCheckpointHeatmaps, attachMovementSummary } from './gaze-history.mjs?v=20261204-capacity1';
 import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
 import { isCheckpointRequest, isLegacyCheckpointRequest } from './checkpoint-messages.mjs?v=20261025-1';
