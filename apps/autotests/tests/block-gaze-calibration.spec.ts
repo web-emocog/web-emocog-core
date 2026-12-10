@@ -16,7 +16,7 @@ test('step 3 keeps the optional gaze toggle across re-open, undo and draft save'
   const option = page.locator('#additionalGazeCalibration');
   await expect(option).not.toBeChecked();
   await expect(option).toHaveAccessibleName(/Добавить дополнительные калибровки|Add extra gaze calibrations/);
-  await expect(option).toHaveAccessibleDescription(/рекомендуется для глазодвигательных исследований|Recommended for eye movement studies/);
+  await expect(option).toHaveAccessibleDescription(/рекомендуется для глазодвигательных исследований|recommended for eye movement studies/i);
   await option.check();
   await page.locator('#undoProtocolBtn').click();
   await expect(option).not.toBeChecked();
@@ -76,20 +76,32 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
     }, 33);
     s.runtime.invitationProtocolDefinition = {
       version: 'v2.0-scheduled-gaze', settings: { additionalGazeCalibration: true },
-      blocks: [type === 'passive'
+      blocks: [
+        { id: 'first-instruction', type: 'instruction', content: { title: 'Start first task', text: 'First task instructions.' } },
+        { id: 'first', type: 'passive', content: { useFixation: false, slideDuration: 1000,
+          trials: [{ stimulusId: 'std_simple_black_square', duration: 1000 }] } },
+        ...(type === 'passive' ? [{ id: 'view-instruction', type: 'instruction',
+          content: { title: 'Next task instructions', text: 'Next task instructions.' } }] : []),
+        type === 'passive'
         ? { id: 'view', type, content: { useFixation: false, slideDuration: 10000,
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000 }] } }
         : { id: 'view', type, taskType: 'simple_rt', blockConfig: { useFixation: false },
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000, action: 'Space' }] }],
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261209-pre-dec04-checks1', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261210-delivery-boundary1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   }, { landmarks: landmarksForGaze(0, 0), type });
   const start = page.locator('#cogStartBtn');
+  await expect(page.locator('#cogText')).toContainText('First task instructions.');
+  await expect(page.locator('#calibrationIntro')).not.toBeVisible();
   await expect(start).toBeEnabled();
   await start.evaluate((button: HTMLElement) => button.click());
+  await page.clock.runFor(4500);
+  await expect(page.locator('[data-session-modal-action]')).toBeVisible();
+  await page.locator('[data-session-modal-action]').evaluate((button: HTMLElement) => button.click());
   await expect(page.locator('#calibrationIntro')).toBeVisible();
+  await expect(page.getByText('Next task instructions.', { exact: true })).not.toBeVisible();
   await expect(page.locator('#calibrationIntroText')).toContainText(/девяти.*один раз|nine.*once/);
   await page.locator('#calibrationIntroStartBtn').evaluate((button: HTMLElement) => button.click());
   const point = page.locator('#fullscreenCalibPoint');
@@ -119,7 +131,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
       done: s.sessionData.completedBlockGazeCalibrations || [],
       attempts: s.sessionData.events.filter((e: any) => e.type === 'session_block_attempt_start').length };
   });
-  expect(before).toEqual({ fitted: true, points: 9, paused: 1, measuredBlock: null, done: [], attempts: 0 });
+  expect(before).toEqual({ fitted: true, points: 9, paused: 1, measuredBlock: null, done: [], attempts: 1 });
   await page.evaluate(() => {
     const w = window as any, s = w.__WECOG_STATE__;
     clearInterval(w.captureTimer);
@@ -148,11 +160,17 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
   await expect(page.locator('#continueAfterValidationBtn')).toBeVisible();
   await page.locator('#continueAfterValidationBtn').evaluate((button: HTMLElement) => button.click());
   await page.clock.runFor(100);
+  if (type === 'passive') await expect(page.locator('#cogText')).toContainText('Next task instructions.');
+  await expect(start).toBeVisible();
+  await expect(start).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).__WECOG_STATE__.runtime.sessionRuntime.getCurrentBlock())).toBeNull();
+  await start.evaluate((button: HTMLElement) => button.click());
+  await page.clock.runFor(1000);
   const after = await page.evaluate(async () => {
     const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
     clearInterval(w.previousCaptureTimer);
     const skipped = await r.ensureGazeCalibration({ scheduledBlock: { id: 'view', type: 'cognitive_task' } });
-    const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261204-capacity1', location.href).href);
+    const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261210-delivery-boundary1', location.href).href);
     return { done: s.sessionData.completedBlockGazeCalibrations, reset: w.qcReset, block: r.getCurrentBlock()?.blockId,
       skipped, phase: s.runtime.currentPhase,
       incumbentKept: !!w.previousTracker && !w.incumbentDisposed && s.runtime.gazeTracker === w.previousTracker,
@@ -162,6 +180,44 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
   expect(after).toEqual({ done: ['view'], reset: 0, block: 'view', skipped: true,
     phase: 'cognitive_stimulus', extraWireField: false, incumbentKept: type === 'passive',
     challengerDisposed: type === 'passive', observerReleased: true });
+});
+
+test('failed scheduled calibration does not reveal the next instruction and can be retried', async ({ page }) => {
+  await page.goto(participantUrl);
+  await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.sessionRuntime);
+  await page.evaluate(async () => {
+    const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
+    r.policyShown = true;
+    r.saveCheckpoint = async () => true;
+    w.boundaryCalls = [];
+    r.ensureGazeCalibration = async ({ scheduledBlock }: any = {}) => {
+      if (!scheduledBlock) return true;
+      w.boundaryCalls.push(scheduledBlock.id);
+      if (w.boundaryCalls.length === 1) throw Error('local_retry_fixture');
+      s.sessionData.completedBlockGazeCalibrations = [scheduledBlock.id];
+      return true;
+    };
+    s.runtime.invitationProtocolDefinition = {
+      version: 'v2.0-scheduled-gaze', settings: { additionalGazeCalibration: true },
+      blocks: [
+        { id: 'first', type: 'passive', content: { useFixation: false, slideDuration: 1000,
+          trials: [{ stimulusId: 'std_simple_black_square', duration: 1000 }] } },
+        { id: 'next-instruction', type: 'instruction', content: { title: 'Second task', text: 'Read this after calibration.' } },
+        { id: 'second', type: 'passive', content: { useFixation: false, slideDuration: 1000,
+          trials: [{ stimulusId: 'std_simple_black_square', duration: 1000 }] } },
+      ]
+    };
+    const { loadAndStartCognitiveTask } = await import(new URL(
+      'js/web-page/experimental_task-updated.js?v=20261210-delivery-boundary1', location.href).href);
+    await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
+  });
+  await page.locator('#cogStartBtn').click();
+  await page.locator('[data-session-modal-action]').click();
+  await expect(page.locator('#cogText')).toContainText(/Инструкция и пробы ещё не начались|instructions and trials have not started/);
+  await expect(page.getByText('Read this after calibration.', { exact: true })).not.toBeVisible();
+  await page.locator('#cogStartBtn').click();
+  await expect(page.locator('#cogText')).toContainText('Read this after calibration.');
+  expect(await page.evaluate(() => (window as any).boundaryCalls)).toEqual(['second', 'second']);
 });
 
 test('scheduled calibration does not add a gate to non-task blocks or old protocols', async ({ page }) => {

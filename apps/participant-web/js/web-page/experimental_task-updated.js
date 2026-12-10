@@ -8,7 +8,7 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261209-pre-dec04-checks1';
+import { finishSession } from './tests-updated.js?v=20261210-delivery-boundary1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
@@ -28,7 +28,7 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261209-pre-dec04-checks1';
+} from '../session-runtime/index.js?v=20261210-delivery-boundary1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
@@ -87,6 +87,7 @@ let protocolLoadController = null;
 let feedbackTimeout = null;
 let interTrialTimeout = null;
 let pendingBlockStart = null;
+let pendingInstructionCalibration = null;
 let activePresentationRecord = null;
 let activeRenderCancel = null;
 const MAX_COGNITIVE_BLOCK_ATTEMPTS = 3;
@@ -1649,6 +1650,51 @@ export async function loadAndStartCognitiveTask(options = {}) {
     }
 }
 
+function scheduledCalibrationTask(blocks, index) {
+    const firstTask = blocks.findIndex(block => block.type === 'cognitive_task');
+    let taskIndex = index;
+    const block = blocks[index];
+    if (block?.type === 'instruction' || block?.type === 'instructions') {
+        if (block.id === 'session_quality_policy') return null;
+        // A chain of instructions can introduce one task; the first screen owns the calibration.
+        while (['instruction', 'instructions', 'fixation', 'timer'].includes(blocks[taskIndex]?.type)) taskIndex++;
+    }
+    return firstTask >= 0 && taskIndex > firstTask && blocks[taskIndex]?.type === 'cognitive_task'
+        ? blocks[taskIndex] : null;
+}
+
+function prepareInstructionCalibration(runtime, block, task) {
+    if (pendingInstructionCalibration?.generation === mediaRunGeneration && !pendingInstructionCalibration.retry) return;
+    const pending = { generation: mediaRunGeneration };
+    pendingInstructionCalibration = pending;
+    const current = () => !cognitiveFinished && pending.generation === mediaRunGeneration
+        && experimentProtocol?.blocks?.[currentBlockIndex] === block;
+    // Hide the previous screen so the next instruction cannot be read or acknowledged yet.
+    ex_state.instruction.container.style.display = 'none';
+    ex_state.instruction.btn.disabled = true;
+    void runtime.ensureGazeCalibration({ scheduledBlock: task }).then(() => {
+        if (!current()) return;
+        pendingInstructionCalibration = null;
+        runNextBlock();
+    }, () => {
+        if (!current()) return;
+        pendingInstructionCalibration = { generation: mediaRunGeneration, retry: true };
+        const t = translations[state.currentLang] || translations.en;
+        ex_state.instruction.container.style.display = 'block';
+        ex_state.instruction.title.textContent = t.runtime_face_recovery_title;
+        ex_state.instruction.text.textContent = state.currentLang === 'ru'
+            ? 'Калибровка взгляда не завершена. Инструкция и пробы ещё не начались.'
+            : 'Gaze calibration was not completed. The instructions and trials have not started.';
+        const button = ex_state.instruction.btn;
+        button.textContent = t.runtime_recalibrate;
+        button.disabled = false;
+        button.onclick = event => {
+            event.preventDefault();
+            if (current()) prepareInstructionCalibration(runtime, block, task);
+        };
+    });
+}
+
 function runNextBlock() {
     if (finishAtQualityBoundary()) return;
     if (!experimentProtocol || !Array.isArray(experimentProtocol.blocks)) {
@@ -1668,11 +1714,17 @@ function runNextBlock() {
 
     const block = experimentProtocol.blocks[currentBlockIndex];
     saveProtocolProgress('instruction', block);
-    getSessionRuntime()?.enterInstruction({
+    const runtime = getSessionRuntime();
+    runtime?.enterInstruction({
         source: 'cognitive_block_instruction',
         blockId: block?.id || null,
         blockType: block?.type || 'unknown'
     });
+    const scheduledTask = scheduledCalibrationTask(experimentProtocol.blocks, currentBlockIndex);
+    if (runtime?.plannedGazeCalibrationId?.(scheduledTask)) {
+        prepareInstructionCalibration(runtime, block, scheduledTask);
+        return;
+    }
 
     setTaskContext({
         blockId: block?.id ?? null,
@@ -2206,6 +2258,7 @@ function restoreSurveyDraft(draft) {
 }
 
 function refreshLocalizedInstructionScreen() {
+    if (pendingInstructionCalibration?.generation === mediaRunGeneration) return;
     if (!experimentProtocol || !Array.isArray(experimentProtocol.blocks)) return;
     if (ex_state.task.area?.style.display !== 'none') return;
     if (ex_state.instruction.container?.style.display === 'none') return;
@@ -2391,7 +2444,7 @@ async function startTaskBlock(block, trialPlan = null) {
         await prepareTaskBlockMedia(block);
         if (!ownsStart()) return;
         mediaReady = true;
-        await getSessionRuntime()?.ensureGazeCalibration({ scheduledBlock: block });
+        await getSessionRuntime()?.ensureGazeCalibration();
     } catch (error) {
         if (pendingBlockStart === start) {
             pendingBlockStart = null;

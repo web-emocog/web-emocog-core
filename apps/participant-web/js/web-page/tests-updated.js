@@ -7,11 +7,11 @@ import {
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
-import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261209-pre-dec04-checks1';
+import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261210-delivery-boundary1';
 import { stopPreCheck } from './precheck-updated.js?v=20261209-pre-dec04-checks1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
-import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261209-pre-dec04-checks1';
+import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261210-delivery-boundary1';
 import {
     deriveInvitationHubMetrics,
     definitionForCognitiveRunner,
@@ -23,8 +23,8 @@ import {
     runProtocolTestSequence,
     startTestHub,
     stopHubEmotionPreview
-} from '../gaze-tracker/gaze-tests/index.js?v=20261209-pre-dec04-checks1';
-import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261209-pre-dec04-checks1';
+} from '../gaze-tracker/gaze-tests/index.js?v=20261210-delivery-boundary1';
+import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261210-delivery-boundary1';
 import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS,
     BLOCK_CALIBRATION_CLICKS, BLOCK_CALIBRATION_POSITIONS, CORRECTION_POSITIONS, BENCHMARK_POSITIONS,
@@ -41,7 +41,7 @@ import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-ove
 import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
 import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
 import { getEmotionSample, appendEmotionSample, resetEmotionWiringState } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261204-capacity1';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261210-delivery-boundary1';
 import { fitHeartRateCandidateBudget } from '../session-runtime/long-session-build-limits.mjs?v=20261204-capacity1';
 import { recordedConsentReceipt, sendSessionFeature } from '../session-runtime/ingest-transport.mjs?v=20261204-capacity1';
 import { ingestValidationDiagnostics } from '../session-runtime/ingest-validation.mjs?v=20261204-capacity1';
@@ -54,7 +54,7 @@ import {
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261209-pre-dec04-checks1';
+} from '../session-runtime/index.js?v=20261210-delivery-boundary1';
 import {
     setHeadPoseGuideMode,
     setCalibrationGuideTarget,
@@ -193,7 +193,7 @@ async function uploadAggregatesWithRetry(payload, options = {}) {
             }), 'error');
         },
         onSuccess: ({ attempt, status }) => {
-            recordSessionEvent('upload_success', { attempt, status });
+            recordSessionEvent('upload_success', { attempt, httpStatus: status });
             setUploadStatus(participantMessage('runtime_upload_success'), 'success');
         },
         onFailure: error => {

@@ -122,7 +122,7 @@ test('a final packet describes its completed lifecycle before it is frozen for u
   const packet = await page.evaluate(async () => {
     const s = (window as any).__WECOG_STATE__;
     s.sessionData.ids = { session: 'generation-final', participant: 'synthetic', invitationCode: 'synthetic' };
-    const { finishSession } = await import(new URL('js/web-page/tests-updated.js?v=20261209-pre-dec04-checks1', location.href).href);
+    const { finishSession } = await import(new URL('js/web-page/tests-updated.js?v=20261210-delivery-boundary1', location.href).href);
     await finishSession();
     return s.sessionData.pendingFinalUpload?.payload || s.sessionData.finalizedPayload;
   });

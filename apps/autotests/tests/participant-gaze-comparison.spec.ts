@@ -43,7 +43,7 @@ test('ordinary participant finish offers a separate and local comparison downloa
     state.sessionData.cognitiveResults = [{
       ...state.runtime.taskContext, validTime: validTime.snapshot(300, true),
     }];
-    const finishUrl = new URL('js/web-page/tests-updated.js?v=20261209-pre-dec04-checks1', location.href).href;
+    const finishUrl = new URL('js/web-page/tests-updated.js?v=20261210-delivery-boundary1', location.href).href;
     const { finishSession } = await import(finishUrl);
     await finishSession();
     return state.sessionData.finalizedPayload ?? state.sessionData.pendingFinalUpload?.payload;
