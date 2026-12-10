@@ -11,6 +11,9 @@ const blockChoiceTag = '20261208-block-choice1';
 const participantChecksTag = '20261209-pre-dec04-checks1';
 const deliveryBoundaryTag = '20261210-delivery-boundary1';
 const deliveryBoundarySeeds = [
+    'apps/participant-web/js/precheck-analyzer/thresholds.js',
+    'apps/participant-web/js/precheck-analyzer.js',
+    'apps/participant-web/js/precheck-status.mjs',
     'apps/participant-web/js/session-runtime/index.js',
     'apps/participant-web/js/unified-aggregates-new.js',
     'apps/participant-web/js/web-page/experimental_task-updated.js',

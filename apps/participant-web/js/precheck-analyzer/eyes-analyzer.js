@@ -7,7 +7,7 @@
  */
 
 import { LANDMARKS } from './constants.js';
-import { EYES_THRESHOLDS } from './thresholds.js?v=20261209-pre-dec04-checks1';
+import { EYES_THRESHOLDS } from './thresholds.js?v=20261210-delivery-boundary1';
 
 /**
  * Анализ глаз: EAR, позиция iris, открытость

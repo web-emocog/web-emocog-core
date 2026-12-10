@@ -1,8 +1,8 @@
-import { PrecheckAnalyzer } from '../apps/participant-web/js/precheck-analyzer/index.js?v=20261209-pre-dec04-checks1';
+import { PrecheckAnalyzer } from '../apps/participant-web/js/precheck-analyzer/index.js?v=20261210-delivery-boundary1';
 import { ContinuousBpmCollector } from '../apps/participant-web/js/session-runtime/continuous-bpm.js';
 import { getFramePixels } from '../apps/participant-web/js/session-runtime/frame-pixels.mjs';
 import { observeVideoFrames } from '../apps/participant-web/js/session-runtime/video-frames.mjs';
-import { ILLUMINATION_THRESHOLDS as LIGHT } from '../apps/participant-web/js/precheck-analyzer/thresholds.js?v=20261209-pre-dec04-checks1';
+import { ILLUMINATION_THRESHOLDS as LIGHT } from '../apps/participant-web/js/precheck-analyzer/thresholds.js?v=20261210-delivery-boundary1';
 import { physiologyCaptureReasons } from '../apps/participant-web/js/session-runtime/physiology-capture-policy.mjs?v=20261204-capacity1';
 import { precheckFrameReasons } from './capture-quality-policies.mjs';
 import { createPublicationJournal, freshPublicationValues, observeFresh, JOURNAL_LIMIT } from './capture-quality-journal.mjs';

@@ -8,7 +8,7 @@
     <link rel="icon" href="../web/assets/wecog-mark.svg" type="image/svg+xml">
 
     <link rel="stylesheet" href="style.css?v=20261204-capacity1">
-    <link rel="stylesheet" href="participant-redesign.css?v=20261013-1">
+    <link rel="stylesheet" href="participant-redesign.css?v=20261210-lab-precheck1">
     <script src="../shared/invitation-link.js?v=1"></script>
     <script>
       (function () {
@@ -56,11 +56,11 @@
     </script>
     
     <!-- PreCheck Analyzer Module (v2.0 MediaPipe Face Landmarker) -->
-    <script src="js/precheck-analyzer.js?v=20261209-pre-dec04-checks1"></script>
+    <script src="js/precheck-analyzer.js?v=20261210-delivery-boundary1"></script>
     <!-- Face Segmenter Module (проверка видимости частей лица) -->
-    <script src="js/face-segmenter.js?v=20261209-pre-dec04-checks1"></script>
+    <script src="js/face-segmenter.js?v=20261210-delivery-boundary1"></script>
     <!-- QC Metrics Module -->
-    <script src="js/qc-metrics.js?v=20261209-pre-dec04-checks1"></script>
+    <script src="js/qc-metrics.js?v=20261210-delivery-boundary1"></script>
     <!-- Gaze Tracker Module (iris landmarks → screen coordinates) -->
     <script src="js/gaze-tracker.js?v=20261208-block-calib1"></script>
     <script src="js/web-page/consent-signature.js?v=20261110-integration1"></script>
@@ -344,9 +344,29 @@
                     <video id="precheckVideo" autoplay playsinline muted></video>
                     <canvas id="overlayCanvas"></canvas>
                     <div class="face-guide"></div>
-                    <div class="guide-text" data-i18n="guide_text">Камера на уровне глаз, лицо параллельно ей. Нужен мягкий равномерный свет спереди, без засветов и теней вокруг глаз.</div>
+                    <div class="guide-text" data-i18n="guide_text">Расположите лицо в кадре. Веб-камера должна быть примерно на уровне глаз; смотрите на экран и контролируйте положение по индикаторам.</div>
                 </div>
                 
+                <div class="precheck-controls">
+                    <div class="action-buttons">
+                        <button class="btn" id="startPrecheckBtn" data-i18n="btn_start_precheck">
+                            🎥 Начать проверку
+                        </button>
+                        <button class="btn hidden" id="startCalibBtn" data-i18n="btn_start_calib">
+                            ✅ Начать калибровку
+                        </button>
+                    </div>
+                    <div class="precheck-status">
+                        <p class="status-message" id="statusMessage" data-i18n="precheck_initial">
+                            Нажмите "Начать проверку" чтобы включить камеру
+                        </p>
+                        <p class="status-hint" data-i18n="precheck_criteria_help">
+                            Зелёный индикатор означает, что условие выполнено. Длина полосы не является оценкой результата.
+                            Если индикатор жёлтый или красный, следуйте подсказкам.
+                        </p>
+                    </div>
+                </div>
+
                 <!-- Индикаторы -->
                 <div class="indicators">
                     <div class="indicator" id="LightIndicator">
@@ -385,29 +405,6 @@
                         <div class="status" id="VisibilityStatus" data-i18n="status_waiting">Ожидание...</div>
                     </div>
                 </div>
-                
-                <!-- Статус -->
-                <div class="precheck-status">
-                    <p class="status-message" id="statusMessage" data-i18n="precheck_initial">
-                        Нажмите "Начать проверку" чтобы включить камеру
-                    </p>
-                    <p class="status-hint" data-i18n="precheck_criteria_help">
-                        Зелёный индикатор относится только к своему критерию: видимость лица не подтверждает освещение.
-                        Нужен мягкий равномерный свет; не затемняйте комнату ради индикатора.
-                        Камера с автоэкспозицией не измеряет освещённость комнаты.
-                    </p>
-                </div>
-            </div>
-            
-            
-            <!-- Кнопки действий -->
-            <div class="action-buttons">
-                <button class="btn" id="startPrecheckBtn" data-i18n="btn_start_precheck">
-                    🎥 Начать проверку
-                </button>
-                <button class="btn hidden" id="startCalibBtn" data-i18n="btn_start_calib">
-                    ✅ Начать калибровку
-                </button>
             </div>
         </div>
 

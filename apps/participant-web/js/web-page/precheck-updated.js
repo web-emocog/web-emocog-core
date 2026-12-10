@@ -9,13 +9,13 @@ import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=
 import { PrecheckWindow } from '../session-runtime/precheck-window.mjs';
 import { FrameLatency, assessFrameHeadroom } from '../session-runtime/frame-latency.mjs?v=20261127-maskrows1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
-import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261209-pre-dec04-checks1';
+import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
 import {
     captureHeadPoseReference,
     resetHeadPoseReference,
     setHeadPoseGuideMode,
     updateHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
 
 let _precheckFrameLogN = 0;
 let precheckSetup = null;

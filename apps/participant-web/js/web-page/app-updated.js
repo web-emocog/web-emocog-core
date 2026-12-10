@@ -19,7 +19,7 @@ import {
     downloadGazeComparison
 } from './ui-updated.js?v=20261210-delivery-boundary1';
 
-import { startPreCheck } from './precheck-updated.js?v=20261209-pre-dec04-checks1';
+import { startPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1';
 
 import { 
     startCalibration, 
@@ -34,7 +34,7 @@ import {
     getParticipantShell
 } from './protocol-invite-utils.js?v=20260915-1';
 
-import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
 import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261210-delivery-boundary1';
 import {
     getContentViewport,

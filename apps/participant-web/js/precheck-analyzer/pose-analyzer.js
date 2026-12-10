@@ -6,7 +6,7 @@
  * @module precheck-analyzer/pose-analyzer
  */
 
-import { POSE_THRESHOLDS, HISTORY_SIZE } from './thresholds.js?v=20261209-pre-dec04-checks1';
+import { POSE_THRESHOLDS, HISTORY_SIZE } from './thresholds.js?v=20261210-delivery-boundary1';
 import { LANDMARKS, MIN_LANDMARKS_FULL } from './constants.js';
 
 function validTransform(matrix) {

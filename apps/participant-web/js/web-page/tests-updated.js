@@ -8,7 +8,7 @@ import {
 } from './state.js?v=20261025-1';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
 import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261210-delivery-boundary1';
-import { stopPreCheck } from './precheck-updated.js?v=20261209-pre-dec04-checks1';
+import { stopPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
 import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261210-delivery-boundary1';
@@ -37,9 +37,9 @@ import { calculateValidationMetrics as sharedValidationMetrics,
     fitValidationCorrection, assessCorrectionBenchmark, validationMeetsTargetLimits } from '../gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
 import { createValidationSamplingWindow, validationTargetCoverage } from '../gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
 import { extractEyeSignalSample } from './eye-signal.js';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
-import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
-import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
 import { getEmotionSample, appendEmotionSample, resetEmotionWiringState } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261210-delivery-boundary1';
 import { fitHeartRateCandidateBudget } from '../session-runtime/long-session-build-limits.mjs?v=20261204-capacity1';
@@ -59,7 +59,7 @@ import {
     setHeadPoseGuideMode,
     setCalibrationGuideTarget,
     showCalibrationHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
 
 function participantMessage(key, replacements = {}) {
     const pack = translations[state.currentLang] || translations.en;

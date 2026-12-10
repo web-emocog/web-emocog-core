@@ -6,7 +6,7 @@
  * @module precheck-analyzer/illumination
  */
 
-import { ILLUMINATION_THRESHOLDS, PARTICIPANT_ILLUMINATION_THRESHOLDS } from './thresholds.js?v=20261209-pre-dec04-checks1';
+import { ILLUMINATION_THRESHOLDS, PARTICIPANT_ILLUMINATION_THRESHOLDS } from './thresholds.js?v=20261210-delivery-boundary1';
 import { EYE_LANDMARK_INDICES } from './constants.js';
 
 const MAX_REGION_SAMPLES = 256;

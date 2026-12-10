@@ -1,4 +1,4 @@
-import { mountGazeBenchmark } from './gaze-benchmark.mjs?v=20261209-pre-dec04-checks1';
+import { mountGazeBenchmark } from './gaze-benchmark.mjs?v=20261210-delivery-boundary1';
 import { DiagnosticRun } from './diagnostic-run.mjs?v=20261104-4';
 import { authorizeDiagnostic } from './diagnostic-access.mjs?v=20261104-4';
 

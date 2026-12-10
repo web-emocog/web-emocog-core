@@ -14,9 +14,9 @@ import { extractEyeSignalSample } from './eye-signal.js';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {getContentViewport} from '../gaze-tracker/viewport-coordinates.mjs';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
-import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
-import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
 import { getEmotionSample, appendEmotionSample } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
 import { definitionForCognitiveRunner } from './protocol-invite-utils.js?v=20260915-1';
@@ -33,7 +33,7 @@ import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
 } from '../session-runtime/trial-quality.mjs';
-import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261209-pre-dec04-checks1';
+import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261210-delivery-boundary1';
 import {
     RtResponseCollector,
     normalizeResponseMode,

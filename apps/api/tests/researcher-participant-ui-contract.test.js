@@ -163,7 +163,7 @@ describe('participant test hub contract', () => {
     assert.match(task, /classList\.toggle\('cognitive-stimulus-fullscreen'/);
     assert.match(css, /body\.cognitive-stimulus-fullscreen[\s\S]+#cognitiveStimulusArea/);
     assert.match(read('participant-web/participant-redesign.css'), /#step6\s*\{\s*animation:\s*none;\s*transform:\s*none;/);
-    assert.match(html, /participant-redesign\.css\?v=20261013-1/);
+    assert.match(html, /participant-redesign\.css\?v=20261210-lab-precheck1/);
     assert.doesNotMatch(css, /cognitive-stimulus-presenting/);
     assert.match(html, /id="validationIntro"/);
     assert.match(html, /id="validationResult"/);
@@ -532,16 +532,16 @@ describe('researcher navigation contract', () => {
     const runtime = read('participant-web/js/session-runtime/index.js');
     const ui = read('participant-web/js/web-page/ui-updated.js');
     const gazeTests = read('participant-web/js/gaze-tracker/gaze-tests/index.js');
-    assert.match(runtime, /runtime-ui\.js\?v=20261209-pre-dec04-checks1/);
+    assert.match(runtime, /runtime-ui\.js\?v=20261210-delivery-boundary1/);
     for (const source of [tests, task, ui, gazeTests, read('participant-web/js/web-page/precheck-updated.js'),
       read('participant-web/js/session-runtime/runtime-ui.js')]) {
       assert.match(source, /translations\.js\?v=20261209-pre-dec04-checks1/);
     }
     for (const file of ['web-page/precheck-updated.js', 'web-page/tests-updated.js', 'session-runtime/frame-pipeline.js', 'session-runtime/runtime-ui.js']) {
-      assert.match(read('participant-web/js/' + file), /head-pose-guide\.js\?v=20261209-pre-dec04-checks1/);
+      assert.match(read('participant-web/js/' + file), /head-pose-guide\.js\?v=20261210-delivery-boundary1/);
     }
     for (const source of [app, tests, task, ui, read('participant-web/js/session-runtime/frame-pipeline.js')]) {
-      assert.match(source, /qc-pause-overlay-new\.js\?v=20261209-pre-dec04-checks1/);
+      assert.match(source, /qc-pause-overlay-new\.js\?v=20261210-delivery-boundary1/);
       assert.doesNotMatch(source, /qc-pause-overlay-new\.js['"]/);
     }
     const gazeAnalysis = read('participant-web/js/gaze-tracker/gaze-tests/common/analysis-loop.js');
@@ -560,10 +560,10 @@ describe('researcher navigation contract', () => {
     assert.match(tests, /session-runtime\/index\.js\?v=20261210-delivery-boundary1/);
     assert.match(task, /session-runtime\/index\.js\?v=20261210-delivery-boundary1/);
     assert.match(runtime, /tests-updated\.js\?v=20261210-delivery-boundary1/);
-    assert.match(runtime, /runtime-ui\.js\?v=20261209-pre-dec04-checks1/);
-    assert.match(app, /precheck-updated\.js\?v=20261209-pre-dec04-checks1/);
-    assert.match(tests, /precheck-updated\.js\?v=20261209-pre-dec04-checks1/);
-    assert.match(ui, /precheck-updated\.js\?v=20261209-pre-dec04-checks1/);
+    assert.match(runtime, /runtime-ui\.js\?v=20261210-delivery-boundary1/);
+    assert.match(app, /precheck-updated\.js\?v=20261210-delivery-boundary1/);
+    assert.match(tests, /precheck-updated\.js\?v=20261210-delivery-boundary1/);
+    assert.match(ui, /precheck-updated\.js\?v=20261210-delivery-boundary1/);
     assert.match(tests, /gaze-tests\/index\.js\?v=20261210-delivery-boundary1/);
     assert.match(gazeTests, /analysis-loop\.js\?v=20261210-delivery-boundary1/);
     assert.match(tests, /unified-aggregates-new\.js\?v=20261210-delivery-boundary1/);

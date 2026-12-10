@@ -165,7 +165,7 @@ test('head guide keeps every pose update but clears its precheck canvas only on 
 test('QC warning avoids repeated DOM mutations while keeping language, reasons and recovery debounce live', async ({ page }) => {
   await page.goto('/apps/participant-web/tools/session-report.html');
   const result = await page.evaluate(async () => {
-    const overlayPath = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261209-pre-dec04-checks1';
+    const overlayPath = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
     const qc = await import(overlayPath);
     let lang = 'en'; qc.init({ getLang: () => lang }); qc.show('face_lost');
     const root = document.getElementById('qc-pause-overlay')!;

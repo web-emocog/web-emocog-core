@@ -1,4 +1,4 @@
-import { isCaptureFrameFresh, precheckContourStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261209-pre-dec04-checks1';
+import { isCaptureFrameFresh, precheckContourStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
 import { facePositionWarningDeviation } from '../session-runtime/face-position-warning.mjs?v=20261209-pre-dec04-checks1';
 
 const IDEAL_REFERENCE = Object.freeze({

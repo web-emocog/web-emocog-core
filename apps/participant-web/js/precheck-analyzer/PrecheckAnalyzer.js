@@ -8,16 +8,16 @@
  */
 
 import { LANDMARKS, EYE_LANDMARK_INDICES } from './constants.js';
-import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261209-pre-dec04-checks1';
+import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261210-delivery-boundary1';
 import { createFaceModel } from './face-model.mjs';
 import { FaceDelegateProbe } from './delegate-probe.mjs?v=20261201-recovery1';
-import { analyzeIllumination, analyzeParticipantIllumination } from './illumination.js?v=20261209-pre-dec04-checks1';
-import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261209-pre-dec04-checks1';
-import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261209-pre-dec04-checks1';
-import { analyzeEyes } from './eyes-analyzer.js?v=20261209-pre-dec04-checks1';
-import { analyzeMouth } from './mouth-analyzer.js?v=20261209-pre-dec04-checks1';
+import { analyzeIllumination, analyzeParticipantIllumination } from './illumination.js?v=20261210-delivery-boundary1';
+import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261210-delivery-boundary1';
+import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261210-delivery-boundary1';
+import { analyzeEyes } from './eyes-analyzer.js?v=20261210-delivery-boundary1';
+import { analyzeMouth } from './mouth-analyzer.js?v=20261210-delivery-boundary1';
 import { createAnalysisCanvas, rememberFramePixels } from '../session-runtime/frame-pixels.mjs';
-import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261209-pre-dec04-checks1';
+import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261210-delivery-boundary1';
 
 import { participantDebug as dbg, participantDebugErrorOnce as dbgErrorOnce,
     notifyParticipantCallback, resetParticipantDiagnostics } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';

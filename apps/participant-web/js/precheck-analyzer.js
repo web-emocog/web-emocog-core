@@ -16,7 +16,7 @@ class PrecheckAnalyzerInline {
         
         this.thresholds = {
             illumination: { tooDark: 30, tooBright: 220 },
-            face: { minSize: 5, maxSize: 72, validZone: { minX: 0.15, maxX: 0.85, minY: 0.10, maxY: 0.90 } },
+            face: { minSize: 3.5, maxSize: 72, validZone: { minX: 0.15, maxX: 0.85, minY: 0.10, maxY: 0.90 } },
             pose: { maxYaw: 10, maxPitch: 10, maxRoll: 8, eyesCenterMaxDeviation: 0.15 },
             eyes: { earThreshold: 0.2 }
         };
@@ -328,11 +328,11 @@ if (typeof module !== 'undefined' && module.exports) {
 if (typeof window !== 'undefined') {
     window.PrecheckAnalyzer = PrecheckAnalyzerInline;
     window.PrecheckAnalyzerReady = Promise.all([
-        import('./precheck-analyzer/illumination.js?v=20261209-pre-dec04-checks1'), import('./precheck-analyzer/pose-analyzer.js?v=20261209-pre-dec04-checks1'),
-        import('./precheck-analyzer/thresholds.js?v=20261209-pre-dec04-checks1')
+        import('./precheck-analyzer/illumination.js?v=20261210-delivery-boundary1'), import('./precheck-analyzer/pose-analyzer.js?v=20261210-delivery-boundary1'),
+        import('./precheck-analyzer/thresholds.js?v=20261210-delivery-boundary1')
     ]).then(([lighting, pose, limits]) => {
         strictInlineCapture = { lighting, pose, limits };
-        return import('./precheck-analyzer/index.js?v=20261209-pre-dec04-checks1');
+        return import('./precheck-analyzer/index.js?v=20261210-delivery-boundary1');
     })
         .then(module => {
             const Model = module.PrecheckAnalyzer || module.default;

@@ -7,8 +7,8 @@ import {
 import { SessionStateMachine } from './session-state-machine.mjs';
 import { SessionCheckpointStore, CheckpointConflictError, matchesCheckpointInvitation } from './checkpoint-store.mjs?v=20261110-integration1';
 import { LongSessionContinuity } from './long-session-continuity.mjs';
-import { SessionRuntimeUI } from './runtime-ui.js?v=20261209-pre-dec04-checks1';
-import { SessionFramePipeline } from './frame-pipeline.js?v=20261209-pre-dec04-checks1';
+import { SessionRuntimeUI } from './runtime-ui.js?v=20261210-delivery-boundary1';
+import { SessionFramePipeline } from './frame-pipeline.js?v=20261210-delivery-boundary1';
 import { prepareNeutralCalibration } from './neutral-calibration-ui.js';
 import { ensureMeasurementStart } from './measurement-clock.mjs';
 import { resolveSessionFeatureFlags } from './feature-flags.mjs?v=20261110-integration1';

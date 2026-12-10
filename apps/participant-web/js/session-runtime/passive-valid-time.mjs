@@ -1,6 +1,6 @@
 import * as shared from '../../../shared/passive-valid-time.js?v=20261122-validtime1';
-import { computeFrameFlags } from '../qc-metrics/frame-analysis.js?v=20261209-pre-dec04-checks1';
-import { hasBadCaptureIllumination } from '../precheck-status.mjs?v=20261209-pre-dec04-checks1';
+import { computeFrameFlags } from '../qc-metrics/frame-analysis.js?v=20261210-delivery-boundary1';
+import { hasBadCaptureIllumination } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
 import { qcGazeSignal } from '../gaze-tracker/qc-signal.mjs';
 
 const api = shared.default || globalThis.WecogPassiveValidTime;

@@ -1,6 +1,6 @@
 import { getDistanceStatus, isCapturePoseAcceptable, isCaptureIlluminationAcceptable } from
-    '../apps/participant-web/js/precheck-status.mjs?v=20261209-pre-dec04-checks1';
-import { DIAGNOSTIC_POSE_THRESHOLDS } from '../apps/participant-web/js/precheck-analyzer/thresholds.js?v=20261209-pre-dec04-checks1';
+    '../apps/participant-web/js/precheck-status.mjs?v=20261210-delivery-boundary1';
+import { DIAGNOSTIC_POSE_THRESHOLDS } from '../apps/participant-web/js/precheck-analyzer/thresholds.js?v=20261210-delivery-boundary1';
 
 const LAB_FRAMING = Object.freeze({ minHeight: 0.15, maxHeight: 0.52, minAreaPct: 1.5 });
 

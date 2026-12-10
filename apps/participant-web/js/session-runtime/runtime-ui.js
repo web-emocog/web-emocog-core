@@ -1,5 +1,5 @@
 import { ERROR_KINDS, SESSION_STATES } from './contracts.mjs';
-import { setHeadPoseGuideMode } from '../gaze-tracker/head-pose-guide.js?v=20261209-pre-dec04-checks1';
+import { setHeadPoseGuideMode } from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
 
 const POLICY_TEXT = {

@@ -25,14 +25,17 @@ test('restored outline dimensions are guidance and do not invent centimeters', a
   }
 });
 
-test('face parser uses the previous 5% area floor independently of distance', async () => {
+test('face parser and precheck distance agree for lab-sized faces and still reject a smaller face', async () => {
   const { parseFaceResults } = await import('../../participant-web/js/precheck-analyzer/face-parser.js');
   const { getDistanceStatus } = await import('../../participant-web/js/precheck-status.mjs');
-  const mp = { faceLandmarks: [[{ x: .45, y: .35 }, { x: .55, y: .65 }]] };
-  const face = parseFaceResults(mp, 640, 480);
-  assert.equal(face.size, 3);
-  assert.equal(face.status, 'too_small');
-  assert.equal(getDistanceStatus({ face }).status, 'ok');
+  for (const [area, expected] of [[3, 'too_far'], [3.49, 'too_far'], [3.5, 'ok'], [4.1, 'ok'], [4.4, 'ok']]) {
+    const height = .24;
+    const width = area / (100 * height);
+    const landmarks = [{ x: .5 - width / 2, y: .5 - height / 2 }, { x: .5 + width / 2, y: .5 + height / 2 }];
+    const face = parseFaceResults({ faceLandmarks: [landmarks] }, 640, 480);
+    assert.equal(face.status, expected === 'too_far' ? 'too_small' : 'optimal');
+    assert.equal(getDistanceStatus({ face }).status, expected);
+  }
 });
 
 test('precheck does not report an unknown pose as passed', async () => {

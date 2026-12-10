@@ -27,7 +27,7 @@ export const PARTICIPANT_ILLUMINATION_THRESHOLDS = Object.freeze({ tooDark: 30, 
  * Пороги для лица
  */
 export const FACE_THRESHOLDS = {
-    minSize: 5,        // % от кадра
+    minSize: 3.5,      // % от кадра
     maxSize: 72,       // % от кадра (чуть выше — комфортная дистанция + предчек)
     minConfidence: 0.5,
     validZone: {

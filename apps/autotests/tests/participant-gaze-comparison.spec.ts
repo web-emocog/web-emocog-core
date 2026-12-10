@@ -36,7 +36,7 @@ test('ordinary participant finish offers a separate and local comparison downloa
       displayX: 400, displayY: 400, featureMethod: 'same_eye_iris.v2' };
     app.handleGazeUpdate(baseline, { t: 100, primary: 'baseline', baseline, eyePatch: null,
       cornerWidth: { ...baseline, correctedX: 450 } });
-    const { PassiveValidTime } = await import(new URL('js/session-runtime/passive-valid-time.mjs?v=20261209-pre-dec04-checks1', location.href).href);
+    const { PassiveValidTime } = await import(new URL('js/session-runtime/passive-valid-time.mjs?v=20261210-delivery-boundary1', location.href).href);
     const validTime = new PassiveValidTime({ startMs: 100, targetMs: 1000 });
     validTime.observe(100, ['head_pose']);
     validTime.observe(300, []);
