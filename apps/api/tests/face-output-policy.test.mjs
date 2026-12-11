@@ -69,7 +69,10 @@ test('production and protocol diagnostic use reduced outputs only for the new pr
     for (const [file, definition] of [['../../participant-web/js/web-page/precheck-updated.js', 'state.runtime.invitationProtocolDefinition'],
         ['../../web/developer/protocol-diagnostic.mjs', 'this.definition']]) {
         const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
-        assert.ok(source.includes(`outputFaceBlendshapes: resolveSignalProfile(${definition}).id !== 'protocol_signals.v2'`));
+        const override = file.includes('protocol-diagnostic') ? 'this.requireFaceBlendshapes || '
+            : `atlasPilotMode(${definition}) !== 'off' || `;
+        assert.ok(source.replace(/\s+/g,' ').includes(`outputFaceBlendshapes: ${override}resolveSignalProfile(${definition}).id !== 'protocol_signals.v2'`));
+        if (file.includes('protocol-diagnostic')) assert.ok(source.includes('requireFaceBlendshapes = false'));
     }
     const packet = { schemaVersion: 'session_feature.v1', ids: { session: 'synthetic-policy' },
         lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'running', status: 'in_progress' }, events: [],
@@ -80,4 +83,28 @@ test('production and protocol diagnostic use reduced outputs only for the new pr
     }
     packet.meta.tech.framePipeline.faceOutputPolicy = 'unvalidated_model';
     assert.ok(policy.validateSessionFeaturePayload(packet).length);
+});
+
+
+test('atlas SDK coefficients survive the real worker message serializer and remain absent from participant JSON', async () => {
+    const vm = await import('node:vm');
+    const { extractBlendShapes } = await import('../../participant-web/js/precheck-analyzer/face-parser.js');
+    const shape=()=>extractBlendShapes({faceBlendshapes:[{categories:[{categoryName:'mouthSmileLeft',score:.0000123456789}]}]});
+    let payload;
+    const context=vm.createContext({performance,self:{postMessage:value=>{payload=structuredClone(value);}}});
+    vm.runInContext(fs.readFileSync(new URL('../../participant-web/js/session-runtime/vision-worker.js',import.meta.url),'utf8'),context);
+    context.fakeAnalyzer={atlasDiagnostics:true,analyzeFrame:async()=>({blendShapes:shape()})};
+    vm.runInContext('task="face"; analyzer=fakeAnalyzer; getFramePixels=()=>null;',context);
+    await context.self.onmessage({data:{id:1,type:'frame',timestamp:100,wallTimestamp:200}});
+    assert.equal(payload.result.atlasSdkRaw.mouthSmileLeft,.0000123456789);
+    assert.equal(payload.result.frame.blendShapes.sdkRaw,undefined);
+    const analyzer=new PrecheckAnalyzer({atlasDiagnostics:true});
+    analyzer.isInitialized=true;
+    analyzer.worker={analyze:async()=>payload.result};
+    const frame=await analyzer.analyzeFrame({readyState:4},{timestamp:100,wallTimestamp:200});
+    assert.equal(frame.blendShapes.sdkRaw.mouthSmileLeft,.0000123456789);
+    assert.doesNotMatch(JSON.stringify(frame),/sdkRaw|atlasSdkRaw/);
+    context.fakeAnalyzer.atlasDiagnostics=false;
+    await context.self.onmessage({data:{id:2,type:'frame',timestamp:150,wallTimestamp:250}});
+    assert.equal(payload.result.atlasSdkRaw,undefined);
 });

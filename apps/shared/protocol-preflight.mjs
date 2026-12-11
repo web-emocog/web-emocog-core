@@ -4,6 +4,7 @@ import * as passiveValidTimeModule from './passive-valid-time.js?v=20261122-vali
 import * as qualityModule from './protocol-quality.js?v=20261122-validtime1';
 import './keyboard-responses.js?v=20261025-1';
 import { physiologyMethodsSource, validatePhysiologyMethods } from './physiology-methods.mjs';
+import { validAtlasPilot } from './atlas-pilot-config.mjs';
 
 export const PREFLIGHT_VERSION = 'protocol_preflight.v1';
 // Transport/runtime bounds, not scientific acceptance thresholds.
@@ -40,6 +41,8 @@ export function inspectProtocolPreflight(definition, { mediaReport = null } = {}
     fail('block_limit', '/blocks', 'Превышен лимит итогового пакета: 200 блоков.', 'The final packet supports at most 200 blocks.');
   }
   const profile = definition.settings?.signalProfileId ?? definition.signalProfileId;
+  if (!validAtlasPilot(definition.settings?.atlasPilot))
+    fail('atlas_pilot_invalid', '/settings/atlasPilot', 'Неизвестная настройка пилота атласа.', 'Invalid atlas pilot setting.');
   if (definition.version != null && !/^(?:v[12](?:[._-]|$)|1\.0\.0$)/.test(String(definition.version)))
     fail('protocol_version_unsupported', '/version', 'Неподдерживаемая версия формата протокола.', 'Unsupported protocol format version.');
   if (profile != null && !['protocol_signals.v1', 'protocol_signals.v2'].includes(profile)) {

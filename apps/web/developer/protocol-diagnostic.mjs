@@ -18,7 +18,8 @@ import { hide as hideQcOverlay } from '../../participant-web/js/qc-pause-overlay
 
 export class ProtocolDiagnostic {
     constructor({ video, definition = null, onUpdate = () => {}, onStatus = () => {}, emotionDiagnostics = false,
-        diagnosticUseLegacyPublications = false }) {
+        diagnosticUseLegacyPublications = false, requireFaceBlendshapes = false }) {
+        this.requireFaceBlendshapes = requireFaceBlendshapes;
         this.emotionDiagnosticsEnabled = emotionDiagnostics;
         this.emotionDiagnostics = null;
         this.video = video;
@@ -62,7 +63,7 @@ export class ProtocolDiagnostic {
             run.check();
             Object.assign(window, { FilesetResolver: vision.FilesetResolver, FaceLandmarker: vision.FaceLandmarker,
                 ImageSegmenter: vision.ImageSegmenter, PoseLandmarker: vision.PoseLandmarker });
-            const analyzer = new PrecheckAnalyzer({ outputFaceBlendshapes: resolveSignalProfile(this.definition).id !== 'protocol_signals.v2' }),
+            const analyzer = new PrecheckAnalyzer({ atlasDiagnostics:this.requireFaceBlendshapes, outputFaceBlendshapes: this.requireFaceBlendshapes || resolveSignalProfile(this.definition).id !== 'protocol_signals.v2' }),
                 segmenter = new FaceSegmenter();
             run.onStop(() => analyzer.dispose()); run.onStop(() => segmenter.dispose());
             await this.models.request(run, async () => {

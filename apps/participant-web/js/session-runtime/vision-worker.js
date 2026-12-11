@@ -63,7 +63,7 @@ self.onmessage = async ({ data }) => {
                 if (analyzer.delegateProbeSummary) frame.delegateProbe = analyzer.delegateProbeSummary;
                 const imageData = getFramePixels(frame);
                 const timing = { ...analyzer.lastFrameTiming, workerWorkMs: performance.now() - started };
-                self.postMessage({ id, result: { frame, imageData, timing } }, imageData ? [imageData.data.buffer] : []);
+                self.postMessage({ id, result: { frame, imageData, timing, ...(analyzer.atlasDiagnostics ? {atlasSdkRaw:frame.blendShapes?.sdkRaw ?? null} : {}) } }, imageData ? [imageData.data.buffer] : []);
                 return;
             } else if (task === 'segment') {
                 result = await analyzer.segmentFrame(input, data.landmarks, data.timestamp);

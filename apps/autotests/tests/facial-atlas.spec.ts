@@ -17,6 +17,7 @@ export function mountProtocolDiagnostic() {
     landmarks:Array.from({length:478},(_,i)=>({x:.2+.6*((i*31)%478)/478,y:.2+.6*((i*7)%478)/478})),
     blendShapes:Object.fromEntries(catalog.channels.map(c=>[c.name,c.name==='mouthSmileLeft' ? (window.smile ?? .1) : .1]))};
    if(window.missingRight) delete frame.blendShapes.mouthSmileRight;
+   Object.defineProperty(frame.blendShapes,'sdkRaw',{value:{...frame.blendShapes}});
    runner.state.runtime.lastPrecheckResult=frame;
    pipeline.onAtlasFrame?.(frame,true);
   },50);
@@ -58,8 +59,11 @@ test('calibration, signed signal, stop and local download retain provenance with
   await page.getByRole('button',{name:'Скачать JSONL',exact:true}).click();
   const download=await downloadPromise;
   const text=await readFile((await download.path())!,'utf8');
-  const rows=text.trim().split('\n').map(JSON.parse);
+  const rows=text.trim().split('\n').map(line => JSON.parse(line));
   expect(rows[0].stopReason).toBe('camera_or_session_ended');
+  expect(rows[0].sensitivity.version).toBe('neutral-mad.experimental.v1');
+  expect(rows.at(-1).sensitivity.find((o:any)=>o.channel==='mouthSmileLeft').exceeds).toBe(true);
+  expect(rows.at(-1).sdkRaw.mouthSmileLeft).toBe(.6);
   expect(rows[0].calibration.frozen).toBe(true);
   expect(rows[0].provenance.expectedFps).toBe(20);
   expect(rows.at(-1).observations.find((o:any)=>o.channel==='mouthSmileLeft').delta).toBeCloseTo(.5);
@@ -75,4 +79,35 @@ test('one missing mandatory channel prevents task start and pagehide detaches ob
   await expect(page.locator('tbody')).toContainText('missing_channel');
   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
   expect(await page.evaluate(()=> (window as any).atlasHost.pipeline.onAtlasFrame)).toBeNull();
+});
+
+test('guided five-second prompts finish automatically and export actual instruction boundaries',async({page})=>{
+  await page.getByLabel('Мини-протокол (шаги по 5 секунд)').selectOption('mouth');
+  await page.getByRole('button',{name:'Начать нейтральную запись',exact:true}).click();
+  await page.clock.runFor(5500);
+  await expect(page.getByRole('timer')).toContainText('Нейтраль собрана');
+  await page.getByRole('button',{name:'Начать пробу',exact:true}).click();
+  await expect(page.getByRole('timer')).toContainText('1/5');
+  await page.clock.runFor(5250);
+  await expect(page.getByRole('timer')).toContainText('Улыбка с закрытым ртом');
+  await page.clock.runFor(20250);
+  await expect(page.getByRole('button',{name:'Скачать JSONL',exact:true})).toBeEnabled();
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Скачать JSONL',exact:true}).click();
+  const download=await pending;
+  const rows=(await readFile((await download.path())!,'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  expect(rows[0].stopReason).toBe('guided_task_complete');
+  expect(rows[0].actionEvents).toHaveLength(5);
+  expect(rows[0].neutralCheck.status).toBe('consistent');
+  expect(rows[0].targetChannels).toEqual(['mouthSmileLeft','mouthSmileRight']);
+  expect(rows[0].targetNeutralCheck.status).toBe('consistent');
+  expect(rows[0].directionalPolicy.exitRatios).toEqual([1,0.7]);
+  expect(rows[0].directionalPolicy.holdsMs).toEqual([0,100,200]);
+  expect(rows.at(-1).sensitivity.find((o:any)=>o.channel==='mouthSmileLeft').directional.increase['100']).toBe(false);
+  for(let i=1;i<5;i++) {
+    const gap=rows[0].actionEvents[i].timestampMs-rows[0].actionEvents[i-1].timestampMs;
+    expect(gap).toBeGreaterThanOrEqual(5000);
+    expect(gap).toBeLessThanOrEqual(5250);
+  }
+  expect(rows.some((r:any)=>r.instructionIndex===4)).toBe(true);
 });

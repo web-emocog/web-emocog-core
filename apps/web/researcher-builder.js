@@ -4231,6 +4231,16 @@ function ExperimentBuilderView(options = {}) {
     canvasCol.querySelector('#previewStepNextBtn').addEventListener('click', () => { currentStep++; renderStepper(); renderCanvas(); });
   }
 
+  function getBuilderAtlasPilot() {
+    const control = canvasCol.querySelector('#protocolAtlasPilot');
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem('emocog_atlas_pilot_' + (experimentId || 'draft')) || 'null'); } catch (_) {}
+    const draft = cached?.revision === (editingExp?.updatedAt || null) ? cached?.mode : null;
+    const mode = control?.value || draft || parsedExperimentData?.json?.settings?.atlasPilot?.mode
+      || editingExp?.atlasPilot?.mode || editingExp?.definition?.settings?.atlasPilot?.mode || 'off';
+    return ['compute','record'].includes(mode) ? {version:'atlas_pilot.v1',mode} : undefined;
+  }
+
   function getBuilderSignalProfileId() {
     const control = canvasCol.querySelector('#protocolSignalProfile');
     let cached = null;
@@ -4385,6 +4395,8 @@ function ExperimentBuilderView(options = {}) {
     canvasCol.appendChild(wrap);
 
     function saveQC() {
+      localStorage.setItem('emocog_atlas_pilot_' + (experimentId || 'draft'),
+        JSON.stringify({ mode: wrap.querySelector('#protocolAtlasPilot').value, revision: editingExp?.updatedAt || null }));
       signalProfileDraft = wrap.querySelector('#protocolSignalProfile').value;
       localStorage.setItem('emocog_signal_profile_' + (experimentId || 'draft'),
         JSON.stringify({ id: signalProfileDraft, revision: editingExp?.updatedAt || null }));
@@ -4399,7 +4411,21 @@ function ExperimentBuilderView(options = {}) {
       if (!sessionFeatures.multimodal) sessionFeatures.gamerMode = false;
       localStorage.setItem(featuresKey, JSON.stringify(sessionFeatures));
     }
-    wrap.querySelectorAll('#protocolSignalProfile, #protocolBackupNotificationsToggle, .session-feature, .qc-enabled, .qc-range, .qc-hardstop').forEach(cb => cb.addEventListener('change', saveQC));
+    const atlasMode = getBuilderAtlasPilot()?.mode || 'off';
+    const atlasCard = document.createElement('div');
+    const atlasLabel = document.createElement('label');
+    atlasLabel.htmlFor = 'protocolAtlasPilot';
+    atlasLabel.textContent = trb('Пилот атласа мимики (7 каналов губ и бровей)', 'Facial atlas pilot (7 lip and brow channels)');
+    const atlasSelect = document.createElement('select'); atlasSelect.id = 'protocolAtlasPilot';
+    for (const [value, ru, en] of [['off','Выключен','Off'],['compute','Только вычисления','Compute only'],['record','Вычисления и локальный JSONL','Compute and local JSONL']]) {
+      const option = document.createElement('option'); option.value = value; option.textContent = trb(ru,en);
+      option.selected = value === atlasMode; atlasSelect.append(option);
+    }
+    const atlasHint = document.createElement('p');
+    atlasHint.textContent = trb('Экспериментальный пилот: проверка стороны и 15 секунд отдельной нейтрали перед протоколом. Файл скачивается на устройстве участника; на сервер не отправляется. Режим вычислений сохраняет только метаданные и сводку нагрузки.',
+      'Experimental pilot: side check and 15 seconds of separate neutral calibration before the protocol. Download on the participant device; no server upload. Compute mode retains metadata and load summary only.');
+    atlasCard.append(atlasLabel,atlasSelect,atlasHint); wrap.querySelector('#protocolSignalProfile').parentElement.after(atlasCard);
+    wrap.querySelectorAll('#protocolAtlasPilot, #protocolSignalProfile, #protocolBackupNotificationsToggle, .session-feature, .qc-enabled, .qc-range, .qc-hardstop').forEach(cb => cb.addEventListener('change', saveQC));
     wrap.querySelectorAll('#qcBack2').forEach(b => b.addEventListener('click', () => { saveQC(); currentStep--; renderStepper(); renderCanvas(); }));
     wrap.querySelector('#qcNext').addEventListener('click', () => { saveQC(); currentStep++; renderStepper(); renderCanvas(); });
   }
@@ -4879,6 +4905,7 @@ function ExperimentBuilderView(options = {}) {
         featureFlags: sessionFeatureFlags,
         signalProfileId,
         additionalGazeCalibration: getAdditionalGazeCalibration(),
+        atlasPilot: getBuilderAtlasPilot(),
         qualityControl: { schemaVersion: 'protocol_quality.v1', rules: getBuilderQCThresholds() },
         persistence: getBuilderPersistenceSettings()
       },
@@ -5062,6 +5089,7 @@ function ExperimentBuilderView(options = {}) {
       signalProfileId,
       qcThresholds: getBuilderQCThresholds(),
       persistenceSettings: getBuilderPersistenceSettings(),
+      atlasPilot: getBuilderAtlasPilot(),
       analyticsPlan,
       blocks: userBlocks,
       version: protocolVersion,
@@ -5082,7 +5110,7 @@ function ExperimentBuilderView(options = {}) {
     json.builderState = {
       metadata: protocolMeta, blocks: userBlocks, version: protocolVersion,
       savedStep: entry.savedStep, sessionFeatureFlags, signalProfileId, analyticsPlan, qcThresholds: entry.qcThresholds,
-      persistenceSettings: entry.persistenceSettings
+      persistenceSettings: entry.persistenceSettings, atlasPilot: entry.atlasPilot
     };
     if (entry.apiProtocolId && typeof loadBuilderApiState === 'function' && !loadBuilderApiState(id).apiProtocolId) {
       saveBuilderApiState(id, { apiProtocolId: entry.apiProtocolId, projectId: entry.projectId,

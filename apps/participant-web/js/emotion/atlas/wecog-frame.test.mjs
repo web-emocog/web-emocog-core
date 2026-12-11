@@ -2,6 +2,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createWecogRecording, frameQuality } from './wecog-frame.mjs';
+import { extractBlendShapes } from '../../precheck-analyzer/face-parser.js';
+import {createDirectionalTracker,assessNeutral} from './directional.mjs';
+
+test('direction, capture-time holds, hysteresis and gaps do not turn missing data into events',()=>{
+    const update=createDirectionalTracker();
+    assert.equal(update('x',0,.2,.1).increase[100],false);
+    assert.equal(update('x',100,.2,.1).increase[100],true);
+    assert.equal(update('x',150,.08,.1).increase[100],true);
+    assert.equal(update('x',200,.06,.1).increase[100],false);
+    const negative=update('x',250,-.2,.1);
+    assert.equal(negative.increase[0],false); assert.equal(negative.decrease[0],true);
+    assert.equal(update('x',300,null,.1).decrease[100],null);
+    assert.equal(update('x',350,-.2,.1).decrease[100],false);
+    assert.equal(update('x',600,-.2,.1).decrease[100],false);
+});
+
+test('exit hysteresis is independent of entry hold, including zero hold',()=>{
+    for(const hold of [0,100,200]) {
+        const strict=createDirectionalTracker(1,false), hysteresis=createDirectionalTracker(.7,false);
+        for(let t=0;t<=200;t+=50) {strict('x',t,.2,.1);hysteresis('x',t,.2,.1);}
+        assert.equal(strict('x',250,.08,.1).increase[hold],false);
+        assert.equal(hysteresis('x',250,.08,.1).increase[hold],true);
+        assert.equal(hysteresis('x',300,.06,.1).increase[hold],false);
+    }
+});
+
+test('target neutral excludes unrelated channels and reports signed baseline shift',()=>{
+    const samples=Array.from({length:100},(_,i)=>({timestampMs:i*50,sensitivity:[
+        {channel:'target',exceeds:false,delta:.01,threshold:.1},
+        {channel:'other',exceeds:true,delta:-.3,threshold:.1}]}));
+    const target=assessNeutral(samples,['target'],0,5000,20);
+    assert.equal(target.status,'consistent');
+    assert.equal(target.channels.target.medianDelta,.01);
+    assert.ok(Math.abs(target.channels.target.signedShiftToThreshold-.1)<1e-12);
+    assert.equal(assessNeutral(samples,['target','other'],0,5000,20).status,'baseline_mismatch');
+    assert.throws(()=>createWecogRecording(catalog,{...options,targetChannels:['unknown']}));
+});
+
+test('independent initial neutral distinguishes mismatch from missing data without modifying samples',()=>{
+    const samples=Array.from({length:100},(_,i)=>({timestampMs:i*50,
+        sensitivity:[{channel:'x',exceeds:true}]}));
+    const before=JSON.stringify(samples);
+    assert.equal(assessNeutral(samples,['x'],0,4999,20).status,'collecting');
+    assert.equal(assessNeutral(samples,['x'],0,5000,20).status,'baseline_mismatch');
+    assert.equal(assessNeutral([],['x'],0,5000,20).status,'insufficient_data');
+    assert.equal(JSON.stringify(samples),before);
+});
 
 const catalog = JSON.parse(await readFile(new URL('./catalog.json', import.meta.url),'utf8'));
 const options = {participantId:'P-test', blockId:'B-test', inputMirrored:false, enabledZones:['mouth_left','mouth_right']};
@@ -112,4 +159,78 @@ test('a stalled camera cannot leave neutral collection waiting indefinitely', ()
     const recording=createWecogRecording(catalog,{...options,neutralStartMs:100});
     assert.equal(recording.status(30100).stopReason,'neutral_timeout');
     assert.equal(JSON.parse(recording.exportLines()[0]).frameCount,0);
+});
+
+test('SDK precision is diagnostic only; zeros, missing values and constant channels remain distinct', () => {
+    const scores=extractBlendShapes({faceBlendshapes:[{categories:[
+        {categoryName:'mouthSmileLeft',score:0.0000123456789},
+        {categoryName:'mouthSmileRight',score:0},
+        {categoryName:'cheekPuff',score:NaN},
+    ]}]});
+    assert.equal(scores.mouthSmileLeft,0);
+    assert.equal(scores.sdkRaw.mouthSmileLeft,0.0000123456789);
+    assert.equal(scores.sdkRaw.mouthSmileRight,0);
+    assert.equal(scores.sdkRaw.cheekPuff,null);
+    assert.equal({...scores}.sdkRaw,undefined);
+    assert.doesNotMatch(JSON.stringify(scores),/sdkRaw/);
+    const r=createWecogRecording(catalog,options);
+    for(let t=0;t<5000;t+=50) r.observe(modelFrame(t),true,{visible:true,now:t+1});
+    assert.equal(r.startTask(5000),true);
+    for(let t=5000;t<=5050;t+=50) r.observe({...modelFrame(t),blendShapes:scores},true,{visible:true,now:t+1});
+    r.stop('operator',5100);
+    const rows=r.exportLines().map(JSON.parse), last=rows.at(-1);
+    assert.equal(last.raw.mouthSmileLeft,0);
+    assert.equal(last.sdkRaw.mouthSmileLeft,0.0000123456789);
+    assert.equal(last.sdkRaw.mouthPucker,null);
+    assert.deepEqual(rows[0].responseStats.mouthSmileRight,{valid:2,missing:0,min:0,max:0});
+    assert.equal(rows[0].responseStats.mouthFrownLeft.missing,2);
+});
+
+test('guided steps use actual prompt times and stop without fabricating delayed prompts', () => {
+    const make=()=>{
+        const r=createWecogRecording(catalog,{...options,taskSteps:[
+            {label:'neutral',durationMs:5000},{label:'smile',durationMs:5000}]});
+        for(let t=0;t<5000;t+=50) r.observe(modelFrame(t),true,{visible:true,now:t+1});
+        assert.equal(r.startTask(5000),true);
+        return r;
+    };
+    const r=make();
+    r.advanceTask(10200);
+    r.observe(modelFrame(10100),true,{visible:true,now:10201});
+    r.observe(modelFrame(10250),true,{visible:true,now:10260});
+    r.advanceTask(15200);
+    const rows=r.exportLines().map(JSON.parse);
+    assert.equal(rows[0].stopReason,'guided_task_complete');
+    assert.deepEqual(rows[0].actionEvents.map(e=>e.timestampMs),[5000,10200]);
+    assert.equal(rows.at(-2).instructionIndex,0);
+    assert.equal(rows.at(-1).instructionIndex,1);
+    const delayed=make(); delayed.advanceTask(12500);
+    assert.equal(delayed.status(12500).stopReason,'guided_timer_delayed');
+    assert.equal(JSON.parse(delayed.exportLines()[0]).actionEvents.length,1);
+    const hidden=make(); hidden.advanceTask(6000,false);
+    assert.equal(hidden.status(6000).stopReason,'guided_task_hidden');
+});
+
+test('precise neutral thresholds preserve tiny signed changes, freeze baseline and abstain on QC loss',()=>{
+    const r=createWecogRecording(catalog,{...options,sensitivityK:3,sensitivityFloor:0.0001,
+        sensitivityByChannel:{mouthSmileRight:{k:2,floor:.02}}});
+    const frame=(t,v)=>{
+        const f=modelFrame(t,0.2);
+        Object.defineProperty(f.blendShapes,'sdkRaw',{value:{...f.blendShapes,mouthSmileLeft:v}});
+        return f;
+    };
+    for(let t=0;t<5000;t+=50) r.observe(frame(t,.20001),true,{visible:true,now:t+1});
+    assert.equal(r.startTask(5000),true);
+    r.observe(frame(5000,.20021),true,{visible:true,now:5001});
+    let c=r.status(5001).sensitivity.find(o=>o.channel==='mouthSmileLeft');
+    assert.equal(c.baseline,.20001); assert.equal(c.threshold,.0001);
+    assert.equal(r.status(5001).sensitivity.find(o=>o.channel==='mouthSmileRight').threshold,.02);
+    assert.ok(Math.abs(c.delta-.0002)<1e-12); assert.equal(c.exceeds,true);
+    assert.equal(r.status(5001).observations.find(o=>o.channel==='mouthSmileLeft').delta,0);
+    r.observe(frame(5050,.19981),true,{visible:true,now:5051});
+    c=r.status(5051).sensitivity.find(o=>o.channel==='mouthSmileLeft');
+    assert.equal(c.baseline,.20001); assert.ok(c.delta<0); assert.equal(c.exceeds,true);
+    r.observe(frame(5100,.9),false,{visible:true,now:5101});
+    c=r.status(5101).sensitivity.find(o=>o.channel==='mouthSmileLeft');
+    assert.equal(c.exceeds,null); assert.equal(c.delta,null);
 });

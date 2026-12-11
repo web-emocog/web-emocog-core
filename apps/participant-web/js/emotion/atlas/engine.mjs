@@ -228,7 +228,15 @@ export function createAtlas(catalog, options = {}) {
     }
     return record;
   }
-  return Object.freeze({observe, readiness, calibration, provenance});
+  function freezeCalibration(timestampMs) {
+    if (frozen) return calibration();
+    if (!finite(timestampMs) || timestampMs < lastTimestamp || !readiness(timestampMs).readyAll)
+      throw new RangeError('Neutral calibration is not ready');
+    frozen = computeCalibration(timestampMs);
+    neutralFrames = [];
+    return calibration();
+  }
+  return Object.freeze({observe, readiness, calibration, freezeCalibration, provenance});
 }
 
 function canonicalAU(id) {

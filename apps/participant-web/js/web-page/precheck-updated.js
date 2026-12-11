@@ -6,6 +6,7 @@ import { measureCameraFPS } from './camera.js?v=20261104-4';
 import { protocolCameraConstraints } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { getFramePixels } from '../session-runtime/frame-pixels.mjs';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
+import { atlasPilotMode } from '../../../shared/atlas-pilot-config.mjs';
 import { PrecheckWindow } from '../session-runtime/precheck-window.mjs';
 import { FrameLatency, assessFrameHeadroom } from '../session-runtime/frame-latency.mjs?v=20261127-maskrows1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
@@ -1046,7 +1047,9 @@ async function runLocalPrecheckAnalysis(videoElement, isCurrent, onFaceTime) {
         dbg('precheck', 'PrecheckAnalyzerReady:resolved', { hadPromise: paReady });
         state.runtime.localAnalyzer = new PrecheckAnalyzer({
             // Emotion/FACS use the same landmarks, not the optional SDK classifier.
-            outputFaceBlendshapes: resolveSignalProfile(state.runtime.invitationProtocolDefinition).id !== 'protocol_signals.v2',
+            outputFaceBlendshapes: atlasPilotMode(state.runtime.invitationProtocolDefinition) !== 'off'
+                || resolveSignalProfile(state.runtime.invitationProtocolDefinition).id !== 'protocol_signals.v2',
+            atlasDiagnostics: atlasPilotMode(state.runtime.invitationProtocolDefinition) !== 'off',
             onError: () => dbgErr('precheck', 'face:initialization-failed')
         });
         dbg('precheck', 'PrecheckAnalyzer:instance:created', {});

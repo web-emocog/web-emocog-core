@@ -324,7 +324,7 @@ export class SessionFramePipeline {
             const segmentation = this._currentSegmentation();
             // Opt-in developer recording consumes the same capture, never a second inference.
             if (this.onAtlasFrame) {
-                try { this.onAtlasFrame(frame, segmentation?.isComplete === true); }
+                try { this.onAtlasFrame(frame, segmentation?.isComplete === true, context); }
                 catch (_) {
                     this.onAtlasFrame = null;
                     this.diagnostics.atlasObserverErrors = (this.diagnostics.atlasObserverErrors || 0) + 1;

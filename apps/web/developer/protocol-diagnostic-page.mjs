@@ -130,6 +130,7 @@ export function mountProtocolDiagnostic(channel) {
     let previousEmotion = null;
     const emotionPoints = [];
     const runner = new ProtocolDiagnostic({ video, definition: definition(), emotionDiagnostics: channel === 'emotion',
+        requireFaceBlendshapes: channel === 'atlas',
         diagnosticUseLegacyPublications: channel === 'bpm', onStatus(value) {
         write('status', states[value] || value);
         const active = value !== 'stopped';

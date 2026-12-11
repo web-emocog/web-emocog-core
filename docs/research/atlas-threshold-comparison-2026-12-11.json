@@ -1,0 +1,650 @@
+{
+  "schema": "atlas.threshold-comparison/1",
+  "limitations": "One person; held-out repeats, not held-out people. Sample fractions, not accuracy or event rates. No automatic deployment.",
+  "annotations": [
+    "brows03_1 excluded from action evaluation: mixed frown/raise",
+    "smile03_2 last neutral excluded: sustained smile; action-session neutral steps are not used in any fold"
+  ],
+  "selection": "Equal-weight block-mean neutral positive fraction + missed weak-action fraction; ties prefer lower neutral fraction. Tune two repeats, evaluate third.",
+  "channels": {
+    "mouthSmileLeft": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      }
+    ],
+    "mouthSmileRight": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      }
+    ],
+    "mouthPressLeft": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 2,
+          "floor": 0.001,
+          "hold": 100
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.04329896907216495,
+          "weakPositiveFraction": 1,
+          "loss": 0.04329896907216502
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.024742268041237112,
+          "weakPositiveFraction": 1,
+          "loss": 0.024742268041237025
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 2,
+          "floor": 0.005,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.004210526315789474,
+          "weakPositiveFraction": 1,
+          "loss": 0.004210526315789442
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 2,
+          "floor": 0.005,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      }
+    ],
+    "mouthPressRight": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 2,
+          "floor": 0.005,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.9701492537313433,
+          "loss": 0.02985074626865669
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.002061855670103093,
+          "weakPositiveFraction": 1,
+          "loss": 0.0020618556701030855
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.004210526315789474,
+          "weakPositiveFraction": 1,
+          "loss": 0.004210526315789442
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 2,
+          "floor": 0.001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.06365503080082136,
+          "weakPositiveFraction": 1,
+          "loss": 0.06365503080082124
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.018480492813141684,
+          "weakPositiveFraction": 1,
+          "loss": 0.01848049281314168
+        }
+      }
+    ],
+    "browInnerUp": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.9920634920634921,
+          "loss": 0.007936507936507908
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.05979381443298969,
+          "weakPositiveFraction": null,
+          "loss": null
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.2556701030927835,
+          "weakPositiveFraction": null,
+          "loss": null
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 2,
+          "floor": 0.01,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.004123711340206186,
+          "weakPositiveFraction": 0.9841269841269841,
+          "loss": 0.0199967272132221
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.016842105263157894,
+          "weakPositiveFraction": 1,
+          "loss": 0.01684210526315799
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.029473684210526315,
+          "weakPositiveFraction": 1,
+          "loss": 0.02947368421052632
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 2,
+          "floor": 0.01,
+          "hold": 100
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.9365079365079365,
+          "loss": 0.06349206349206349
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.9841269841269841,
+          "loss": 0.015873015873015928
+        }
+      }
+    ],
+    "browOuterUpLeft": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.07239814114341295,
+          "weakPositiveFraction": 0.9920634920634921,
+          "loss": 0.08033464907992083
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.05979381443298969,
+          "weakPositiveFraction": null,
+          "loss": null
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.04329896907216495,
+          "weakPositiveFraction": null,
+          "loss": null
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 2,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.03913715362306569,
+          "weakPositiveFraction": 0.9841269841269841,
+          "loss": 0.05501016949608151
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.12631578947368421,
+          "weakPositiveFraction": 1,
+          "loss": 0.12631578947368416
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.018947368421052633,
+          "weakPositiveFraction": 1,
+          "loss": 0.0189473684210526
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 200
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0,
+          "loss": 1
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.008213552361396304,
+          "weakPositiveFraction": 0.5714285714285714,
+          "loss": 0.4367849809328248
+        }
+      }
+    ],
+    "browOuterUpRight": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 3,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.002105263157894737,
+          "weakPositiveFraction": 0.9920634920634921,
+          "loss": 0.01004177109440274
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.18350515463917524,
+          "weakPositiveFraction": null,
+          "loss": null
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.18350515463917524,
+          "weakPositiveFraction": null,
+          "loss": null
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 3,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.09175257731958762,
+          "weakPositiveFraction": 0.9841269841269841,
+          "loss": 0.10762559319260345
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.004210526315789474,
+          "weakPositiveFraction": 1,
+          "loss": 0.004210526315789442
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.004210526315789474,
+          "weakPositiveFraction": 1,
+          "loss": 0.004210526315789442
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 200
+        },
+        "training": {
+          "neutralPositiveFraction": 0.008247422680412371,
+          "weakPositiveFraction": 1,
+          "loss": 0.008247422680412342
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.8253968253968254,
+          "loss": 0.17460317460317465
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.9841269841269841,
+          "loss": 0.015873015873015928
+        }
+      }
+    ],
+    "browDownLeft": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 3,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.029774127310061602,
+          "weakPositiveFraction": 0.8939393939393939,
+          "loss": 0.13583473337066765
+        },
+        "validation": {
+          "neutralPositiveFraction": 0.11134020618556702,
+          "weakPositiveFraction": 1,
+          "loss": 0.11134020618556706
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.11134020618556702,
+          "weakPositiveFraction": 1,
+          "loss": 0.11134020618556706
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 3,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0.08544423040284511,
+          "weakPositiveFraction": 0.8939393939393939,
+          "loss": 0.19150483646345118
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 200
+        },
+        "training": {
+          "neutralPositiveFraction": 0.016494845360824743,
+          "weakPositiveFraction": 1,
+          "loss": 0.016494845360824684
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.5,
+          "loss": 0.5
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.059548254620123205,
+          "weakPositiveFraction": 0.7878787878787878,
+          "loss": 0.2716694667413353
+        }
+      }
+    ],
+    "browDownRight": [
+      {
+        "heldOut": 1,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 100
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.024742268041237112,
+          "weakPositiveFraction": 1,
+          "loss": 0.024742268041237025
+        }
+      },
+      {
+        "heldOut": 2,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 100
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        }
+      },
+      {
+        "heldOut": 3,
+        "chosen": {
+          "k": 5,
+          "floor": 0.0001,
+          "hold": 0
+        },
+        "training": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 1,
+          "loss": 0
+        },
+        "validation": {
+          "neutralPositiveFraction": 0,
+          "weakPositiveFraction": 0.8333333333333334,
+          "loss": 0.16666666666666663
+        },
+        "referenceK3": {
+          "neutralPositiveFraction": 0.08418891170431211,
+          "weakPositiveFraction": 1,
+          "loss": 0.0841889117043122
+        }
+      }
+    ]
+  }
+}

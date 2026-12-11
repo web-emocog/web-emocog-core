@@ -910,6 +910,16 @@ delta знаковая. JSONL только локальный, bounded (1200 к�
 строк); нет participant ingest, автоматических эмоций, эпизодов или асимметрии.
 Справочная карта не отображает активность мышц. См. `docs/research/facial-atlas-pilot.md`.
 
+Пилот в опубликованных протоколах включается только через `settings.atlasPilot`
+(`atlas_pilot.v1`, compute/record; отсутствие означает off). Семь каналов губ/бровей,
+один общий face inference, явная проверка стороны и отдельная 15-секундная нейтраль.
+`emotion/atlas/session-pilot.mjs` пишет отдельный `atlas_local.v1` JSONL в IndexedDB:
+32 МиБ на session, 128 МиБ суммарно, bounded очередь, явные ошибки и локальное удаление.
+Новый запуск pipeline создаёт отдельный segment/timeOrigin/baseline. Отсутствие end
+означает неполную запись. Никаких полей атласа в SessionFeature/ingest; download на
+финальном экране. Пилотные direction flags не являются валидированными AU-событиями.
+Порядок локальной проверки: `docs/research/facial-atlas-protocol-pilot.md`.
+
 Код: `apps/participant-web/js/emotion/` и `frame-pipeline.js`.
 
 Модуль формирует Action Unit/proxy, valence/arousal и confidence summary

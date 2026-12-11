@@ -750,6 +750,9 @@ function renderFinalQcMetrics(payload, lang) {
 }
 
 export function updateFinalStepWithQC(qcSummary, options = {}) {
+    if (state.runtime.invitationProtocolDefinition?.settings?.atlasPilot) {
+        void import('../emotion/atlas/session-pilot.mjs').then(module => module.restoreAtlasExport(state)).catch(() => {});
+    }
     const protocolQc = qcSummary?.protocolQc;
     let policyNotice = document.getElementById('protocolQcNotice');
     if (protocolQc || state.sessionData.experimentMeta?.protocolTermination) {

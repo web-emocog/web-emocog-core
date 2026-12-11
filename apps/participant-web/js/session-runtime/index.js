@@ -10,6 +10,7 @@ import { LongSessionContinuity } from './long-session-continuity.mjs';
 import { SessionRuntimeUI } from './runtime-ui.js?v=20261210-delivery-boundary1';
 import { SessionFramePipeline } from './frame-pipeline.js?v=20261210-delivery-boundary1';
 import { prepareNeutralCalibration } from './neutral-calibration-ui.js';
+import { atlasPilotMode } from '../../../shared/atlas-pilot-config.mjs';
 import { ensureMeasurementStart } from './measurement-clock.mjs';
 import { resolveSessionFeatureFlags } from './feature-flags.mjs?v=20261110-integration1';
 import { SessionAudioCollector } from '../audio/session-audio.js?v=20261201-recovery1';
@@ -275,6 +276,7 @@ class ParticipantSessionRuntime {
     suspendForPageExit() {
         if (this.pageExited) return;
         this.pageExited = true;
+        void this.atlasPilotModule?.stopAtlasPilot('page_exit');
         clearInterval(this.checkpointTimer);
         clearInterval(this.serverCheckpointTimer);
         this.checkpointTimer = null;
@@ -795,7 +797,9 @@ class ParticipantSessionRuntime {
         if (!ownsStart()) return false;
         if (this.stopModulesPromise === stopping) this.stopModulesPromise = null;
         if (this.framePipeline?.isRunning()) {
-            return await prepareNeutralCalibration(this.framePipeline, state.currentLang) && ownsStart();
+            if (!await prepareNeutralCalibration(this.framePipeline, state.currentLang) || !ownsStart()) return false;
+            await this.prepareAtlasPilot(this.framePipeline, ownsStart);
+            return ownsStart();
         }
         // A stopped generation is a cumulative baseline, not a cached final stop.
         this.signalBaseline = { ...(state.sessionData.continuousSignalState || {}) };
@@ -837,6 +841,8 @@ class ParticipantSessionRuntime {
             return false;
         }
         if (!await prepareNeutralCalibration(pipeline, state.currentLang) || !ownsStart()) return false;
+        await this.prepareAtlasPilot(pipeline, ownsStart);
+        if (!ownsStart()) return false;
         this.resolveIssue('continuous_modules_not_started');
         this.setModuleStatus('gaze', 'running');
         this.setModuleStatus('blinks', 'running');
@@ -861,6 +867,20 @@ class ParticipantSessionRuntime {
 
     isAnalysisRunning() {
         return this.framePipeline?.isRunning() === true;
+    }
+
+    async prepareAtlasPilot(pipeline, ownsStart) {
+        if (atlasPilotMode(state.runtime.invitationProtocolDefinition) === 'off') return;
+        try {
+            this.atlasPilotModule = await import('../emotion/atlas/session-pilot.mjs');
+            if (ownsStart()) await this.atlasPilotModule.prepareAtlasPilot(pipeline, state, ownsStart);
+        } catch (_) {
+            // Pilot failure must not alter session lifecycle or the typed ingest packet.
+            const box = document.createElement('p');
+            box.textContent = state.currentLang === 'en' ? 'Atlas pilot unavailable; no atlas data was recorded.'
+                : 'Пилот атласа недоступен; данные атласа не записаны.';
+            document.getElementById('step7')?.append(box);
+        }
     }
 
     setModuleStatus(moduleName, status) {
@@ -976,6 +996,7 @@ class ParticipantSessionRuntime {
         ++this.moduleGeneration;
         this.startModulesPromise = null;
         if (this.stopModulesPromise) return this.stopModulesPromise;
+        const atlasShutdown = this.atlasPilotModule?.stopAtlasPilot(reason);
         const pipeline = this.framePipeline;
         this.stopModulesPromise = (async () => {
             this._removeRtListeners();
@@ -1013,6 +1034,7 @@ class ParticipantSessionRuntime {
                     }
                 }
             }
+            await atlasShutdown;
             return bpmRun;
         })();
         return this.stopModulesPromise;

@@ -113,11 +113,15 @@ export function extractBlendShapes(mpResults) {
     }
     
     const result = {};
+    const sdkRaw = Object.create(null);
     for (const shape of categories) {
         if (shape?.categoryName !== undefined) {
             result[shape.categoryName] = Math.round(shape.score * 1000) / 1000;
+            sdkRaw[shape.categoryName] = typeof shape.score === 'number' && Number.isFinite(shape.score) && shape.score >= 0 && shape.score <= 1 ? shape.score : null;
         }
     }
     
+    // Transient scalar diagnostics: omitted from spread/JSON and participant histories.
+    Object.defineProperty(result, 'sdkRaw', { value: sdkRaw, enumerable: false });
     return Object.keys(result).length > 0 ? result : null;
 }

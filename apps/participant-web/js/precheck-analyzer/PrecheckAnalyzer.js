@@ -38,6 +38,7 @@ class PrecheckAnalyzer {
         this.strictCaptureDiagnostics = options.strictCaptureDiagnostics === true;
         this.analyzeLight = this.strictCaptureDiagnostics ? analyzeIllumination : analyzeParticipantIllumination;
         this.outputFaceBlendshapes = options.outputFaceBlendshapes !== false;
+        this.atlasDiagnostics = options.atlasDiagnostics === true;
         this.LANDMARKS = LANDMARKS;
         
         this.onInitialized = options.onInitialized || null;
@@ -71,7 +72,7 @@ class PrecheckAnalyzer {
             try {
                 const initialized = await worker.start({ thresholds: this.thresholds,
                     strictCaptureDiagnostics: this.strictCaptureDiagnostics,
-                    outputFaceBlendshapes: this.outputFaceBlendshapes });
+                    outputFaceBlendshapes: this.outputFaceBlendshapes, atlasDiagnostics: this.atlasDiagnostics });
                 if (generation !== this.generation) { worker.dispose(); return false; }
                 this.backend = 'worker';
                 this.inferenceDelegate = initialized?.inferenceDelegate || null;
@@ -167,8 +168,11 @@ class PrecheckAnalyzer {
             const generation = this.generation;
             const worker = this.worker;
             try {
-                const { frame, imageData, timing } = await worker.analyze(videoElement, capture);
+                const { frame, imageData, timing, atlasSdkRaw } = await worker.analyze(videoElement, capture);
                 if (generation !== this.generation) return this._createErrorResult('Analysis interrupted');
+                if (this.atlasDiagnostics && frame.blendShapes && atlasSdkRaw) {
+                    Object.defineProperty(frame.blendShapes, 'sdkRaw', {value:atlasSdkRaw, enumerable:false});
+                }
                 this.lastFrameTiming = { ...timing, ...worker.lastFrameTiming };
                 if (['GPU', 'CPU'].includes(frame.inferenceDelegate)) this.inferenceDelegate = frame.inferenceDelegate;
                 this.cpuFallbackReason = frame.delegateFallbackReason || this.cpuFallbackReason || null;
