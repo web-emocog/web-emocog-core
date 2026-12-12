@@ -17,11 +17,16 @@ export function profileFaceStages(source, faceInput = 'bitmap', faceOutputs = 'f
     })()`));
   }
   if (faceOutputs === 'used') {
-    const original = source.includes('outputFaceBlendshapes: this.outputFaceBlendshapes,')
-      ? 'outputFaceBlendshapes: this.outputFaceBlendshapes,' : source.includes('outputFaceBlendshapes: true,')
-        ? 'outputFaceBlendshapes: true,' : 'runningMode: this.runningMode,';
+    // Match the model options, even when the Worker also forwards this setting.
+    const modelSetting = /runningMode: this\.runningMode,\s+outputFaceBlendshapes: this\.outputFaceBlendshapes,/g;
+    const matches = [...source.matchAll(modelSetting)];
+    if (matches.length > 1 || (!matches.length && source.includes('outputFaceBlendshapes: this.outputFaceBlendshapes,'))) {
+      throw new Error('reference_profile_source_changed');
+    }
+    const original = matches[0]?.[0] ?? (source.includes('outputFaceBlendshapes: true,')
+        ? 'outputFaceBlendshapes: true,' : 'runningMode: this.runningMode,');
     if (source.split(original).length !== 2) throw new Error('reference_profile_source_changed');
-    source = source.replace(original, original.startsWith('runningMode')
+    source = source.replace(original, matches.length ? original.replace('this.outputFaceBlendshapes', 'false') : original.startsWith('runningMode')
       ? original + '\n                outputFaceBlendshapes: false,' : 'outputFaceBlendshapes: false,');
   }
   const edits = [
