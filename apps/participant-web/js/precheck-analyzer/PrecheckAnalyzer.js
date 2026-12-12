@@ -12,7 +12,7 @@ import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261210-deliv
 import { createFaceModel } from './face-model.mjs';
 import { FaceDelegateProbe } from './delegate-probe.mjs?v=20261201-recovery1';
 import { analyzeIllumination, analyzeParticipantIllumination } from './illumination.js?v=20261210-delivery-boundary1';
-import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261210-delivery-boundary1';
+import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261210-delivery-boundary1&atlas=1';
 import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261210-delivery-boundary1';
 import { analyzeEyes } from './eyes-analyzer.js?v=20261210-delivery-boundary1';
 import { analyzeMouth } from './mouth-analyzer.js?v=20261210-delivery-boundary1';
@@ -67,7 +67,14 @@ class PrecheckAnalyzer {
     async _initialize() {
         const generation = this.generation;
         if (this.workerAllowed && VisionWorkerClient.supported()) {
-            const worker = new VisionWorkerClient('face');
+            // Only Atlas needs the new Worker serializer for SDK coefficients.
+            const worker = new VisionWorkerClient('face', this.atlasDiagnostics ? {
+                workerFactory: url => {
+                    const atlasUrl = new URL(url);
+                    atlasUrl.searchParams.set('atlas', '1');
+                    return new Worker(atlasUrl);
+                }
+            } : undefined);
             this.worker = worker;
             try {
                 const initialized = await worker.start({ thresholds: this.thresholds,

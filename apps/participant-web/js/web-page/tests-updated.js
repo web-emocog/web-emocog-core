@@ -7,11 +7,11 @@ import {
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
-import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261210-delivery-boundary1';
-import { stopPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1';
+import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261210-delivery-boundary1&atlas=1';
+import { stopPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1&atlas=1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
-import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261210-delivery-boundary1';
+import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261210-delivery-boundary1&atlas=1';
 import {
     deriveInvitationHubMetrics,
     definitionForCognitiveRunner,
@@ -23,8 +23,8 @@ import {
     runProtocolTestSequence,
     startTestHub,
     stopHubEmotionPreview
-} from '../gaze-tracker/gaze-tests/index.js?v=20261210-delivery-boundary1';
-import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261210-delivery-boundary1';
+} from '../gaze-tracker/gaze-tests/index.js?v=20261210-delivery-boundary1&atlas=1';
+import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261210-delivery-boundary1&atlas=1';
 import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS,
     BLOCK_CALIBRATION_CLICKS, BLOCK_CALIBRATION_POSITIONS, CORRECTION_POSITIONS, BENCHMARK_POSITIONS,
@@ -54,7 +54,7 @@ import {
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261210-delivery-boundary1';
+} from '../session-runtime/index.js?v=20261210-delivery-boundary1&atlas=1';
 import {
     setHeadPoseGuideMode,
     setCalibrationGuideTarget,

@@ -336,7 +336,7 @@ if (typeof window !== 'undefined') {
         import('./precheck-analyzer/thresholds.js?v=20261210-delivery-boundary1')
     ]).then(([lighting, pose, limits]) => {
         strictInlineCapture = { lighting, pose, limits };
-        return import('./precheck-analyzer/index.js?v=20261210-delivery-boundary1');
+        return import('./precheck-analyzer/index.js?v=20261210-delivery-boundary1&atlas=1');
     })
         .then(module => {
             const Model = module.PrecheckAnalyzer || module.default;
