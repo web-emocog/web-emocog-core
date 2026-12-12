@@ -1,0 +1,1153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wecog.local/contracts/atlas-local.v1.schema.json",
+  "title": "Local atlas pilot JSONL record; not an ingest extension",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/header"
+    },
+    {
+      "$ref": "#/$defs/sample"
+    },
+    {
+      "$ref": "#/$defs/baseline"
+    },
+    {
+      "$ref": "#/$defs/end"
+    },
+    {
+      "$ref": "#/$defs/recording"
+    }
+  ],
+  "$defs": {
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sessionId",
+        "segmentId",
+        "type",
+        "mode",
+        "timeOrigin",
+        "startMs",
+        "protocolHash",
+        "modelHash",
+        "catalogVersion",
+        "algorithmVersion",
+        "policyVersion",
+        "inputMirrored",
+        "neutralMs",
+        "targetHz"
+      ],
+      "properties": {
+        "schema": {
+          "const": "atlas_local.v1"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "const": "header"
+        },
+        "mode": {
+          "enum": [
+            "compute",
+            "record"
+          ]
+        },
+        "timeOrigin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "startMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "protocolHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "modelHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "catalogVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "algorithmVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "policyVersion": {
+          "enum": [
+            "atlas-pilot-subset.v1",
+            "atlas-pilot-subset.v2"
+          ]
+        },
+        "inputMirrored": {
+          "type": "boolean"
+        },
+        "neutralMs": {
+          "const": 15000
+        },
+        "targetHz": {
+          "const": 20
+        }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sessionId",
+        "segmentId",
+        "type",
+        "timestampMs",
+        "phase",
+        "context",
+        "quality",
+        "channels"
+      ],
+      "properties": {
+        "schema": {
+          "const": "atlas_local.v1"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "const": "sample"
+        },
+        "timestampMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "phase": {
+          "enum": [
+            "neutral",
+            "task"
+          ]
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "phase",
+            "blockId",
+            "trialId",
+            "presentationId",
+            "stimulusId",
+            "attempt"
+          ],
+          "properties": {
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "blockId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "trialId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "presentationId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "stimulusId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "attempt": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "quality": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "$ref": "#/$defs/channelObservation"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthSmileLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthSmileRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthPressLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthPressRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browInnerUp"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browOuterUpLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browOuterUpRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          ]
+        }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sessionId",
+        "segmentId",
+        "type",
+        "timestampMs",
+        "channels"
+      ],
+      "properties": {
+        "schema": {
+          "const": "atlas_local.v1"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "const": "baseline"
+        },
+        "timestampMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "$ref": "#/$defs/channelBaseline"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthSmileLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthSmileRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthPressLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthPressRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browInnerUp"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browOuterUpLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browOuterUpRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          ]
+        }
+      }
+    },
+    "end": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sessionId",
+        "segmentId",
+        "type",
+        "timestampMs",
+        "reason",
+        "samples",
+        "meanComputeMs",
+        "maxComputeMs",
+        "pipeline",
+        "channelCoverage"
+      ],
+      "properties": {
+        "schema": {
+          "const": "atlas_local.v1"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "const": "end"
+        },
+        "timestampMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "meanComputeMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxComputeMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pipeline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "frames",
+            "analysisFpsMin",
+            "analysisFpsMedian",
+            "sourceFpsMin",
+            "meanMs",
+            "p95Ms",
+            "p99Ms"
+          ],
+          "properties": {
+            "scope": {
+              "const": "whole_pipeline_since_start"
+            },
+            "frames": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "analysisFpsMin": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "analysisFpsMedian": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sourceFpsMin": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "meanMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "p95Ms": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "p99Ms": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "channelCoverage": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "$ref": "#/$defs/channelCoverage"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthSmileLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthSmileRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthPressLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "mouthPressRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browInnerUp"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browOuterUpLeft"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "required": [
+                  "channel"
+                ],
+                "properties": {
+                  "channel": {
+                    "const": "browOuterUpRight"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          ]
+        }
+      }
+    },
+    "setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "mode"
+      ],
+      "properties": {
+        "version": {
+          "const": "atlas_pilot.v1"
+        },
+        "mode": {
+          "enum": [
+            "compute",
+            "record"
+          ]
+        }
+      }
+    },
+    "channelObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channel",
+        "absolute",
+        "baseline",
+        "mad",
+        "delta",
+        "threshold",
+        "increase",
+        "decrease",
+        "reasons"
+      ],
+      "properties": {
+        "channel": {
+          "enum": [
+            "mouthSmileLeft",
+            "mouthSmileRight",
+            "mouthPressLeft",
+            "mouthPressRight",
+            "browInnerUp",
+            "browOuterUpLeft",
+            "browOuterUpRight"
+          ]
+        },
+        "absolute": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseline": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mad": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "increase": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decrease": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reasons": {
+                "minItems": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "delta": {
+                "type": "null"
+              },
+              "increase": {
+                "type": "null"
+              },
+              "decrease": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "channelBaseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channel",
+        "n",
+        "startMs",
+        "endMs",
+        "largestGapMs",
+        "median",
+        "mad",
+        "reasons"
+      ],
+      "properties": {
+        "channel": {
+          "enum": [
+            "mouthSmileLeft",
+            "mouthSmileRight",
+            "mouthPressLeft",
+            "mouthPressRight",
+            "browInnerUp",
+            "browOuterUpLeft",
+            "browOuterUpRight"
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startMs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endMs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "largestGapMs": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mad": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      }
+    },
+    "channelCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channel",
+        "valid",
+        "expected",
+        "coverage",
+        "maxGapMs"
+      ],
+      "properties": {
+        "channel": {
+          "enum": [
+            "mouthSmileLeft",
+            "mouthSmileRight",
+            "mouthPressLeft",
+            "mouthPressRight",
+            "browInnerUp",
+            "browOuterUpLeft",
+            "browOuterUpRight"
+          ]
+        },
+        "valid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxGapMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "recording": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sessionId",
+        "segmentId",
+        "type",
+        "scope",
+        "timingScope",
+        "recordedSamples",
+        "omittedSamples",
+        "maxQueuedRecords",
+        "storage"
+      ],
+      "properties": {
+        "schema": {
+          "const": "atlas_local.v1"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "const": "recording"
+        },
+        "scope": {
+          "const": "neutral_and_cognitive_stimulus.v1"
+        },
+        "timingScope": {
+          "const": "before_recording_and_end"
+        },
+        "recordedSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "omittedSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxQueuedRecords": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attempts",
+            "completed",
+            "failed",
+            "bytesCommitted",
+            "serializationTotalMs",
+            "serializationMaxMs",
+            "transactionTotalMs",
+            "transactionMaxMs"
+          ],
+          "properties": {
+            "attempts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bytesCommitted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "serializationTotalMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "serializationMaxMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "transactionTotalMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "transactionMaxMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

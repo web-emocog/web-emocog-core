@@ -14,12 +14,12 @@ self.onmessage = async ({ data }) => {
                 FaceLandmarker: vision.FaceLandmarker, ImageSegmenter: vision.ImageSegmenter });
             if (task === 'face') {
                 ({ getFramePixels } = await import('./frame-pixels.mjs'));
-                const { PrecheckAnalyzer } = await import('../precheck-analyzer/PrecheckAnalyzer.js?v=20261204-capacity1');
+                const { PrecheckAnalyzer } = await import('../precheck-analyzer/PrecheckAnalyzer.js?v=20261210-delivery-boundary1&atlas=1');
                 analyzer = new PrecheckAnalyzer({ ...data.options, worker: false });
                 if (data.options.thresholds) analyzer.thresholds = data.options.thresholds;
                 if (!await analyzer.initialize()) throw new Error('vision_worker_init_failed');
             } else if (task === 'segment') {
-                const { FaceSegmenter } = await import('../face-segmenter/FaceSegmenter.js?v=20261204-capacity1');
+                const { FaceSegmenter } = await import('../face-segmenter/FaceSegmenter.js?v=20261210-delivery-boundary1');
                 analyzer = new FaceSegmenter({ ...data.options, worker: false });
                 if (!await analyzer.initialize()) throw new Error('vision_worker_init_failed');
             } else if (task === 'pose') {
@@ -63,7 +63,7 @@ self.onmessage = async ({ data }) => {
                 if (analyzer.delegateProbeSummary) frame.delegateProbe = analyzer.delegateProbeSummary;
                 const imageData = getFramePixels(frame);
                 const timing = { ...analyzer.lastFrameTiming, workerWorkMs: performance.now() - started };
-                self.postMessage({ id, result: { frame, imageData, timing } }, imageData ? [imageData.data.buffer] : []);
+                self.postMessage({ id, result: { frame, imageData, timing, ...(analyzer.atlasDiagnostics ? {atlasSdkRaw:frame.blendShapes?.sdkRaw ?? null} : {}) } }, imageData ? [imageData.data.buffer] : []);
                 return;
             } else if (task === 'segment') {
                 result = await analyzer.segmentFrame(input, data.landmarks, data.timestamp);

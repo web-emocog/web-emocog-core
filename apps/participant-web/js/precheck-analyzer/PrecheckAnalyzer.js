@@ -8,16 +8,16 @@
  */
 
 import { LANDMARKS, EYE_LANDMARK_INDICES } from './constants.js';
-import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261204-capacity1';
+import { createThresholds, HISTORY_SIZE } from './thresholds.js?v=20261210-delivery-boundary1';
 import { createFaceModel } from './face-model.mjs';
 import { FaceDelegateProbe } from './delegate-probe.mjs?v=20261201-recovery1';
-import { analyzeIllumination } from './illumination.js?v=20261204-capacity1';
-import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261204-capacity1';
-import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261204-capacity1';
-import { analyzeEyes } from './eyes-analyzer.js?v=20261204-capacity1';
-import { analyzeMouth } from './mouth-analyzer.js?v=20261204-capacity1';
+import { analyzeIllumination, analyzeParticipantIllumination } from './illumination.js?v=20261210-delivery-boundary1';
+import { parseFaceResults, extractBlendShapes } from './face-parser.js?v=20261210-delivery-boundary1&atlas=1';
+import { analyzePose, checkStability, checkEyesCentering, addToHistory } from './pose-analyzer.js?v=20261210-delivery-boundary1';
+import { analyzeEyes } from './eyes-analyzer.js?v=20261210-delivery-boundary1';
+import { analyzeMouth } from './mouth-analyzer.js?v=20261210-delivery-boundary1';
 import { createAnalysisCanvas, rememberFramePixels } from '../session-runtime/frame-pixels.mjs';
-import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261204-capacity1';
+import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261210-delivery-boundary1';
 
 import { participantDebug as dbg, participantDebugErrorOnce as dbgErrorOnce,
     notifyParticipantCallback, resetParticipantDiagnostics } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
@@ -35,7 +35,10 @@ class PrecheckAnalyzer {
         this.lastFaceTime = 0;
         
         this.thresholds = createThresholds(options);
+        this.strictCaptureDiagnostics = options.strictCaptureDiagnostics === true;
+        this.analyzeLight = this.strictCaptureDiagnostics ? analyzeIllumination : analyzeParticipantIllumination;
         this.outputFaceBlendshapes = options.outputFaceBlendshapes !== false;
+        this.atlasDiagnostics = options.atlasDiagnostics === true;
         this.LANDMARKS = LANDMARKS;
         
         this.onInitialized = options.onInitialized || null;
@@ -64,11 +67,19 @@ class PrecheckAnalyzer {
     async _initialize() {
         const generation = this.generation;
         if (this.workerAllowed && VisionWorkerClient.supported()) {
-            const worker = new VisionWorkerClient('face');
+            // Only Atlas needs the new Worker serializer for SDK coefficients.
+            const worker = new VisionWorkerClient('face', this.atlasDiagnostics ? {
+                workerFactory: url => {
+                    const atlasUrl = new URL(url);
+                    atlasUrl.searchParams.set('atlas', '1');
+                    return new Worker(atlasUrl);
+                }
+            } : undefined);
             this.worker = worker;
             try {
                 const initialized = await worker.start({ thresholds: this.thresholds,
-                    outputFaceBlendshapes: this.outputFaceBlendshapes });
+                    strictCaptureDiagnostics: this.strictCaptureDiagnostics,
+                    outputFaceBlendshapes: this.outputFaceBlendshapes, atlasDiagnostics: this.atlasDiagnostics });
                 if (generation !== this.generation) { worker.dispose(); return false; }
                 this.backend = 'worker';
                 this.inferenceDelegate = initialized?.inferenceDelegate || null;
@@ -164,8 +175,11 @@ class PrecheckAnalyzer {
             const generation = this.generation;
             const worker = this.worker;
             try {
-                const { frame, imageData, timing } = await worker.analyze(videoElement, capture);
+                const { frame, imageData, timing, atlasSdkRaw } = await worker.analyze(videoElement, capture);
                 if (generation !== this.generation) return this._createErrorResult('Analysis interrupted');
+                if (this.atlasDiagnostics && frame.blendShapes && atlasSdkRaw) {
+                    Object.defineProperty(frame.blendShapes, 'sdkRaw', {value:atlasSdkRaw, enumerable:false});
+                }
                 this.lastFrameTiming = { ...timing, ...worker.lastFrameTiming };
                 if (['GPU', 'CPU'].includes(frame.inferenceDelegate)) this.inferenceDelegate = frame.inferenceDelegate;
                 this.cpuFallbackReason = frame.delegateFallbackReason || this.cpuFallbackReason || null;
@@ -230,7 +244,7 @@ class PrecheckAnalyzer {
             const landmarks = mpResults.faceLandmarks?.[0] || null;
 
             // Теперь — illumination по face ROI (если лицо найдено), иначе fallback на полный кадр.
-            const illumination = analyzeIllumination(
+            const illumination = this.analyzeLight(
                 imageData,
                 this.thresholds.illumination,
                 landmarks,
@@ -257,7 +271,7 @@ class PrecheckAnalyzer {
                 this.lastFaceTime = Date.now();
             } else this.poseHistory = [];
             
-            const stability = checkStability(this.poseHistory);
+            const stability = checkStability(this.poseHistory, this.thresholds.pose);
             pose.isStable = poseMeasured && stability.isStable;
             
             if (poseMeasured && pose.status !== 'off_center' && pose.status !== 'tilted') {

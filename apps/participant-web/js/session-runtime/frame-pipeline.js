@@ -1,6 +1,6 @@
 import { extractEyeSignalSample } from '../web-page/eye-signal.js';
-import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { SessionQualityDetector } from './quality-detector.mjs?v=20261204-capacity1';
+import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { SessionQualityDetector } from './quality-detector.mjs?v=20261210-delivery-boundary1';
 import { ERROR_KINDS } from './contracts.mjs';
 import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261204-capacity1';
 import {
@@ -12,15 +12,15 @@ import {
     startEmotionSession
 } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
-import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261204-capacity1';
+import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261210-delivery-boundary1';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
-import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
 import { getFramePixels } from './frame-pixels.mjs';
 import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';
 import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
-import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261204-capacity1';
+import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261210-delivery-boundary1';
 import { FrameLatency, assessFrameHeadroom } from './frame-latency.mjs?v=20261127-maskrows1';
 import { FrameScheduling } from './frame-scheduling.mjs?v=20261201-recovery1';
 
@@ -66,6 +66,7 @@ export class SessionFramePipeline {
         this.state = options.state;
         this.controller = options.controller;
         this.video = options.video;
+        this.onAtlasFrame = null;
         this.profile = resolveSignalProfile(options.definition || this.state.runtime.invitationProtocolDefinition);
         this.schedule = this.profile.schedule;
         this.neutralCalibration = this.profile.emotionCalibration.method === 'explicit-neutral.v2'
@@ -321,6 +322,14 @@ export class SessionFramePipeline {
             const multimodalDone = performance.now();
 
             const segmentation = this._currentSegmentation();
+            // Opt-in developer recording consumes the same capture, never a second inference.
+            if (this.onAtlasFrame) {
+                try { this.onAtlasFrame(frame, segmentation?.isComplete === true, context); }
+                catch (_) {
+                    this.onAtlasFrame = null;
+                    this.diagnostics.atlasObserverErrors = (this.diagnostics.atlasObserverErrors || 0) + 1;
+                }
+            }
             if (!segmentation) this.diagnostics.segmentationUnavailableFrames = (this.diagnostics.segmentationUnavailableFrames || 0) + 1;
             let metrics = null;
             if (this.state.runtime.qcMetrics?.isRunning?.()) {
@@ -582,6 +591,7 @@ export class SessionFramePipeline {
     }
 
     stop(reason = 'session_finish') {
+        this.onAtlasFrame = null;
         if (!this.active && this.bpm.finalized) return null;
         this.active = false;
         this.videoFrameObserver?.stop();

@@ -7,7 +7,7 @@
  */
 
 import { LANDMARKS } from './constants.js';
-import { distance } from './eyes-analyzer.js?v=20261204-capacity1';
+import { distance } from './eyes-analyzer.js?v=20261210-delivery-boundary1';
 
 /**
  * Анализ рта

@@ -118,6 +118,17 @@ async function start(page: Page) {
   await page.locator('#btnStart').click();
 }
 
+for (const [target, expected] of [['facial-atlas-test.html', true], ['emotion-test.html', false]] as const) {
+  test(`v2 ${target} requests blendshapes only when required by the atlas`, async ({ page }) => {
+    await boot(page, 'model', '', `/apps/web/developer/${target}`);
+    await page.locator('#diagnosticSignalProfile').selectOption('protocol_signals.v2');
+    await page.locator('#btnStart, #startBtn').click();
+    await expect.poll(() => page.evaluate(() => (window as any).__faceOptions?.outputFaceBlendshapes)).toBe(expected);
+    await page.locator('#btnStop, #stopBtn').click();
+    await page.evaluate(() => (window as any).__finishModel());
+  });
+}
+
 test('pagehide during pending camera acquisition cannot resurrect the test and stops late tracks', async ({ page }) => {
   await boot(page, 'camera'); await start(page);
   await expect.poll(() => page.evaluate(() => (window as any).__cameraCalls)).toBe(1);

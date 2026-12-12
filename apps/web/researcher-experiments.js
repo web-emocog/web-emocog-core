@@ -241,6 +241,7 @@ function ExperimentsListView() {
       blocks: Array.isArray(builder.blocks) ? builder.blocks : (Array.isArray(definition.blocks) ? definition.blocks : (local?.blocks || [])),
       sessionFeatureFlags: builder.sessionFeatureFlags || definition.settings?.featureFlags || {},
       signalProfileId: definition.settings?.signalProfileId || builder.signalProfileId,
+      atlasPilot: definition.settings?.atlasPilot,
       qcThresholds: builder.qcThresholds || definition.settings?.qualityControl?.rules || local?.qcThresholds,
       persistenceSettings: definition.settings?.persistence || builder.persistenceSettings || local?.persistenceSettings,
       analyticsPlan: builder.analyticsPlan || definition.analyticsPlan,

@@ -1,21 +1,22 @@
 // Фаза 1.1: pre-check как gate (paper Table 1) — sessionData.precheck.pass_fail / fail_reason
 import { participantDebug as dbg, participantDebugError as dbgErr } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
 import { state, LOCAL_ANALYSIS_CONFIG } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261208-block-calib1';
+import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
 import { measureCameraFPS } from './camera.js?v=20261104-4';
 import { protocolCameraConstraints } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { getFramePixels } from '../session-runtime/frame-pixels.mjs';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
+import { atlasPilotMode } from '../../../shared/atlas-pilot-config.mjs';
 import { PrecheckWindow } from '../session-runtime/precheck-window.mjs';
 import { FrameLatency, assessFrameHeadroom } from '../session-runtime/frame-latency.mjs?v=20261127-maskrows1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
-import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261204-capacity1';
+import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
 import {
     captureHeadPoseReference,
     resetHeadPoseReference,
     setHeadPoseGuideMode,
     updateHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
 
 let _precheckFrameLogN = 0;
 let precheckSetup = null;
@@ -657,8 +658,8 @@ export function collectTips() {
             tips.push(translations[state.currentLang].tip_light_bright);
         } else {
             tips.push(state.currentLang === 'ru'
-                ? 'Не затемняйте комнату. Рассеяйте или переместите прямой свет, уберите боковые тени и блики, равномерно осветите кожу вокруг глаз.'
-                : 'Do not darken the room. Diffuse or reposition direct light, remove side shadows and glare, and evenly light the skin around the eyes.');
+                ? 'Не удалось оценить яркость лица. Убедитесь, что лицо целиком видно в кадре.'
+                : 'Could not measure face brightness. Keep your entire face in view.');
         }
     }
     
@@ -1046,7 +1047,9 @@ async function runLocalPrecheckAnalysis(videoElement, isCurrent, onFaceTime) {
         dbg('precheck', 'PrecheckAnalyzerReady:resolved', { hadPromise: paReady });
         state.runtime.localAnalyzer = new PrecheckAnalyzer({
             // Emotion/FACS use the same landmarks, not the optional SDK classifier.
-            outputFaceBlendshapes: resolveSignalProfile(state.runtime.invitationProtocolDefinition).id !== 'protocol_signals.v2',
+            outputFaceBlendshapes: atlasPilotMode(state.runtime.invitationProtocolDefinition) !== 'off'
+                || resolveSignalProfile(state.runtime.invitationProtocolDefinition).id !== 'protocol_signals.v2',
+            atlasDiagnostics: atlasPilotMode(state.runtime.invitationProtocolDefinition) !== 'off',
             onError: () => dbgErr('precheck', 'face:initialization-failed')
         });
         dbg('precheck', 'PrecheckAnalyzer:instance:created', {});

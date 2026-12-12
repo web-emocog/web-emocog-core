@@ -263,7 +263,9 @@ jobs:
           timeout 15s pactl set-default-sink wecog_ci
       - name: Run browser regression
         working-directory: apps/autotests
-        run: npm test -- --project=${{ matrix.browser }}
+        run: |
+          npm test -- --project=${{ matrix.browser }}
+          npx playwright test --config=playwright.atlas-pilot.config.ts --browser=${{ matrix.browser }}
       - name: Upload failure evidence
         if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

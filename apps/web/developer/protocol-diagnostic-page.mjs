@@ -1,4 +1,4 @@
-import { ProtocolDiagnostic } from './protocol-diagnostic.mjs?v=20261208-block-choice1';
+import { ProtocolDiagnostic } from './protocol-diagnostic.mjs?v=20261210-delivery-boundary1&atlas=1';
 import { PROTOCOL_PROFILE_ID, NEW_PROTOCOL_PROFILE_ID, resolveSignalProfile, MODEL_ASSETS, protocolCameraConstraints } from '../../participant-web/js/session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { expressionNames } from './emotion-comparison.mjs?v=20261112-emotion2';
 
@@ -130,6 +130,7 @@ export function mountProtocolDiagnostic(channel) {
     let previousEmotion = null;
     const emotionPoints = [];
     const runner = new ProtocolDiagnostic({ video, definition: definition(), emotionDiagnostics: channel === 'emotion',
+        requireFaceBlendshapes: channel === 'atlas',
         diagnosticUseLegacyPublications: channel === 'bpm', onStatus(value) {
         write('status', states[value] || value);
         const active = value !== 'stopped';

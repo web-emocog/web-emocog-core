@@ -7,7 +7,7 @@ export default defineConfig({
   testIgnore: ['**/vision-workers.spec.ts', '**/developer-native-models.spec.ts', '**/fps-diagnostics.spec.ts',
     '**/security-performance.spec.ts', '**/diagnostics-lifecycle.spec.ts', '**/issue139-face-visibility.spec.ts',
     '**/staff-http.spec.ts', '**/html-data-boundaries.spec.ts', '**/metric-corrections.spec.ts', '**/old-audit-*.spec.ts',
-    '**/api-contract.spec.ts', '**/resilience-live.spec.ts'],
+    '**/api-contract.spec.ts', '**/resilience-live.spec.ts', '**/atlas-session-pilot.spec.ts'],
   timeout: 30_000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,

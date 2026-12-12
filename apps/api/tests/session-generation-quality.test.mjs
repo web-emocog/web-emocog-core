@@ -28,7 +28,7 @@ test('inherited bad pose remains active without creating duplicate issues or cha
     const bad = { face: { detected: true }, pose: { isTilted: true } };
     assert.deepEqual(detector.update(bad, null, 5000), { raised: [], resolved: [] });
     assert.deepEqual(detector.update(bad, null, 9000), { raised: [], resolved: [] });
-    assert.equal(detector.rules.head_pose.holdMs, 750);
+    assert.equal(detector.rules.head_pose.holdMs, 2500);
     assert.equal(detector.active.has('unrelated_issue'), false);
     assert.deepEqual(detector.update(good, null, 9100).resolved, ['head_pose']);
 });
