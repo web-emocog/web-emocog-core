@@ -1,7 +1,12 @@
 import { validatePilotRecord, PILOT_POLICY } from './pilot-contract.mjs';
 // Separate from participant checkpoint and ingest. No media or arbitrary objects.
 export class AtlasPilotStore {
-  constructor(db) { this.db=db; }
+  constructor(db) {
+    this.db=db;
+    this.timing={attempts:0,completed:0,failed:0,bytesCommitted:0,serializationTotalMs:0,serializationMaxMs:0,
+      transactionTotalMs:0,transactionMaxMs:0};
+  }
+  timingSnapshot() { return {...this.timing}; }
   static open() {
     return new Promise((resolve,reject)=>{
       const request=indexedDB.open('wecog-atlas-pilot-v1',1);
@@ -31,7 +36,13 @@ export class AtlasPilotStore {
   append(records) {
     if (!Array.isArray(records)||!records.length||records.length>42||records.some(r=>!validatePilotRecord(r))
         ||records.some(r=>r.sessionId!==records[0].sessionId)) return Promise.reject(new Error('invalid_record'));
+    const serializationStart=performance.now();
     const bytes=new TextEncoder().encode(records.map(r=>JSON.stringify(r)+'\n').join('')).length;
+    const serializationMs=performance.now()-serializationStart;
+    this.timing.attempts++;
+    this.timing.serializationTotalMs+=serializationMs;
+    this.timing.serializationMaxMs=Math.max(this.timing.serializationMaxMs,serializationMs);
+    const transactionStart=performance.now();
     const sessionId=records[0].sessionId;
     return this.transaction(['records','usage'],'readwrite',(tx,done,fail)=>{
       const usage=tx.objectStore('usage'),req=usage.get('total');
@@ -44,6 +55,12 @@ export class AtlasPilotStore {
           usage.put(used+bytes,'session:'+sessionId);usage.put(total+bytes,'total');done(records.length);
         };
       };
+    }).then(result=>{this.timing.completed++;this.timing.bytesCommitted+=bytes;return result;},error=>{
+      this.timing.failed++;throw error;
+    }).finally(()=>{
+      const elapsed=performance.now()-transactionStart;
+      this.timing.transactionTotalMs+=elapsed;
+      this.timing.transactionMaxMs=Math.max(this.timing.transactionMaxMs,elapsed);
     });
   }
   async export(sessionId) {

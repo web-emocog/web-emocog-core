@@ -3,7 +3,7 @@ import { createAtlas, ALGORITHM_VERSION } from './engine.mjs';
 import { assessZones } from './regions.mjs';
 import { frameQuality } from './wecog-frame.mjs';
 import { createDirectionalTracker } from './directional.mjs';
-import { PILOT_CHANNELS, PILOT_POLICY, PILOT_SCHEMA, channelThreshold, captureContext, pipelineSummary } from './pilot-contract.mjs';
+import { PILOT_CHANNELS, PILOT_POLICY, PILOT_SCHEMA, channelThreshold, captureContext, pipelineSummary, shouldRecordSample } from './pilot-contract.mjs';
 import { AtlasPilotStore } from './pilot-store.mjs';
 import { MODEL_ASSETS } from '../../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 
@@ -11,6 +11,7 @@ export class AtlasPilotRun {
   constructor({catalog,store,sessionId,mode,inputMirrored,protocolHash,startMs,timeOrigin=performance.timeOrigin}) {
     this.store=store;this.mode=mode;this.startMs=startMs;this.lastSlot=-1;this.stopped=false;
     this.queue=[];this.pending=null;this.error=null;this.samples=0;this.totalMs=0;this.maxMs=0;
+    this.recordedSamples=0;this.omittedSamples=0;this.maxQueuedRecords=0;
     this.taskStart=null;this.lastTimestamp=startMs;
     this.identity={schema:PILOT_SCHEMA,sessionId,segmentId:crypto.randomUUID()};
     this.catalog={...catalog,channels:PILOT_CHANNELS.map(name=>catalog.channels.find(c=>c.name===name))};
@@ -29,6 +30,7 @@ export class AtlasPilotRun {
   enqueue(record) {
     if(this.error)return;
     this.queue.push(record);
+    this.maxQueuedRecords=Math.max(this.maxQueuedRecords,this.queue.length);
     if(this.queue.length>=PILOT_POLICY.chunkSamples){
       if(this.pending){this.error='storage_backpressure';this.queue=[];return;}
       this.flush();
@@ -69,8 +71,10 @@ export class AtlasPilotRun {
       return {channel:o.channel,absolute:o.absolute,baseline:o.baseline,mad,delta:o.delta,threshold,
         increase:flags.increase[100],decrease:flags.decrease[100],reasons:o.reasons};
     });
-    if(this.mode==='record')this.enqueue({...this.identity,type:'sample',timestampMs:t,phase,
-      context:captureContext(context),quality,channels});
+    if(this.mode==='record'&&shouldRecordSample(phase,context)) {
+      this.recordedSamples++;
+      this.enqueue({...this.identity,type:'sample',timestampMs:t,phase,context:captureContext(context),quality,channels});
+    } else this.omittedSamples++;
     this.samples++;
     const elapsed=performance.now()-start;this.totalMs+=elapsed;this.maxMs=Math.max(this.maxMs,elapsed);
   }
@@ -88,13 +92,23 @@ export class AtlasPilotRun {
     this.engine.freezeCalibration(now);
     await this.drain();return !this.error;
   }
-  async stop(reason,now=performance.now()) {
-    if(this.stopped)return this.pending;
+  stop(reason,now=performance.now()) {
+    this.stopPromise ??= this.finishStop(reason,now);
+    return this.stopPromise;
+  }
+  async finishStop(reason,now) {
     this.stopped=true;
     const end=Math.max(now,this.lastTimestamp),duration=this.taskStart===null?0:end-this.taskStart;
     const expected=Math.ceil(duration*PILOT_POLICY.targetHz/1000);
     let metrics=null;
     try { metrics=this.pipelineMetrics?.(); } catch { /* Optional telemetry cannot prevent teardown. */ }
+    // Include the final sample batch; diagnostic/end writes themselves are explicitly excluded.
+    await this.drain();
+    this.enqueue({...this.identity,type:'recording',scope:'neutral_and_cognitive_stimulus.v1',
+      timingScope:'before_recording_and_end',recordedSamples:this.recordedSamples,omittedSamples:this.omittedSamples,
+      maxQueuedRecords:this.maxQueuedRecords,storage:this.store.timingSnapshot?.()??{
+        attempts:0,completed:0,failed:0,bytesCommitted:0,serializationTotalMs:0,serializationMaxMs:0,
+        transactionTotalMs:0,transactionMaxMs:0}});
     this.enqueue({...this.identity,type:'end',timestampMs:end,reason:this.error||reason,samples:this.samples,
       meanComputeMs:this.samples?this.totalMs/this.samples:0,maxComputeMs:this.maxMs,pipeline:pipelineSummary(metrics),
       channelCoverage:PILOT_CHANNELS.map(channel=>{
@@ -157,6 +171,9 @@ export async function prepareAtlasPilot(pipeline,state,ownsStart) {
     await new Promise(resolve=>{
       const dialog=document.createElement('dialog');dialog.style.cssText='max-width:620px;padding:24px;color:#172222;background:white';
       dialog.setAttribute('aria-label',ru(lang)?'Подготовка атласа':'Atlas preparation');
+      const version=document.createElement('p');version.id='atlasPilotVersion';
+      version.textContent=(ru(lang)?'Версия атласа: ':'Atlas version: ')+PILOT_POLICY.version;
+      version.style.fontWeight='700';
       const text=document.createElement('p');text.textContent=ru(lang)?
         'Пилот атласа. Закройте только свой левый глаз. Сравните Left / Right и укажите, какой коэффициент увеличивается. Затем откройте глаза и начните 15 секунд спокойного нейтрального лица. Данные не отправляются на сервер.':
         'Atlas pilot. Close only your left eye. Compare Left / Right and select the increasing coefficient. Then open your eyes and start 15 seconds of relaxed neutral expression. Data is not sent to the server.';
@@ -204,7 +221,7 @@ export async function prepareAtlasPilot(pipeline,state,ownsStart) {
           else{busy=false;status.textContent=ru(lang)?'Не удалось сохранить базу. Продолжите без атласа.':'Baseline save failed. Continue without atlas.';}
         }else if(elapsed>30000){status.textContent=ru(lang)?'Недостаточно качественной нейтрали. Продолжите без атласа и проверьте условия.':'Insufficient usable neutral data. Continue without atlas and check conditions.';}
       },200);
-      dialog.append(text,values,select,start,status,skip);document.body.append(dialog);dialog.showModal();
+      dialog.append(version,text,values,select,start,status,skip);document.body.append(dialog);dialog.showModal();
     });
   }catch{
     pipeline.onAtlasFrame=null;

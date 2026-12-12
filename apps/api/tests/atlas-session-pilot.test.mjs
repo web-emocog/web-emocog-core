@@ -30,7 +30,7 @@ test('published opt-in is closed and defaults off',()=>{
 });
 test('fixed baseline, capture context, full precision, missingness and hold',async()=>{
   const {run,records}=fixture();await run.initialize();await neutral(run);
-  const context={phase:'running',blockId:'block-a',trialId:'trial-a',presentationId:'p1',stimulusId:'s1',attempt:1,landmarks:['forbidden']};
+  const context={phase:'cognitive_stimulus',blockId:'block-a',trialId:'trial-a',presentationId:'p1',stimulusId:'s1',attempt:1,landmarks:['forbidden']};
   run.observe(frame(14975,.9),true,context,15001,true); // old capture discarded, not task
   for(const t of [15000,15050,15100])run.observe(frame(t,.12),true,context,t,true);
   const bad=frame(15150);bad.blendShapes.sdkRaw.mouthSmileLeft=NaN;
@@ -51,9 +51,28 @@ test('fixed baseline, capture context, full precision, missingness and hold',asy
 test('compute mode keeps metadata only and a new segment requires new neutral',async()=>{
   const {run,records}=fixture('compute');await run.initialize();await neutral(run);
   run.observe(frame(15000),true,{},15000,true);await run.stop('test',15100);
-  assert.deepEqual(records.map(r=>r.type),['header','baseline','end']);
+  assert.deepEqual(records.map(r=>r.type),['header','baseline','recording','end']);
+  assert.equal(records.find(r=>r.type==='recording').recordedSamples,0);
   const second=fixture('compute').run;
   assert.notEqual(second.identity.segmentId,run.identity.segmentId);assert.equal(second.ready(15000),false);
+});
+test('record only neutral and captured stimulus context; retain failed QC and repeated trials',async()=>{
+  const {run,records}=fixture();await run.initialize();await neutral(run);
+  const context={phase:'cognitive_stimulus',blockId:'b',trialId:'t',presentationId:'p:1',stimulusId:'s',attempt:1};
+  for(const [i,phase] of ['calibration','validation','cognitive_instruction','final'].entries())
+    run.observe(frame(15000+i*50),true,{...context,phase},15000+i*50,true);
+  run.observe(frame(15200),true,context,15200,true);
+  run.observe(frame(15250),false,{...context,presentationId:'p:2',attempt:2},15250,true);
+  run.observe(frame(15300),true,{...context,presentationId:null},15300,true);
+  const stopping=run.stop('test',15350);assert.equal(run.stop('again',15400),stopping);await stopping;
+  const rows=records.filter(r=>r.type==='sample');
+  assert.equal(rows.filter(r=>r.phase==='neutral').length,300);
+  assert.deepEqual(rows.filter(r=>r.phase==='task').map(r=>r.context.attempt),[1,2]);
+  assert.ok(rows.at(-1).quality.length);assert.equal(rows.at(-1).channels[0].delta,null);
+  const diagnostic=records.find(r=>r.type==='recording');
+  assert.equal(diagnostic.recordedSamples,302);assert.equal(diagnostic.omittedSamples,5);
+  assert.equal(validatePilotRecord({...diagnostic,storage:{...diagnostic.storage,frames:[]}}),false);
+  const legacy={...records[0],policyVersion:'atlas-pilot-subset.v1'};assert.equal(validatePilotRecord(legacy),true);
 });
 test('slow storage bounds queue and reports backpressure without throwing into pipeline',async()=>{
   let release;

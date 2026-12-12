@@ -14,6 +14,9 @@
     },
     {
       "$ref": "#/$defs/end"
+    },
+    {
+      "$ref": "#/$defs/recording"
     }
   ],
   "$defs": {
@@ -87,7 +90,10 @@
           "maxLength": 160
         },
         "policyVersion": {
-          "const": "atlas-pilot-subset.v1"
+          "enum": [
+            "atlas-pilot-subset.v1",
+            "atlas-pilot-subset.v2"
+          ]
         },
         "inputMirrored": {
           "type": "boolean"
@@ -1040,6 +1046,106 @@
         "maxGapMs": {
           "type": "number",
           "minimum": 0
+        }
+      }
+    },
+    "recording": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sessionId",
+        "segmentId",
+        "type",
+        "scope",
+        "timingScope",
+        "recordedSamples",
+        "omittedSamples",
+        "maxQueuedRecords",
+        "storage"
+      ],
+      "properties": {
+        "schema": {
+          "const": "atlas_local.v1"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "const": "recording"
+        },
+        "scope": {
+          "const": "neutral_and_cognitive_stimulus.v1"
+        },
+        "timingScope": {
+          "const": "before_recording_and_end"
+        },
+        "recordedSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "omittedSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxQueuedRecords": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attempts",
+            "completed",
+            "failed",
+            "bytesCommitted",
+            "serializationTotalMs",
+            "serializationMaxMs",
+            "transactionTotalMs",
+            "transactionMaxMs"
+          ],
+          "properties": {
+            "attempts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bytesCommitted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "serializationTotalMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "serializationMaxMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "transactionTotalMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "transactionMaxMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
         }
       }
     }

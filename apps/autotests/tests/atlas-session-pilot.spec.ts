@@ -19,6 +19,7 @@ test('pilot UI uses one pipeline; IDB export survives reload and enforces limits
       {phase:'instruction',blockId:'block',trialId:null,presentationId:null,stimulusId:null,attempt:null}),50);
   });
   await expect(page.locator('dialog')).toBeVisible();
+  await expect(page.locator('#atlasPilotVersion')).toHaveText('Версия атласа: atlas-pilot-subset.v2');
   await page.setViewportSize({width:390,height:844});
   const bounds=await page.locator('dialog').boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(390);
@@ -42,6 +43,12 @@ test('pilot UI uses one pipeline; IDB export survives reload and enforces limits
     const store=await AtlasPilotStore.open();
     const exported=await store.export('browser-pilot');
     const rows=(await exported.blob.text()).trim().split('\n').map(JSON.parse);
+    const diagnostic=rows.find((r:any)=>r.type==='recording');
+    const storage=diagnostic.storage;
+    const timingOk=storage.completed>0&&storage.failed===0&&storage.attempts===storage.completed
+      &&storage.bytesCommitted>0&&storage.serializationTotalMs>=storage.serializationMaxMs
+      &&storage.transactionTotalMs>=storage.transactionMaxMs&&storage.transactionTotalMs>0;
+    const neutralOnly=rows.filter((r:any)=>r.type==='sample').every((r:any)=>r.phase==='neutral');
     const bad={...rows[0],imageData:[]};let rejected=false;
     try{await store.append([bad]);}catch{rejected=true;}
     // Simulate storage limit without filling disk. Transaction must commit no records.
@@ -53,7 +60,7 @@ test('pilot UI uses one pipeline; IDB export survives reload and enforces limits
     await store.transaction(['usage'],'readwrite',(tx:any)=>tx.objectStore('usage').put(0,'total'));
     return {valid:rows.every(validatePilotRecord),ended:rows.at(-1).type,baseline:rows.some((r:any)=>r.type==='baseline'),
       rejected,limited,sameSize:exported.records===after.records,removed:(await store.export('browser-pilot')).records,
-      incomplete:exported.incompleteSegments};
+      incomplete:exported.incompleteSegments,timingOk,neutralOnly};
   });
-  expect(result).toEqual({valid:true,ended:'end',baseline:true,rejected:true,limited:true,sameSize:true,removed:0,incomplete:0});
+  expect(result).toEqual({valid:true,ended:'end',baseline:true,rejected:true,limited:true,sameSize:true,removed:0,incomplete:0,timingOk:true,neutralOnly:true});
 });

@@ -5,7 +5,7 @@ export interface AtlasPilotSetting { version:'atlas_pilot.v1'; mode:'compute'|'r
 interface Identity { schema:'atlas_local.v1'; sessionId:string; segmentId:string }
 export interface AtlasPilotHeader extends Identity {
   type:'header'; mode:'compute'|'record'; timeOrigin:number; startMs:number; protocolHash:string;
-  modelHash:string; catalogVersion:string; algorithmVersion:string; policyVersion:'atlas-pilot-subset.v1';
+  modelHash:string; catalogVersion:string; algorithmVersion:string; policyVersion:'atlas-pilot-subset.v1'|'atlas-pilot-subset.v2';
   inputMirrored:boolean; neutralMs:15000; targetHz:20;
 }
 export interface AtlasPilotSample extends Identity {
@@ -26,4 +26,10 @@ export interface AtlasPilotEnd extends Identity {
   channelCoverage:Array<{channel:AtlasPilotChannel;valid:number;expected:number;coverage:number|null;maxGapMs:number}>;
 }
 /** A segment without end is incomplete; absence is never evidence of zero movement. */
-export type AtlasLocalRecord = AtlasPilotHeader | AtlasPilotSample | AtlasPilotBaseline | AtlasPilotEnd;
+export interface AtlasPilotRecording extends Identity {
+  type:'recording';scope:'neutral_and_cognitive_stimulus.v1';timingScope:'before_recording_and_end';
+  recordedSamples:number;omittedSamples:number;maxQueuedRecords:number;
+  storage:{attempts:number;completed:number;failed:number;bytesCommitted:number;
+    serializationTotalMs:number;serializationMaxMs:number;transactionTotalMs:number;transactionMaxMs:number};
+}
+export type AtlasLocalRecord = AtlasPilotHeader | AtlasPilotSample | AtlasPilotBaseline | AtlasPilotEnd | AtlasPilotRecording;

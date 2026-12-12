@@ -1,7 +1,7 @@
 export const PILOT_SCHEMA = 'atlas_local.v1';
 export const PILOT_CHANNELS = Object.freeze(['mouthSmileLeft','mouthSmileRight','mouthPressLeft','mouthPressRight',
   'browInnerUp','browOuterUpLeft','browOuterUpRight']);
-export const PILOT_POLICY = Object.freeze({version:'atlas-pilot-subset.v1', targetHz:20, neutralMs:15000,
+export const PILOT_POLICY = Object.freeze({version:'atlas-pilot-subset.v2', targetHz:20, neutralMs:15000,
   minNeutralSamples:25, maxNeutralGapMs:300, holdMs:100, exitRatio:0.7,
   maxSessionBytes:32*1024*1024, maxTotalBytes:128*1024*1024, chunkSamples:40});
 export function channelThreshold(channel, mad) {
@@ -42,7 +42,11 @@ export function validatePilotRecord(record) {
     header:{type:v=>v==='header',mode:v=>['compute','record'].includes(v),timeOrigin:nonnegative,
       startMs:nonnegative,protocolHash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
       modelHash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),catalogVersion:text,algorithmVersion:text,
-      policyVersion:v=>v===PILOT_POLICY.version,inputMirrored:bool,neutralMs:v=>v===15000,targetHz:v=>v===20},
+      policyVersion:v=>['atlas-pilot-subset.v1',PILOT_POLICY.version].includes(v),inputMirrored:bool,neutralMs:v=>v===15000,targetHz:v=>v===20},
+    recording:{type:v=>v==='recording',scope:v=>v==='neutral_and_cognitive_stimulus.v1',
+      timingScope:v=>v==='before_recording_and_end',recordedSamples:integer,omittedSamples:integer,maxQueuedRecords:integer,
+      storage:v=>exact(v,{attempts:integer,completed:integer,failed:integer,bytesCommitted:integer,
+        serializationTotalMs:nonnegative,serializationMaxMs:nonnegative,transactionTotalMs:nonnegative,transactionMaxMs:nonnegative})},
     sample:{type:v=>v==='sample',timestampMs:nonnegative,phase:v=>['neutral','task'].includes(v),
       context:v=>exact(v,contextShape),quality:list(text),channels:v=>uniqueChannels(v,channelShape)},
     baseline:{type:v=>v==='baseline',timestampMs:nonnegative,channels:v=>uniqueChannels(v,baseShape)},
@@ -53,6 +57,10 @@ export function validatePilotRecord(record) {
   if(record.type==='sample') return record.channels.every(o=>
     o.reasons.length===0 || (o.delta===null&&o.increase===null&&o.decrease===null));
   return true;
+}
+export function shouldRecordSample(phase,context) {
+  return phase==='neutral' || (phase==='task'&&context?.phase==='cognitive_stimulus'
+    && text(context.blockId)&&text(context.trialId)&&text(context.presentationId));
 }
 export function pipelineSummary(source) {
   const windows=source?.scheduling?.fiveSecondWindows;
