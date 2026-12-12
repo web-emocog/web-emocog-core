@@ -178,6 +178,16 @@ export async function prepareAtlasPilot(pipeline,state,ownsStart) {
         'Пилот атласа. Закройте только свой левый глаз. Сравните Left / Right и укажите, какой коэффициент увеличивается. Затем откройте глаза и начните 15 секунд спокойного нейтрального лица. Данные не отправляются на сервер.':
         'Atlas pilot. Close only your left eye. Compare Left / Right and select the increasing coefficient. Then open your eyes and start 15 seconds of relaxed neutral expression. Data is not sent to the server.';
       const values=document.createElement('p'),status=document.createElement('p');status.setAttribute('role','status');
+      // Reserve both readings before opening the centered dialog. The first
+      // camera update must not move the start button during a pointer click.
+      values.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-variant-numeric:tabular-nums';
+      const left=document.createElement('span'),right=document.createElement('span');
+      function showReadings(raw){
+        left.textContent='Left: '+(Number.isFinite(raw?.eyeBlinkLeft)?raw.eyeBlinkLeft.toFixed(4):'—');
+        right.textContent='Right: '+(Number.isFinite(raw?.eyeBlinkRight)?raw.eyeBlinkRight.toFixed(4):'—');
+      }
+      values.append(left,right);
+      showReadings(null);
       const select=document.createElement('select');
       select.setAttribute('aria-label',ru(lang)?'Коэффициент при закрытии своего левого глаза':'Coefficient when closing your left eye');
       for(const [value,label] of [['',ru(lang)?'Выберите сторону':'Select side'],['false','Left'],['true','Right']]){
@@ -209,8 +219,7 @@ export async function prepareAtlasPilot(pipeline,state,ownsStart) {
       };
       const timer=setInterval(async()=>{
         if(!ownsStart()){preparation?.();return;}
-        const raw=latest?.blendShapes?.sdkRaw;
-        values.textContent=`Left: ${Number.isFinite(raw?.eyeBlinkLeft)?raw.eyeBlinkLeft.toFixed(4):'—'} / Right: ${Number.isFinite(raw?.eyeBlinkRight)?raw.eyeBlinkRight.toFixed(4):'—'}`;
+        showReadings(latest?.blendShapes?.sdkRaw);
         if(!active||busy)return;
         if(active.error){status.textContent=ru(lang)?'Ошибка записи атласа. Продолжите без атласа.':'Atlas recording error. Continue without atlas.';return;}
         const elapsed=performance.now()-active.startMs;
