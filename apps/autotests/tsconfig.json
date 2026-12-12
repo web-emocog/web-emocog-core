@@ -4,6 +4,9 @@
     "module": "commonjs",
     "lib": ["ES2020", "DOM"],
     "moduleResolution": "node",
+    "paths": {
+      "/apps/*": ["../*"]
+    },
     "types": ["node", "@playwright/test"],
     "esModuleInterop": true,
     "skipLibCheck": true,
