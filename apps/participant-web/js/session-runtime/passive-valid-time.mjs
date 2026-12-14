@@ -7,6 +7,7 @@ const api = shared.default || globalThis.WecogPassiveValidTime;
 export const RECOVERABLE_VALID_TIME_CODES = new Set(['protocol_qc_fpsStable', 'protocol_qc_gazeValid',
     'protocol_qc_faceDetected', 'protocol_qc_lighting', 'face_missing', 'head_pose', 'face_occluded', 'low_light', 'low_fps']);
 const same = (a, b) => a.join('|') === b.join('|');
+const gazeExclusion = code => code === 'protocol_qc_gazeValid' || code === 'gaze_off_screen';
 
 export function validTimeFrameReasons({ frame, segmentation, gaze, metrics, definition, viewport, issues = [] }) {
     const flags = computeFrameFlags(frame, segmentation);
@@ -17,7 +18,10 @@ export function validTimeFrameReasons({ frame, segmentation, gaze, metrics, defi
     if (!segmentation?.faceVisibility || segmentation.isComplete !== true
         || segmentation.faceVisibility.isComplete !== true) reasons.push('face_visibility_unavailable');
     if (flags.occlusionDetected) reasons.push('face_occluded');
-    if (!qcGazeSignal(gaze, viewport)) reasons.push('protocol_qc_gazeValid');
+    // An off-screen prediction is available to QC, but is not viewing time.
+    const signal = qcGazeSignal(gaze, viewport);
+    if (!signal) reasons.push('protocol_qc_gazeValid');
+    else if (!signal.onScreen) reasons.push('gaze_off_screen');
     if (hasBadCaptureIllumination(frame?.illumination)) reasons.push('low_light');
     const rules = definition?.settings?.qualityControl?.rules || {};
     if (rules.lighting?.enabled && !flags.illuminationOk) reasons.push('protocol_qc_lighting');
@@ -34,7 +38,7 @@ export function validTimeFrameReasons({ frame, segmentation, gaze, metrics, defi
 // pauses, presentation boundaries, and missing landmarks.
 export function createPassiveViewingTracker(policy, runtime, pageRuntime) {
     return new PassiveValidTime({ ...policy, onBreak(_at, reasons) {
-        const independent = reasons?.length && reasons.every(code => code === 'protocol_qc_gazeValid'
+        const independent = reasons?.length && reasons.every(code => gazeExclusion(code)
             || (code === 'head_pose' && pageRuntime?.lastPrecheckResult?.face?.detected === true));
         if (!independent) runtime?.physiologyIntervals?.breakContinuity();
         pageRuntime?.gazeHistory?.accumulator?.breakContinuity?.();
@@ -140,7 +144,7 @@ export class PassiveValidTime {
         return !this.closed && !this.overflow && Number.isFinite(captureMs) && Number.isFinite(now)
             && captureMs >= this.startMs && now >= captureMs && now - captureMs <= 250
             && this.lastCaptureMs === captureMs && this.reasons.length === 1
-            && this.reasons[0] === 'protocol_qc_gazeValid';
+            && gazeExclusion(this.reasons[0]);
     }
     acceptedMs(now) {
         const end = this.advance(now);

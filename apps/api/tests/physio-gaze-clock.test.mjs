@@ -69,3 +69,38 @@ test('a change from gaze-only to another failure and a real observation gap both
   tracker.observe(150,[]);tracker.observe(450,[]);
   assert.equal(cuts,2);
 });
+
+test('off-screen is tracked but never credited as viewing or a reason to reset optical history', () => {
+  const input = {
+    frame: { face: { detected: true }, pose: { status: 'stable', yaw: 0, pitch: 0, roll: 0 },
+      illumination: { status: 'optimal' } },
+    segmentation: { isComplete: true, faceVisibility: { isComplete: true } },
+    viewport: { width: 1000, height: 500 }
+  };
+  const gaze = { valid: true, correctedX: 200, correctedY: 310, onScreen: true };
+  const reasons = changes => validTimeFrameReasons({ ...input, gaze: { ...gaze, ...changes } });
+  assert.deepEqual(reasons({}), []);
+  assert.deepEqual(reasons({ valid: false }), ['protocol_qc_gazeValid']);
+  const outside = reasons({ correctedX: 1060, onScreen: false, displayX: 900 });
+  assert.deepEqual(outside, ['gaze_off_screen']);
+  for (const change of [{ onScreen: false }, { correctedX: -1 }, { correctedY: 501 }]) {
+    assert.deepEqual(reasons(change), outside);
+  }
+  let opticalBreaks = 0, visualBreaks = 0;
+  const tracker = createPassiveViewingTracker({ startMs: 0, targetMs: 5000 },
+    { physiologyIntervals: { breakContinuity() { opticalBreaks++; } } },
+    { gazeHistory: { accumulator: { breakContinuity() { visualBreaks++; } } } });
+  const stored = [];
+  for (let t = 0; t <= 7000; t += 50) {
+    tracker.deferGaze(t, sample => stored.push(sample), t);
+    tracker.observe(t, t < 2000 ? outside : []);
+    if (t === 1000) assert.equal(tracker.canAcquireWithoutGaze(t, t), true);
+    if (t === 2000) assert.equal(tracker.acceptedMs(t), 0);
+  }
+  const result = tracker.snapshot(7000, true);
+  assert.equal(result.acceptedMs, 5000);
+  assert.deepEqual(result.excludedSegments, [{ startMs: 0, endMs: 2000, reasons: outside }]);
+  assert.equal(stored[0], 2000);
+  assert.equal(visualBreaks, 1);
+  assert.equal(opticalBreaks, 0);
+});

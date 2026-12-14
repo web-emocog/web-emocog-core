@@ -83,6 +83,7 @@ let cognitiveLoopLastVideoTime = -1;
 let cognitiveSegmenterThrottleCounter = 0;
 let cognitiveSegmenterInFlight = false;
 let cognitiveLastSegmenterResult = null;
+let cognitiveSegmentCapturedAt = -Infinity;
 let cognitiveTaskOptions = {
     autoFinishSession: true,
     onComplete: null
@@ -1267,7 +1268,8 @@ async function runCognitiveAnalysisTick(generation) {
             window.handleGazeUpdate?.(prediction,comparison);
         }
 
-        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
+        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now(),
+            cognitiveLastSegmenterResult, performance.now() - cognitiveSegmentCapturedAt);
         if (eyeSignal && window.handleEyeSignalUpdate) {
             window.handleEyeSignalUpdate(eyeSignal);
         }
@@ -1277,9 +1279,12 @@ async function runCognitiveAnalysisTick(generation) {
             cognitiveSegmenterThrottleCounter = 0;
             if (!cognitiveSegmenterInFlight && state.runtime.faceSegmenter && precheckResult && precheckResult.landmarks) {
                 cognitiveSegmenterInFlight = true;
+                const capturedAt = performance.now();
                 state.runtime.faceSegmenter.segmentFrame(cognitiveVideo, precheckResult.landmarks)
                     .then((segmenterResult) => {
-                        if (activeCognitiveAnalysis(generation)) cognitiveLastSegmenterResult = segmenterResult;
+                        if (!activeCognitiveAnalysis(generation)) return;
+                        cognitiveLastSegmenterResult = segmenterResult;
+                        cognitiveSegmentCapturedAt = capturedAt;
                     })
                     .catch(() => {
                         if (activeCognitiveAnalysis(generation)) dbgErr('task', 'segmentation:failed');
@@ -1335,6 +1340,7 @@ function startCognitiveAnalysisLoop() {
     cognitiveLoopLastVideoTime = -1;
     cognitiveSegmenterThrottleCounter = 0;
     cognitiveLastSegmenterResult = null;
+    cognitiveSegmentCapturedAt = -Infinity;
 
     state.runtime._cognitiveLoopActive = true;
     scheduleCognitiveAnalysisTick(0);

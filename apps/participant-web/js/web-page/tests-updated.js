@@ -1784,6 +1784,7 @@ export function startTrackingTest(options = {}) {
     let segmenterThrottleCounter = 0;
     let segmenterInFlight = false;
     let lastSegmenterResult = null;
+    let segmentCapturedAt = -Infinity;
     let trackingLoopLastVideoTime = -1;
     
     function stopTrackingAnalysisLoop() {
@@ -1837,7 +1838,8 @@ export function startTrackingTest(options = {}) {
             }
 
             // 3b) Eye-signal sample (EAR / pupil proxy) для attention-метрик
-            const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
+            const eyeSignal = extractEyeSignalSample(precheckResult, Date.now(),
+                lastSegmenterResult, performance.now() - segmentCapturedAt);
             if (eyeSignal && window.handleEyeSignalUpdate) {
                 window.handleEyeSignalUpdate(eyeSignal);
             }
@@ -1848,9 +1850,11 @@ export function startTrackingTest(options = {}) {
                 segmenterThrottleCounter = 0;
                 if (!segmenterInFlight && state.runtime.faceSegmenter && precheckResult && precheckResult.landmarks) {
                     segmenterInFlight = true;
+                    const capturedAt = performance.now();
                     state.runtime.faceSegmenter.segmentFrame(video, precheckResult.landmarks)
                         .then((segmenterResult) => {
                             lastSegmenterResult = segmenterResult;
+                            segmentCapturedAt = capturedAt;
                         })
                         .catch(() => {
                             dbgErr('tracking', 'segmentation:failed');

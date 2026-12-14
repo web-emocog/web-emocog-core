@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cameraPose, alignmentWindow, acceptReference, referenceFor, aligns } from '../../participant-web/js/gaze-tracker/head-alignment.mjs';
 import { inspectProtocolPreflight } from '../../shared/protocol-preflight.mjs';
 import { extractEyeSignalSample } from '../../participant-web/js/web-page/eye-signal.js';
+import { buildAttentionMetrics, liveBlinkSnapshot } from '../../participant-web/js/gaze-tracker/attention-metrics.js';
 import { archiveGazePrefix, localSessionBlob, observeLabRelease } from '../../participant-web/js/session-runtime/local-gaze-export.mjs';
 import { releaseAnchors } from '../../../scripts/reference-data/eyelid-timing.mjs';
 import { ContinuousBpmCollector } from '../../participant-web/js/session-runtime/continuous-bpm.js';
@@ -95,6 +96,44 @@ test('a detector placeholder is not an eyelid closure',()=>{
     assert.equal(sample.earAvg,null);
     assert.equal(sample.t,9999);
     assert.equal(sample.frameTimestamp,123);
+});
+
+test('only a covered eye loses its signal; the remaining eye cannot stand in for a pair', () => {
+    const f = { ...frame(123), eyes: { left: { ear: .1 }, right: { ear: .3 }, bothOpen: true } };
+    const sample = mask => extractEyeSignalSample(f, 9999, mask);
+    const left = sample({ faceVisibility: { regions: { leftEye: { reason: 'hand_occlusion' } } } });
+    assert.equal(left.leftEAR, null);
+    assert.equal(left.rightEAR, .3);
+    assert.equal(left.bothOpen, false);
+    assert.equal(left.earAvg, null);
+    const right = sample({ issues: ['right_eye_hand_occluded'] });
+    assert.equal(right.rightEAR, null);
+    assert.equal(right.leftEAR, .1);
+    assert.equal(right.earAvg, null);
+    assert.equal(f.eyes.left.ear, .1);
+    const mask = { issues: ['left_eye_hand_occluded'] };
+    for (const age of [-1, 1001, NaN]) {
+        assert.deepEqual(extractEyeSignalSample(f, 9999, mask, age), sample(null));
+    }
+});
+
+test('regional hand evidence interrupts blink detection without suppressing real gaze-independent blinks', () => {
+    const series = issues => Array.from({ length: 81 }, (_, i) => {
+        const t = i * 50, low = t >= 1200 && t < 1400 || t >= 3000 && t < 3200;
+        const ear = low ? .08 : .3;
+        const input = { timestamp: t, face: { detected: true }, eyes: { left: { ear }, right: { ear }, bothOpen: !low } };
+        // A single obscured frame in the first closure must be a gap, not a dropped row.
+        return extractEyeSignalSample(input, t, t === 1300 ? { isComplete: false, faceVisibility: { issues } } : null);
+    });
+    const count = eyeSignals => buildAttentionMetrics({ eyeSignals }).global.blinkDynamics;
+    const covered = series(['left_eye_hand_occluded', 'right_eye_hand_occluded']);
+    assert.equal(covered[26].t, 1300);
+    assert.equal(covered[26].earAvg, null);
+    assert.equal(count(covered).blinkCount, 1);
+    assert.equal(count(covered).bilateralBlinkCount, 1);
+    assert.equal(liveBlinkSnapshot(covered, 4000).bilateralBlinkCount, 1);
+    assert.equal(count(series(['hand_on_face', 'left_cheek_hand_occluded'])).bilateralBlinkCount, 2);
+    assert.equal(count(series(['left_eye_hand_occluded'])).bilateralBlinkCount, 1);
 });
 
 test('guide config validated on publication; only passive images may be replaced',()=>{

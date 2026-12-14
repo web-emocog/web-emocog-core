@@ -67,6 +67,20 @@ test('5/10s minima improve mocked recovery without dropping any other module fra
     assert.equal(after.peak, 1); assert.equal(after.timersRemaining, 0);
 });
 
+test('the pipeline uses regional eye masks without losing the frame or waiting for the segmenter', async () => {
+    const result = await frameCoverage(source, { durationMs: 3000, segmentationAt: t => ({
+        isComplete: t >= 1500,
+        faceVisibility: { issues: t < 1500 ? ['left_eye_hand_occluded'] : [] }
+    }) });
+    const rows = result.rows.eyes;
+    assert.equal(rows.length, result.delivered);
+    assert.equal(rows[0].leftEAR, .3);
+    assert.ok(rows.some(row => row.leftEAR === null && row.earAvg === null));
+    assert.ok(rows.every(row => row.rightEAR === .3));
+    assert.equal(rows.at(-1).leftEAR, .3);
+    assert.equal(result.peak, 1);
+});
+
 test('a throwing gaze model raises a technical issue but cannot consume eyelid or optical frames',async()=>{
     const fault = source.replace('predictParticipantFrame(this.state.runtime,frame,getContentViewport(),{blocked,validating})',
         '(() => { throw Error("synthetic model failure"); })()');

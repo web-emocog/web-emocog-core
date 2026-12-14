@@ -1,3 +1,5 @@
+import { FRAME_SCHEDULE } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
+
 const LEFT_EYE_OUTER = 362;
 const LEFT_EYE_INNER = 263;
 const RIGHT_EYE_OUTER = 33;
@@ -27,7 +29,15 @@ function getEyeWidth(landmarks, idxA, idxB) {
     return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-export function extractEyeSignalSample(precheckResult, fallbackTimestamp = Date.now()) {
+// A global hand flag or an incomplete face mask does not identify a covered eye.
+function eyeCovered(segmentation, region, issue) {
+    const visibility = segmentation?.faceVisibility;
+    return visibility?.regions?.[region]?.reason === 'hand_occlusion'
+        || (Array.isArray(visibility?.issues) && visibility.issues.includes(issue))
+        || (Array.isArray(segmentation?.issues) && segmentation.issues.includes(issue));
+}
+
+export function extractEyeSignalSample(precheckResult, fallbackTimestamp = Date.now(), segmentation = null, segmentAgeMs = 0) {
     if (!precheckResult) return null;
     // A lost face can have zero-valued placeholder EARs. Keep the clock, not a false closure.
     if (precheckResult.face?.detected === false || precheckResult.error || precheckResult.errorMessage) {
@@ -38,9 +48,18 @@ export function extractEyeSignalSample(precheckResult, fallbackTimestamp = Date.
     const eyes = precheckResult.eyes || {};
     const landmarks = Array.isArray(precheckResult.landmarks) ? precheckResult.landmarks : null;
 
-    const leftEAR = finiteOrNull(eyes?.left?.ear);
-    const rightEAR = finiteOrNull(eyes?.right?.ear);
-    const earAvg = finiteMean([leftEAR, rightEAR]);
+    // The continuous pipeline already supplies only fresh masks. Standalone loops
+    // pass the age from capture, not from completion of the async segmenter.
+    const mask = segmentAgeMs >= 0 && segmentAgeMs <= FRAME_SCHEDULE.segmentMaxAgeMs
+        && !segmentation?.error ? segmentation : null;
+    const leftCovered = eyeCovered(mask, 'leftEye', 'left_eye_hand_occluded');
+    const rightCovered = eyeCovered(mask, 'rightEye', 'right_eye_hand_occluded');
+    const leftEAR = leftCovered ? null : finiteOrNull(eyes?.left?.ear);
+    const rightEAR = rightCovered ? null : finiteOrNull(eyes?.right?.ear);
+    // Switching from a pair to one eye can itself resemble a closure. Keep
+    // the visible eye's independent channel and interrupt the combined one.
+    const covered = leftCovered || rightCovered;
+    const earAvg = covered ? null : finiteMean([leftEAR, rightEAR]);
 
     const leftIrisRadius = finiteOrNull(eyes?.left?.iris?.radius);
     const rightIrisRadius = finiteOrNull(eyes?.right?.iris?.radius);
@@ -67,7 +86,7 @@ export function extractEyeSignalSample(precheckResult, fallbackTimestamp = Date.
         pupilProxy
     ].some(Number.isFinite);
 
-    if (!hasAnySignal && typeof eyes?.bothOpen !== 'boolean') {
+    if (!covered && !hasAnySignal && typeof eyes?.bothOpen !== 'boolean') {
         return null;
     }
 
@@ -81,7 +100,7 @@ export function extractEyeSignalSample(precheckResult, fallbackTimestamp = Date.
         leftEAR,
         rightEAR,
         earAvg,
-        bothOpen: eyes?.bothOpen === true,
+        bothOpen: !covered && eyes?.bothOpen === true,
         leftIrisRadius,
         rightIrisRadius,
         leftEyeWidth,

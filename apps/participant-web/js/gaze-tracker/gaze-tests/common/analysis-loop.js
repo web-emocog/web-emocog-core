@@ -89,7 +89,8 @@ async function runTick(run) {
             window.handleGazeUpdate?.(prediction,comparison);
         }
 
-        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
+        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now(),
+            run.lastSegmenterResult, performance.now() - run.segmentCapturedAt);
         if (eyeSignal && window.handleEyeSignalUpdate) {
             window.handleEyeSignalUpdate(eyeSignal);
         }
@@ -99,9 +100,12 @@ async function runTick(run) {
             run.segmenterThrottle = 0;
             if (!run.segmenterInFlight && state.runtime.faceSegmenter && precheckResult?.landmarks) {
                 run.segmenterInFlight = true;
+                const capturedAt = performance.now();
                 state.runtime.faceSegmenter.segmentFrame(run.video, precheckResult.landmarks)
                     .then(result => {
-                        if (canRun(run)) run.lastSegmenterResult = result;
+                        if (!canRun(run)) return;
+                        run.lastSegmenterResult = result;
+                        run.segmentCapturedAt = capturedAt;
                     })
                     .catch(error => {
                         if (canRun(run)) console.warn('[GazeTests] Ошибка сегментации:', error);
@@ -142,6 +146,7 @@ export function startGazeTestsAnalysisLoop() {
         lastVideoTime: -1,
         segmenterThrottle: 0,
         segmenterInFlight: false,
+        segmentCapturedAt: -Infinity,
         lastSegmenterResult: null
     };
 

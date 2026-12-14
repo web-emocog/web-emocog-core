@@ -308,7 +308,8 @@ export class SessionFramePipeline {
 
             const validating=['calibration','validation'].includes(context.phase);
             const blocked=!validating&&this.controller.requiresGazeCalibration?.()===true;
-            const eyeSignal = extractEyeSignalSample(frame, frame.wallTimestamp ?? Date.now());
+            const segmentation = this._currentSegmentation();
+            const eyeSignal = extractEyeSignalSample(frame, frame.wallTimestamp ?? Date.now(), segmentation);
             // Preserve a missing capture as a break, not an interpolated lid closure.
             window.handleEyeSignalUpdate?.(eyeSignal ?? { t: frame.wallTimestamp ?? Date.now(), frameTimestamp: frame.timestamp });
             let gaze = null, comparison = null, gazeFailed = false;
@@ -326,7 +327,6 @@ export class SessionFramePipeline {
             const multimodalSample = this.controller.captureMultimodalFrame({ frame, gaze });
             const multimodalDone = performance.now();
 
-            const segmentation = this._currentSegmentation();
             if (!segmentation) this.diagnostics.segmentationUnavailableFrames = (this.diagnostics.segmentationUnavailableFrames || 0) + 1;
             let metrics = null;
             if (this.state.runtime.qcMetrics?.isRunning?.()) {
