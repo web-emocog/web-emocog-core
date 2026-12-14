@@ -7,24 +7,24 @@ import {
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
-import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261210-delivery-boundary1';
-import { stopPreCheck } from './precheck-updated.js?v=20261210-delivery-boundary1';
+import { updateFinalStepWithQC, nextStep } from './ui-updated.js?v=20261214-return3';
+import { stopPreCheck } from './precheck-updated.js?v=20261214-return3';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { startCameraFpsMonitor, stopCameraFpsMonitor, getAverageCameraFps } from './camera.js?v=20261104-4';
-import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261210-delivery-boundary1';
+import { loadAndStartCognitiveTask } from './experimental_task-updated.js?v=20261214-return3';
 import {
     deriveInvitationHubMetrics,
     definitionForCognitiveRunner,
     getInvitationSessionPlan
 } from './protocol-invite-utils.js?v=20260915-1';
-import { buildSessionHeatmaps, attachMovementSummary } from '../session-runtime/gaze-history.mjs?v=20261204-capacity1';
-import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
+import { buildSessionHeatmaps, attachMovementSummary } from '../session-runtime/gaze-history.mjs?v=20261214-return3';
+import { buildAttentionMetrics } from '../gaze-tracker/attention-metrics.js?v=20261214-return3';
 import {
     runProtocolTestSequence,
     startTestHub,
     stopHubEmotionPreview
-} from '../gaze-tracker/gaze-tests/index.js?v=20261210-delivery-boundary1';
-import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261210-delivery-boundary1';
+} from '../gaze-tracker/gaze-tests/index.js?v=20261214-return3';
+import { stopGazeTestsAnalysisLoop } from '../gaze-tracker/gaze-tests/common/analysis-loop.js?v=20261214-return3';
 import { DEFAULT_THRESHOLDS } from '../qc-metrics/constants.js';
 import { CALIBRATION_CAPTURE_VERSION, CALIBRATION_CLICKS, CALIBRATION_POSITIONS,
     BLOCK_CALIBRATION_CLICKS, BLOCK_CALIBRATION_POSITIONS, CORRECTION_POSITIONS, BENCHMARK_POSITIONS,
@@ -36,15 +36,16 @@ import { createGazeComparison } from '../gaze-tracker/gaze-session-comparison.mj
 import { calculateValidationMetrics as sharedValidationMetrics,
     fitValidationCorrection, assessCorrectionBenchmark, validationMeetsTargetLimits } from '../gaze-tracker/validation-metrics.mjs?v=20261204-capacity1';
 import { createValidationSamplingWindow, validationTargetCoverage } from '../gaze-tracker/validation-sampling.mjs?v=20261204-capacity1';
-import { extractEyeSignalSample } from './eye-signal.js';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
-import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
-import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { cameraPose, medianPose, acceptReference, referenceFor } from '../gaze-tracker/head-alignment.mjs?v=20261214-return3';
+import { extractEyeSignalSample } from './eye-signal.js?v=20261214-return3';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261214-return3';
+import { hide as hideQcOverlay, resetFaceLostTimer } from '../qc-pause-overlay-new.js?v=20261214-return3';
+import { setAutoPauseStimulus, getConfig as getQcPauseConfig } from '../qc-pause-overlay-new.js?v=20261214-return3';
 import { getEmotionSample, appendEmotionSample, resetEmotionWiringState } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261210-delivery-boundary1';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261214-return3';
 import { fitHeartRateCandidateBudget } from '../session-runtime/long-session-build-limits.mjs?v=20261204-capacity1';
-import { recordedConsentReceipt, sendSessionFeature } from '../session-runtime/ingest-transport.mjs?v=20261204-capacity1';
-import { ingestValidationDiagnostics } from '../session-runtime/ingest-validation.mjs?v=20261204-capacity1';
+import { recordedConsentReceipt, sendSessionFeature } from '../session-runtime/ingest-transport.mjs?v=20261214-return3';
+import { ingestValidationDiagnostics } from '../session-runtime/ingest-validation.mjs?v=20261214-return3';
 import { persistenceErrorCode, persistenceMessage } from '../session-runtime/persistence-ui.mjs?v=20261204-capacity1';
 import {
     getContentViewport,
@@ -54,12 +55,13 @@ import {
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261210-delivery-boundary1';
+} from '../session-runtime/index.js?v=20261214-return3';
 import {
     setHeadPoseGuideMode,
+    useCalibrationPose,
     setCalibrationGuideTarget,
     showCalibrationHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261214-return3';
 
 function participantMessage(key, replacements = {}) {
     const pack = translations[state.currentLang] || translations.en;
@@ -492,7 +494,7 @@ function settleCalibrationChallenger(recovery, winner) {
     state.runtime.currentGazePrediction=null;
 }
 
-export function runBoundaryRecalibration({ scheduledBlockId = null } = {}) {
+export function runBoundaryRecalibration({ scheduledBlockId = null, fullCheck = false } = {}) {
     if (state.runtime.calibrationRecoveryContinuation) return state.runtime.calibrationRecoveryContinuation.promise;
     const runtime = getSessionRuntime();
     if (runtime?.machine?.currentBlock?.stage === 'trial') return Promise.reject(new Error('calibration_requires_trial_boundary'));
@@ -505,7 +507,7 @@ export function runBoundaryRecalibration({ scheduledBlockId = null } = {}) {
     };
     let resolve, reject;
     const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
-    state.runtime.calibrationRecoveryContinuation = { promise, resolve, reject, phase, restoreLayout, scheduledBlockId };
+    state.runtime.calibrationRecoveryContinuation = { promise, resolve, reject, phase, restoreLayout, scheduledBlockId, fullCheck };
     void startCalibration(scheduledBlockId ? { scheduled: true }
         : { targetedPositions: [{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 80 }] })
         .then(() => {
@@ -566,6 +568,7 @@ async function prepareCalibration(options) {
     if (state.flags.isPrecheckRunning) stopPreCheck();
     await state.runtime.localAnalyzer?.pendingFrame?.catch(() => {});
     if (state.runtime.participantPageExited || generation !== calibrationGeneration) return;
+    clearTaskContext();
     setSessionPhase('calibration', { source: 'startCalibration' });
     const plannedEvent = scheduledBlockId ? { blockId: scheduledBlockId, reason: 'scheduled_block_calibration' } : {};
     recordSessionEvent(targeted || scheduled ? 'calibration_targeted_start' : 'calibration_start', {
@@ -573,13 +576,11 @@ async function prepareCalibration(options) {
         ...plannedEvent,
         repairAttempt: Number(options.repairAttempt) || 0
     });
-    clearTaskContext();
-    
-    // Сохраняем данные pre-check (сохраняем pass_fail / fail_reason из Фазы 1.1)
-    state.sessionData.precheck = {
-        ...(state.sessionData.precheck || {}),
-        ...(state.runtime.precheckData || {}),
-        timestamp: Date.now(),
+    // A boundary calibration is not another camera check. Keep its original clock and geometry.
+    if (!state.runtime.calibrationRecoveryContinuation && !targeted && !scheduled) state.sessionData.precheck = {
+        ...state.runtime.precheckData,
+        ...state.sessionData.precheck,
+        timestamp: state.sessionData.precheck?.timestamp ?? Date.now(),
         videoResolution: {
             width: document.getElementById('precheckVideo')?.videoWidth,
             height: document.getElementById('precheckVideo')?.videoHeight
@@ -699,6 +700,8 @@ async function prepareCalibration(options) {
     calibScreen.getBoundingClientRect();
     const contentViewport = calibrationGeometry();
     const ownerTracker = state.runtime.gazeTracker;
+    const clickPoses = [];
+    state.runtime.pendingHeadReference = { tracker: ownerTracker, clickPoses };
     const ownsCalibration = () => !state.runtime.participantPageExited && state.runtime.gazeTracker === ownerTracker
         && generation === calibrationGeneration && state.runtime.currentPhase === 'calibration'
         && calibScreen.classList.contains('active');
@@ -851,9 +854,13 @@ async function prepareCalibration(options) {
                 const screenY = target.y;
                 const failedClicksForPoint = pointFailureCounts[i] || 0;
                 const policy = calibrationCapturePolicy(currentPos);
+                const observed = new WeakMap();
                 const capture = await collectCalibrationClick({
                     policy, getFrame: () => state.runtime.lastPrecheckResult, isActive: captureIsActive,
-                    onLandmarkCopy:gazeModels?(frame,copy)=>gazeModels.capture(frame,copy):null,
+                    onLandmarkCopy(frame, copy) {
+                        observed.set(copy, cameraPose(frame));
+                        gazeModels?.capture(frame, copy);
+                    },
                 });
                 if (capture.summary.cancelled || !captureIsActive()) {
                     capture.frames.length = 0;
@@ -863,7 +870,11 @@ async function prepareCalibration(options) {
                 const accepted = capture.summary.accepted && ownerTracker.addAveragedCalibrationPoint(
                     capture.frames, screenX, screenY, { minFrames: policy.minFrames }
                 );
-                if(accepted)gazeModels?.click(capture.frames,screenX,screenY,policy.minFrames);
+                if (accepted) {
+                    const pose = medianPose(capture.frames.map(copy => observed.get(copy)).filter(Boolean));
+                    if (pose) clickPoses.push(pose);
+                    gazeModels?.click(capture.frames,screenX,screenY,policy.minFrames);
+                }
                 capture.frames.length = 0;
                 recordSessionEvent('calibration_click_sampled', {
                     captureVersion: CALIBRATION_CAPTURE_VERSION, pointIndex: i,
@@ -989,7 +1000,15 @@ export function startGazeValidation() {
     // 9 точек валидации (сетка 3×3, другие позиции чем калибровка)
     // v2.2.0: расширено с 5 до 9 точек, позиции 15%/50%/85% — 
     // ближе к краям для оценки угловой точности, но не совпадают с калибровочными
-    const correctionPositions = CORRECTION_POSITIONS;
+    const challenge = state.runtime.calibrationRecoveryContinuation;
+    const previous = challenge?.previousCalibration;
+    const geometry = calibrationGeometry();
+    const canCompare = previous && Object.keys(geometry).every(key=>previous.geometry[key]===geometry[key]);
+    // Compare the new nine-click fit directly against the incumbent. Keep every
+    // holdout target, sampling rule and rejection threshold. A retry gets the full fit.
+    const quickCheck = !!(challenge?.scheduledBlockId && canCompare && !challenge.fullCheck && !challenge.quickCheckTried);
+    if (quickCheck) challenge.quickCheckTried = true;
+    const correctionPositions = quickCheck ? [] : CORRECTION_POSITIONS;
     // Independent targets are never used to fit the correction.
     const benchmarkPositions = BENCHMARK_POSITIONS;
     recordSessionEvent('validation_start', {
@@ -1003,10 +1022,6 @@ export function startGazeValidation() {
     });
     
     const validationViewport = getContentViewport();
-    const geometry = calibrationGeometry();
-    const challenge = state.runtime.calibrationRecoveryContinuation;
-    const previous = challenge?.previousCalibration;
-    const canCompare = previous && Object.keys(geometry).every(key=>previous.geometry[key]===geometry[key]);
     let previousPoint = null, previousPrediction = null;
     const previousPoints = [];
     const observePrevious = (frame,viewport) => {
@@ -1024,8 +1039,8 @@ export function startGazeValidation() {
     const screenH = validationViewport.height;
     
     let currentPoint = 0;
-    let validationStage = 'correction';
-    let activePositions = correctionPositions;
+    let validationStage = quickCheck ? 'benchmark' : 'correction';
+    let activePositions = quickCheck ? benchmarkPositions : correctionPositions;
     let postCalibrationCorrection = {
         fitted: false,
         applied: false
@@ -1513,6 +1528,13 @@ export function startGazeValidation() {
             correctionStageResult=null;
             currentSamples=[];
         }
+        // A scheduled challenger may lose to the previous model. Keep its original pose then.
+        const pendingPose = state.runtime.pendingHeadReference;
+        if (state.sessionData.gazeValidation.passed && pendingPose?.tracker === state.runtime.gazeTracker) {
+            acceptReference(pendingPose.tracker, pendingPose.clickPoses);
+        }
+        if (state.sessionData.gazeValidation.passed) useCalibrationPose(referenceFor(state.runtime.gazeTracker));
+        delete state.runtime.pendingHeadReference;
         if(comparisonSummary)state.runtime.gazeComparison?.calibration(comparisonSummary);
         state.runtime.acceptedGazeGeometry=state.sessionData.gazeValidation.passed?geometry:null;
         const qcValidationSamples=flattenValidationSamples(selectedPoints);

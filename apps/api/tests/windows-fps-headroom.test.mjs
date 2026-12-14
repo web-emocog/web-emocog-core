@@ -4,6 +4,7 @@ import { FrameLatency, FRAME_HEADROOM, assessFrameHeadroom } from '../../partici
 import policy from '../security/payload-policy.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import protocolQuality from '../../shared/protocol-quality.js';
 
 test('headroom reserves time below both the 40 ms QC ceiling and camera cadence', () => {
     assert.deepEqual(FRAME_HEADROOM, { meanMs: 25, p95Ms: 30, p99Ms: 33, minSamples: 60 });
@@ -66,6 +67,34 @@ test('a high delivered FPS alone cannot satisfy the latency headroom or long-run
     assert.equal(long.fullWindows, 600); assert.equal(long.longestBelow25RunMs, 0);
     assert.throws(() => fpsWindows([], 620_000), /invalid_performance_clock/);
     assert.throws(() => fpsWindows(Array(60_001).fill(0), 1000), /invalid_performance_clock/);
+});
+
+test('precheck compares the measured camera rate before rounding, keeping the legacy FPS field', () => {
+    const source = fs.readFileSync(new URL('../../participant-web/js/web-page/precheck-updated.js', import.meta.url), 'utf8');
+    const definition = { settings: { qualityControl: { schemaVersion: 'protocol_quality.v1',
+        rules: { fpsStable: { enabled: true, threshold: 25, hardStop: true } } } } };
+    const tech = {}, hint = { textContent: '', style: {} };
+    const context = vm.createContext({ FrameLatency, assessFrameHeadroom, WecogProtocolQuality: protocolQuality,
+        precheckAnalysisRun: null, document: { querySelector: () => ({}), getElementById: () => hint },
+        state: { currentLang: 'en', sessionData: { tech }, runtime: { invitationProtocolDefinition: definition } } });
+    vm.runInContext(source.slice(source.indexOf('function renderCameraCadence('),
+        source.indexOf('\nexport function startPreCheck')), context);
+    function sample(frames, duration = 2, method = 'video-frame-callback') {
+        tech.cameraFPS = Math.round(frames / duration);
+        tech.cameraFPSDetails = { fps: tech.cameraFPS, frames, duration, method };
+        return context.renderCameraCadence(tech.cameraFPS);
+    }
+    assert.equal(sample(48).blocked, true);
+    assert.equal(sample(49).blocked, true);
+    assert.equal(tech.cameraFPS, 25);
+    assert.match(hint.textContent, /24\.5 fps/);
+    assert.equal(sample(50).blocked, false);
+    assert.equal(sample(50, 2.001).blocked, true);
+    assert.equal(sample(49, 2, 'media-time-estimate').blocked, false, 'keep the estimate policy unchanged');
+    definition.settings.qualityControl.rules.fpsStable.hardStop = false;
+    const advisory = sample(49);
+    assert.equal(advisory.low, true);
+    assert.equal(advisory.blocked, false);
 });
 
 test('precheck warns about processing headroom without changing camera QC or admission', () => {

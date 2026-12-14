@@ -6,7 +6,7 @@
  * @module precheck-analyzer/face-parser
  */
 
-import { FACE_THRESHOLDS } from './thresholds.js?v=20261210-delivery-boundary1';
+import { FACE_THRESHOLDS } from './thresholds.js?v=20261214-return3';
 
 /**
  * Парсинг результатов MediaPipe Face Landmarker

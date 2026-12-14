@@ -1,4 +1,4 @@
-import { movementStreamSummary } from '../js/gaze-tracker/attention-metrics.js?v=20261204-capacity1';
+import { movementStreamSummary } from '../js/gaze-tracker/attention-metrics.js?v=20261214-return3';
 
 const elements = {
     fileInput: document.getElementById('fileInput'),
@@ -264,6 +264,11 @@ function renderAttention(metrics, stream = null) {
     drawBarChart(elements.globalMetricsChart, bars.filter(bar => Number.isFinite(bar.value)));
 
     appendSummaryItem(elements.attentionText, 'Legacy merged closure count (not bilateral blinks)', global?.blinkDynamics?.blinkCount ?? 'n/a');
+    const half = global?.blinkDynamics?.bilateralHalfDuration;
+    if (half?.version === 'bilateral_ear_half.v1' && half.count > 0) {
+        appendSummaryItem(elements.attentionText, 'Bilateral half-amplitude duration (ms), mean / median',
+            half.meanMs + ' / ' + half.medianMs + ' (n=' + half.count + ')');
+    }
     for (const key of ['blinkObservedMs', 'bilateralEyeObservedMs', 'bilateralBlinkCount',
         'bilateralBlinkRatePerMin', 'unilateralClosureCount', 'unclassifiedClosureCount']) {
         appendSummaryItem(elements.attentionText, key, global?.blinkDynamics?.[key] ?? 'n/a');

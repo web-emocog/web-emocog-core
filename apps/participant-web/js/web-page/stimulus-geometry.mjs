@@ -15,8 +15,8 @@ export function mediaContentRect(element, viewport = {}, style = null) {
     if (!element) return null;
     style = style || getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return null;
-    const intrinsicWidth = Number(element.naturalWidth || element.videoWidth);
-    const intrinsicHeight = Number(element.naturalHeight || element.videoHeight);
+    const intrinsicWidth = Number(element.naturalWidth || element.videoWidth || (element.tagName === 'CANVAS' && element.width));
+    const intrinsicHeight = Number(element.naturalHeight || element.videoHeight || (element.tagName === 'CANVAS' && element.height));
     const rect = element.getBoundingClientRect();
     if (![intrinsicWidth, intrinsicHeight, rect.width, rect.height].every(value => Number.isFinite(value) && value > 0)
         || ![rect.left, rect.top].every(Number.isFinite)) return null;

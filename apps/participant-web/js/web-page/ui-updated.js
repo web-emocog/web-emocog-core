@@ -5,14 +5,15 @@
  * Исправлено: export function stopPreCheckOnLeave + 5 недостающих функций
  */
 import { participantDebug as dbg, participantDebugError as dbgErr } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
+import { localSessionBlob } from '../session-runtime/local-gaze-export.mjs?v=20261214-return3';
 import { state, recordSessionEvent } from './state.js?v=20261025-1';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
-import { stopPreCheck, resetIndicatorsToWaiting, checkAllIndicators } from './precheck-updated.js?v=20261210-delivery-boundary1';
+import { stopPreCheck, resetIndicatorsToWaiting, checkAllIndicators } from './precheck-updated.js?v=20261214-return3';
 import { measureRenderFPS } from './camera.js?v=20261104-4';
-import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261210-delivery-boundary1';
-import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261214-return3';
+import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
 import { getParticipantShell } from './protocol-invite-utils.js?v=20260915-1';
-import { primeParticipantSession } from '../session-runtime/ingest-transport.mjs?v=20261204-capacity1';
+import { primeParticipantSession } from '../session-runtime/ingest-transport.mjs?v=20261214-return3';
 import { persistenceErrorCode, persistenceMessage } from '../session-runtime/persistence-ui.mjs?v=20261204-capacity1';
 import { gazeComparisonFilename } from '../gaze-tracker/gaze-session-comparison.mjs?v=20261208-block-choice1';
 
@@ -76,7 +77,7 @@ async function maybeStartInvitationSessionAfterShell() {
     if (!shell || !isInvitationSession()) return false;
     if (shell.precheck || shell.calibration) return false;
     try {
-        const mod = await import('./tests-updated.js?v=20261210-delivery-boundary1');
+        const mod = await import('./tests-updated.js?v=20261214-return3');
         if (typeof mod.continueInvitationSessionAfterShell === 'function') {
             return (await mod.continueInvitationSessionAfterShell()) !== false;
         }
@@ -905,8 +906,8 @@ export function downloadData(status = document.getElementById('downloadResultSta
         const fileName = aggregatesOnly
             ? `session_${sessionId}_aggregates.json`
             : `session_${sessionId}.json`;
-        const json = JSON.stringify(data, null, 2);
-        const blob = new Blob([json], { type: 'application/json' });
+        const blob = aggregatesOnly ? new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+            : localSessionBlob(data, state.runtime.localOpticalSupport);
         url = URL.createObjectURL(blob);
 
         anchor = document.createElement('a');

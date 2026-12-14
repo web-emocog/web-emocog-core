@@ -7,15 +7,16 @@ import { protocolCameraConstraints } from '../session-runtime/protocol-profile.m
 import { getFramePixels } from '../session-runtime/frame-pixels.mjs';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { PrecheckWindow } from '../session-runtime/precheck-window.mjs';
+import { chestFraming } from '../session-runtime/physiology-capture-policy.mjs?v=20261214-return3';
 import { FrameLatency, assessFrameHeadroom } from '../session-runtime/frame-latency.mjs?v=20261127-maskrows1';
 import '../../../shared/protocol-quality.js?v=20261122-validtime1';
-import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
+import { getDistanceStatus, precheckPoseStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261214-return3';
 import {
     captureHeadPoseReference,
     resetHeadPoseReference,
     setHeadPoseGuideMode,
     updateHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261210-delivery-boundary1';
+} from '../gaze-tracker/head-pose-guide.js?v=20261214-return3';
 
 let _precheckFrameLogN = 0;
 let precheckSetup = null;
@@ -133,7 +134,13 @@ function setCalibrationButtonState(button, { visible, enabled = false }) {
 }
 
 function renderCameraCadence(fps, pending = false) {
-    const check = globalThis.WecogProtocolQuality.cameraCadence(state.runtime.invitationProtocolDefinition, fps, { pending });
+    // Keep the legacy integer cameraFPS in the session. Compare counted frames
+    // over the measured duration before rounding, reserving rounding for display.
+    const sample = state.sessionData?.tech?.cameraFPSDetails;
+    const measured = Number.isFinite(fps) && sample?.fps === fps && sample.method !== 'media-time-estimate'
+        && Number.isSafeInteger(sample.frames) && sample.frames >= 0
+        && Number.isFinite(sample.duration) && sample.duration > 0 ? sample.frames / sample.duration : fps;
+    const check = globalThis.WecogProtocolQuality.cameraCadence(state.runtime.invitationProtocolDefinition, measured, { pending });
     const status = document.querySelector('.precheck-status');
     if (!status) return check;
     let hint = document.getElementById('precheckCameraCadence');
@@ -147,6 +154,8 @@ function renderCameraCadence(fps, pending = false) {
     const ru = state.currentLang === 'ru';
     const subject = ru ? 'Частота кадров камеры' : 'Camera frame rate';
     const minimum = check.threshold == null ? '' : (ru ? `; нужно не меньше ${check.threshold}` : `; minimum ${check.threshold}`);
+    const rounded = check.fps === null ? null : Number(check.fps.toFixed(2));
+    const displayed = check.low && rounded >= check.threshold ? `< ${check.threshold}` : rounded;
     const processing = precheckAnalysisRun?.faceTimes;
     const recentLatency = new FrameLatency();
     for (const ms of processing || []) recentLatency.record(ms);
@@ -156,7 +165,7 @@ function renderCameraCadence(fps, pending = false) {
             || (processing?.length >= 8 && processing.filter(ms => ms > 1000 / check.threshold).length >= 6));
     const text = (check.pending ? (ru ? `${subject}: измеряем…` : `${subject}: measuring…`)
         : check.fps === null ? (ru ? `${subject}: не удалось измерить.` : `${subject}: unavailable.`)
-        : `${subject}: ${check.fps} ${ru ? 'к/с' : 'fps'}${minimum}.` + (check.low
+        : `${subject}: ${displayed} ${ru ? 'к/с' : 'fps'}${minimum}.` + (check.low
             ? ' ' + globalThis.WecogProtocolQuality.describeFpsAdvice(check.threshold,
                 { camera: { status: 'measured', fps: check.fps } }, state.currentLang) : ''))
         + (overBudget ? (ru ? ' Для обработки лица не хватает запаса скорости. Закройте лишние приложения и вкладки; при длительной записи часть заданий может потребовать повтора.'
@@ -425,6 +434,30 @@ function hasPrecheckAnalysisError(frame) {
     return Boolean(frame?.error || frame?.errorMessage || frame?.visibility?.error);
 }
 
+function renderChestHint(frame) {
+    const hint = document.getElementById('chestFramingHint');
+    if (!hint) return false;
+    if (!frame?.face?.detected || !frame.landmarks) {
+        hint.hidden = true;
+        return false;
+    }
+    const area = chestFraming(frame.landmarks);
+    const lang = state.currentLang;
+    const messages = lang === 'ru'
+        ? ['Дыхание не измеряется при таком положении. Отодвиньтесь или поправьте наклон камеры, чтобы были видны плечи и верх груди.',
+            'Дыхание: область груди видна частично. По возможности немного отодвиньтесь.',
+            'Дыхание: область груди в кадре.']
+        : lang === 'es'
+            ? ['No se puede medir la respiración con este encuadre. Aléjate o inclina la cámara para mostrar los hombros y el pecho.',
+                'Respiración: pecho parcialmente visible. Si puedes, aléjate un poco.', 'Respiración: zona del pecho en el encuadre.']
+            : ['Breathing cannot be measured with this framing. Move back or adjust the camera angle to show your shoulders and upper chest.',
+                'Breathing: chest partly in frame. Move back slightly if possible.', 'Breathing: chest region in frame.'];
+    const text = messages[!area ? 0 : area.cropped ? 1 : 2];
+    if (hint.textContent !== text) hint.textContent = text;
+    hint.hidden = false;
+    return !area;
+}
+
 export function checkAllIndicators() {
     const cameraPreview = document.getElementById('cameraPreview');
     const startCalibBtn = document.getElementById('startCalibBtn');
@@ -506,9 +539,6 @@ export function checkAllIndicators() {
             : null,
         timestamp: Date.now()
     };
-    // Кнопка видна во время проверки и активна только после устойчивого успеха.
-    setCalibrationButtonState(startCalibBtn, { visible: true, enabled: pass_fail });
-
     // Логируем только переходы precheck-состояний (без спама каждый кадр).
     const snapshot = {
         allPassed,
@@ -535,12 +565,20 @@ export function checkAllIndicators() {
     
     // статусное сообщение
     let statusHTML = '';
+    const missingChest = renderChestHint(analysisFailed || distanceStatus.failed ? null : frame);
     
     if (analysisFailed) {
         statusHTML = tt('status_technical_failure');
         statusMessage.className = 'status-message';
         precheckStatus.className = 'precheck-status error-bg';
         startCalibBtn.disabled = true;
+    } else if (pass_fail && !cadence.low && missingChest) {
+        // The breathing area is separate from face admission and must not block gaze-only work.
+        statusHTML = state.currentLang === 'ru' ? 'Проверка лица пройдена. Можно продолжить без измерения дыхания.'
+            : state.currentLang === 'es' ? 'Rostro verificado. Puedes continuar sin medir la respiración.'
+                : 'Face check passed. You can continue without breathing measurements.';
+        statusMessage.className = 'status-message';
+        precheckStatus.className = 'precheck-status waiting-bg';
     } else if (allPassed && isConsistentSuccess) {
         // Все проверки пройдены стабильно
         statusHTML = cadence.low
@@ -578,6 +616,7 @@ export function checkAllIndicators() {
 }
 
 export function resetIndicatorsToWaiting() {
+    renderChestHint(null);
     const indicators = document.querySelectorAll('.indicator');
     indicators.forEach(ind => {
         ind.classList.remove('passed', 'failed');
@@ -817,6 +856,14 @@ export function updateIlluminationIndicator(data) {
             break;
         default:
             statusText = state.currentLang === 'ru' ? 'Освещение не проверено' : 'Lighting not verified';
+            if (data.diagnostics?.minimum) {
+                const { regions, minimum } = data.diagnostics;
+                const labels = { leftCheek: ['левая щека','left cheek'], rightCheek: ['правая щека','right cheek'],
+                    forehead: ['лоб','forehead'], leftPeriocular: ['левый глаз','left eye'], rightPeriocular: ['правый глаз','right eye'] };
+                const missing = Object.keys(labels).filter(name => regions?.[name]?.sampleCount < minimum);
+                if (missing.length) statusText += ': ' + missing.map(name =>
+                    labels[name][state.currentLang === 'ru' ? 0 : 1] + ' ' + regions[name].sampleCount + '/' + minimum).join(', ');
+            }
             indicatorClass = 'failed';
     }
     if (typeof statusText === 'undefined') {

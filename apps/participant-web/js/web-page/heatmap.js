@@ -96,16 +96,21 @@ function fixationResult(group) {
     } : null;
 }
 
+function closeFixation(acc) {
+    const result = fixationResult(acc.fixation);
+    if (result) {
+        acc.fixationCount++;
+        addPointToBins(acc.stimulusBins, result.x, result.y, acc.fixation.qualityWeightedMs);
+        if (acc.fixations.length < 500) acc.fixations.push(result);
+    }
+    acc.fixation = null;
+}
+
 function appendFixationPoint(acc, point, qualityWeight, observedSupport) {
     let group = acc.fixation;
     if (group && (point.t - group.lastT > 100
         || Math.hypot(point.x - group.x / group.count, point.y - group.y / group.count) > 0.04)) {
-        const result = fixationResult(group);
-        if (result) {
-            acc.fixationCount++;
-            addPointToBins(acc.stimulusBins, result.x, result.y, group.qualityWeightedMs);
-            if (acc.fixations.length < 500) acc.fixations.push(result);
-        }
+        closeFixation(acc);
         group = null;
     }
     // The first delta belongs to the preceding group, not this fixation's support.
@@ -253,8 +258,17 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
     const sessionAcc = saved ? structuredClone(saved.session) : createAccumulator(width, height);
     const continuityBreaks = new WeakSet();
     let observedDeltasOnly = false;
-    const observationDt = (acc, t) => {
-        if (observedDeltasOnly && acc.lastT === null) { continuityBreaks.delete(acc); acc.lastT = t; return 0; }
+    const observationDt = (acc, t, valid) => {
+        if (observedSupport && !valid) {
+            closeFixation(acc);
+            acc.lastT = null;
+            return 0;
+        }
+        // A non-empty accumulator without a timestamp just lost continuity.
+        // This survives a checkpoint, unlike membership in the WeakSet.
+        if (acc.lastT === null && (observedDeltasOnly || (observedSupport && acc.totalSamples > 0))) {
+            continuityBreaks.delete(acc); acc.lastT = t; return 0;
+        }
         if (!continuityBreaks.has(acc)) return nextDtMs(acc, t);
         continuityBreaks.delete(acc); acc.lastT = t;
         return 0;
@@ -267,30 +281,44 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
     }
 
     function add(sample) {
-        const analysisX = Number.isFinite(sample?.correctedX) ? sample.correctedX : sample?.x;
-        const analysisY = Number.isFinite(sample?.correctedY) ? sample.correctedY : sample?.y;
+        // A missing component of the corrected pair cannot be supplied by a
+        // display coordinate. Legacy rows without corrected fields keep x/y.
+        const corrected = observedSupport && sample && typeof sample === 'object'
+            && ('correctedX' in sample || 'correctedY' in sample);
+        const analysisX = corrected || Number.isFinite(sample?.correctedX) ? sample.correctedX : sample?.x;
+        const analysisY = corrected || Number.isFinite(sample?.correctedY) ? sample.correctedY : sample?.y;
         const t = sample?.t;
         if (!Number.isFinite(t) || (summary.lastT !== null && t <= summary.lastT)) { summary.ignoredTimestamps++; return; }
+        const hasCoordinates = Number.isFinite(analysisX) && Number.isFinite(analysisY);
+        const validSignal = sample?.valid !== false && sample?.onScreen === true && hasCoordinates;
+        // An explicitly rejected sample can lose its own context and coordinates.
+        // Close the previous presentation before clearing the active set.
+        if (observedSupport && !validSignal) {
+            for (const acc of activeAccumulators) {
+                closeFixation(acc);
+                acc.lastT = null;
+            }
+        }
         activeAccumulators.clear(); activeAccumulators.add(sessionAcc);
         summary.sampleCountTotal++;
         if (summary.firstT === null) summary.firstT = t;
         summary.lastT = t;
-        const validSignal = sample?.valid !== false && sample?.onScreen === true
-            && Number.isFinite(analysisX) && Number.isFinite(analysisY);
         if (sample?.onScreen === false) summary.offScreenCount++;
         if (Number.isFinite(sample?.confidence) && sample.confidence < 0.65) summary.lowConfidenceCount++;
         if (validSignal) {
             summary.sampleCountValid++;
             if (Number.isFinite(sample?.confidence)) { summary.confidenceSum += sample.confidence; summary.confidenceCount++; }
         }
-        if (!Number.isFinite(analysisX) || !Number.isFinite(analysisY)) return;
+        // Keep v1 checkpoint semantics. For v2 an invalid sample counts toward
+        // coverage diagnostics but must never contribute duration or a grid bin.
+        if (!hasCoordinates && !observedSupport) return;
         const { screenWidth, screenHeight } = getSampleScreenSize(sample, fallbackW, fallbackH);
-        const nx = clamp01(analysisX / screenWidth);
-        const ny = clamp01(analysisY / screenHeight);
+        const nx = hasCoordinates ? clamp01(analysisX / screenWidth) : null;
+        const ny = hasCoordinates ? clamp01(analysisY / screenHeight) : null;
         // Phase 3, шаг 1: trust honest onScreen flag from gaze-tracker.
         const onScreen = sample?.onScreen === true;
 
-        const sessionDt = observationDt(sessionAcc, t);
+        const sessionDt = observationDt(sessionAcc, t, validSignal);
         sessionAcc.totalSamples++;
         updateTimeRange(sessionAcc, t);
         if (onScreen) sessionAcc.onScreenSamples++;
@@ -338,7 +366,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
             }
             const stimulusRef = perStimulusMap.get(perStimulusKey);
             activeAccumulators.add(stimulusRef.acc);
-            const stimDt = observationDt(stimulusRef.acc, t);
+            const stimDt = observationDt(stimulusRef.acc, t, validSignal);
             stimulusRef.acc.totalSamples++;
             updateTimeRange(stimulusRef.acc, t);
             if (!onScreen) stimulusRef.acc.offScreenSamples++;
@@ -375,9 +403,11 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
                     }, qualityWeight, observedSupport);
                 } else {
                     stimulusRef.acc.outsideStimulusSamples++;
+                    if (observedSupport) closeFixation(stimulusRef.acc);
                 }
             } else if (valid) {
                 stimulusRef.acc.outsideStimulusSamples++;
+                if (observedSupport) closeFixation(stimulusRef.acc);
             }
         }
 
@@ -391,7 +421,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
             }
             const blockRef = perBlockMap.get(blockId);
             activeAccumulators.add(blockRef.acc);
-            const blockDt = observationDt(blockRef.acc, t);
+            const blockDt = observationDt(blockRef.acc, t, validSignal);
             blockRef.acc.totalSamples++;
             updateTimeRange(blockRef.acc, t);
             if (onScreen) blockRef.acc.onScreenSamples++;
@@ -439,13 +469,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
         // Retain completed fixations, but never connect two accepted stretches
         // across an excluded QC interval, including gaps shorter than 100 ms.
         for (const acc of activeAccumulators) {
-            const pending = fixationResult(acc.fixation);
-            if (pending) {
-                acc.fixationCount++;
-                addPointToBins(acc.stimulusBins, pending.x, pending.y, acc.fixation.qualityWeightedMs);
-                if (acc.fixations.length < 500) acc.fixations.push(pending);
-            }
-            acc.fixation = null;
+            closeFixation(acc);
             acc.lastT = null;
             continuityBreaks.add(acc);
         }

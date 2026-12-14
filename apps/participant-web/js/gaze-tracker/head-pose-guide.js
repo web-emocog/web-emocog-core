@@ -1,4 +1,4 @@
-import { isCaptureFrameFresh, precheckContourStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
+import { isCaptureFrameFresh, precheckContourStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261214-return3';
 import { facePositionWarningDeviation } from '../session-runtime/face-position-warning.mjs?v=20261209-pre-dec04-checks1';
 
 const IDEAL_REFERENCE = Object.freeze({
@@ -185,6 +185,7 @@ function renderCurrentMode() {
         ? deviation(lastPose, referencePose)
         : { status: 'missing' };
     const fixedVisible = FIXED_GUIDE_MODES.has(guideMode)
+        && !document.getElementById('wecogHeadGuide')
         && Boolean(referencePose)
         && currentDeviation.status !== 'aligned';
     if (fixedVisible) {
@@ -222,6 +223,14 @@ export function captureHeadPoseReference(frame, stableFrames = []) {
     lastPose = { ...referencePose };
     renderCurrentMode();
     return { ...referencePose };
+}
+
+// Instruction/pause hints should point to the active model, not to the earlier precheck.
+// The original precheck snapshot stays unchanged in the session.
+export function useCalibrationPose(pose) {
+    referencePose = pose ? { centerX: pose.x, centerY: pose.y, width: pose.w, height: pose.h,
+        yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll } : null;
+    renderCurrentMode();
 }
 
 export function resetHeadPoseReference() {

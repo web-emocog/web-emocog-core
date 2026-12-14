@@ -328,11 +328,11 @@ if (typeof module !== 'undefined' && module.exports) {
 if (typeof window !== 'undefined') {
     window.PrecheckAnalyzer = PrecheckAnalyzerInline;
     window.PrecheckAnalyzerReady = Promise.all([
-        import('./precheck-analyzer/illumination.js?v=20261210-delivery-boundary1'), import('./precheck-analyzer/pose-analyzer.js?v=20261210-delivery-boundary1'),
-        import('./precheck-analyzer/thresholds.js?v=20261210-delivery-boundary1')
+        import('./precheck-analyzer/illumination.js?v=20261214-return3'), import('./precheck-analyzer/pose-analyzer.js?v=20261214-return3'),
+        import('./precheck-analyzer/thresholds.js?v=20261214-return3')
     ]).then(([lighting, pose, limits]) => {
         strictInlineCapture = { lighting, pose, limits };
-        return import('./precheck-analyzer/index.js?v=20261210-delivery-boundary1');
+        return import('./precheck-analyzer/index.js?v=20261214-return3');
     })
         .then(module => {
             const Model = module.PrecheckAnalyzer || module.default;

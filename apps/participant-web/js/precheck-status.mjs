@@ -1,4 +1,4 @@
-import { FACE_THRESHOLDS, POSE_THRESHOLDS } from './precheck-analyzer/thresholds.js?v=20261210-delivery-boundary1';
+import { FACE_THRESHOLDS, POSE_THRESHOLDS } from './precheck-analyzer/thresholds.js?v=20261214-return3';
 
 export const PRECHECK_FRAMING_LIMITS = Object.freeze({
     minHeight: 0.17, maxHeight: 0.52, minAreaPct: FACE_THRESHOLDS.minSize, guideWidth: 0.36, guideHeight: 0.54

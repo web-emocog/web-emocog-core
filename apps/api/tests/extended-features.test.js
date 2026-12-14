@@ -419,6 +419,21 @@ test('every advertised chart uses supported types and actual flat row fields', (
   }
 });
 
+test('F5 keeps half amplitude separate and skips incompatible or empty measurements', () => {
+  const row = session();
+  const half = {version:'bilateral_ear_half.v1',count:2,meanMs:125};
+  row.features_payload.blink_summary = {blinkCount:5, bilateralBlinkCount:3,
+    durationMs:{mean:260}, bilateralHalfDuration:half};
+  const result = () => reportFor([row]);
+  assert.equal(valueOf(result(),'F5','blink.duration'),260);
+  assert.equal(valueOf(result(),'F5','blink.bilateralHalfDuration'),125);
+  assert.equal(valueOf(result(),'F5','blink.bilateralHalfCount'),2);
+  for (const change of [{count:0},{count:4},{version:'other'},{meanMs:null}]) {
+    row.features_payload.blink_summary.bilateralHalfDuration = {...half,...change};
+    assert.equal(valueOf(result(),'F5','blink.bilateralHalfDuration'),undefined);
+  }
+});
+
 test('legacy rows retain honest missing timing/configuration and real zero blink counts', () => {
   const row = session(); row.features_payload = { cognitiveResults: [{ correct: true, rt: 400 }],
     blink_summary: { blinkCount: 0, blinkRatePerMin: 0 }, bpm_summary: { bpmMean: 80 } };

@@ -78,7 +78,7 @@ test('an absent opposite eye or an average-only legacy EAR cannot establish late
     assert.equal(average.unclassifiedClosureCount, 1);
 });
 
-test('eye observation denominators exclude gaps, duplicate rows and context boundaries', () => {
+test('eye observation denominators exclude gaps and duplicates, but not a mere change of trial', () => {
     const rows = eyes('bilateral'), expected = buildAttentionMetrics({ eyeSignals: rows }).global;
     for (const extra of [[...rows, { ...rows.at(-1), t: 33000 }], [...rows, ...rows]]) {
         const result = buildAttentionMetrics({ eyeSignals: extra }).global;
@@ -87,7 +87,7 @@ test('eye observation denominators exclude gaps, duplicate rows and context boun
         assert.equal(result.blinkDynamics.bilateralBlinkRatePerMin, expected.blinkDynamics.bilateralBlinkRatePerMin);
     }
     const changed = rows.map(row => ({ ...row, trialId: row.t >= 1250 ? 'b' : 'a' }));
-    assert.equal(buildAttentionMetrics({ eyeSignals: changed }).global.blinkDynamics.bilateralBlinkCount, 0);
+    assert.equal(buildAttentionMetrics({ eyeSignals: changed }).global.blinkDynamics.bilateralBlinkCount, 1);
 });
 
 test('live blink evidence is bounded and stale eye data cannot look freshly measured', () => {

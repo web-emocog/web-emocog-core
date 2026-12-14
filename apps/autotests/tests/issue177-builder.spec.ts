@@ -227,3 +227,49 @@ test('#186 server publication errors explain the rejected block and retain the d
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('emocog_my_experiments')!).find((entry: any) => entry.id === 'issue177-builder'));
   expect(saved.status).toBe('draft');
 });
+
+test('guide timing and passive replacement round-trip without enabling valid time', async ({page})=>{
+  await mount(page,passive());
+  await page.locator('.open-trials-btn').click();
+  await expect(page.locator('#headGuideEnabled')).not.toBeChecked();
+  await page.locator('#headGuideEnabled').check();
+  await page.locator('[data-guide-mode=between]').check();
+  await page.locator('.t-stimulus').first().selectOption('std_head_alignment');
+  await page.locator('#trialSaveBtn').click();
+  const saved=await savedBlock(page);
+  expect(saved.content.headGuide).toEqual({before:true,during:false,between:true});
+  expect(saved.content.trials[0].stimulusId).toBe('std_head_alignment');
+  await mount(page,saved);
+  await page.locator('.open-trials-btn').click();
+  await expect(page.locator('[data-guide-mode=between]')).toBeChecked();
+  await expect(page.locator('.t-stimulus').first()).toHaveValue('std_head_alignment');
+  await expect(page.locator('#passiveValidTimeCb')).toBeDisabled();
+  await page.locator('#headGuideEnabled').uncheck();
+  await page.locator('.t-stimulus').first().selectOption('std_simple_black_square');
+  await page.locator('#trialSaveBtn').click();
+  expect((await savedBlock(page)).content.headGuide).toBeUndefined();
+});
+
+test('saved during mode now checks before every trial, not over a static stimulus',async ({page})=>{
+  const headGuide = { before:false, during:true, between:false };
+  await mount(page,passive({headGuide}));
+  await page.locator('.open-trials-btn').click();
+  await expect(page.getByLabel('Перед каждой пробой')).toBeChecked();
+  await page.locator('#passiveValidTimeCb').check();
+  await page.locator('#trialSaveBtn').click();
+  const saved = await savedBlock(page);
+  expect(saved.content.headGuide).toEqual(headGuide);
+  expect(saved.content.validTime.enabled).toBe(true);
+});
+
+test('passive guide reaches publication as a stimulus and a timing configuration',async ({page})=>{
+  const saved=passive({headGuide:{before:true,during:false,between:true},
+    trials:[{stimulusId:'std_head_alignment',duration:12000,repetitions:1,action:'',responseMode:'none'}]});
+  await mount(page,saved,8,'en');
+  await page.locator('#finishSaveProtocolBtn').click();
+  await page.locator('[data-preflight-continue]').click();
+  await expect.poll(()=>mutations.find(item=>item.path==='/protocols')?.body?.definition?.blocks
+    ?.find((b:any)=>b.id==='passive')?.blockConfig?.headGuide).toEqual(saved.content.headGuide);
+  const payload=mutations.find(item=>item.path==='/protocols')!.body.definition;
+  expect(payload.blocks.find((b:any)=>b.id==='passive').trials[0].stimulusId).toBe('std_head_alignment');
+});

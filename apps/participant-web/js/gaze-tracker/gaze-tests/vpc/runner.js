@@ -4,7 +4,7 @@ import { FELIDAE_SPECIES_POOLS, FELIDAE_TRIALS } from './manifest-felidae.js?v=2
 import { createVPCMediaCache, pickLoadableStimulusFromPool } from './fallback.js?v=20261106-metrics1';
 import { VPC_METRIC_VERSION, computePairLookMetrics, summarizeVPCRun } from './metrics.js?v=20261106-metrics1';
 import { pushVPCSessionRun } from '../session-schema.js';
-import { mediaContentRect } from '../../../web-page/stimulus-geometry.mjs?v=20261025-1';
+import { mediaContentRect } from '../../../web-page/stimulus-geometry.mjs?v=20261214-return3';
 import { getContentViewport } from '../../viewport-coordinates.mjs';
 
 const waitMs = ms => new Promise(resolve => setTimeout(resolve, ms));

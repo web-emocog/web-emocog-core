@@ -7,7 +7,7 @@
  */
 
 import { isCaptureFrameFresh, isCaptureIlluminationAcceptable, isCapturePoseAcceptable,
-    isFaceFramingRejected } from './precheck-status.mjs?v=20261210-delivery-boundary1';
+    isFaceFramingRejected } from './precheck-status.mjs?v=20261214-return3';
 
 const DEFAULT_CONFIG = {
     /** Порог QC score (0–1). Ниже — показываем overlay. */

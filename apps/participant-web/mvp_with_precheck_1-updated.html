@@ -8,7 +8,7 @@
     <link rel="icon" href="../web/assets/wecog-mark.svg" type="image/svg+xml">
 
     <link rel="stylesheet" href="style.css?v=20261204-capacity1">
-    <link rel="stylesheet" href="participant-redesign.css?v=20261210-lab-precheck1">
+    <link rel="stylesheet" href="participant-redesign.css?v=20261214-return3">
     <script src="../shared/invitation-link.js?v=1"></script>
     <script>
       (function () {
@@ -56,11 +56,11 @@
     </script>
     
     <!-- PreCheck Analyzer Module (v2.0 MediaPipe Face Landmarker) -->
-    <script src="js/precheck-analyzer.js?v=20261210-delivery-boundary1"></script>
+    <script src="js/precheck-analyzer.js?v=20261214-return3"></script>
     <!-- Face Segmenter Module (проверка видимости частей лица) -->
-    <script src="js/face-segmenter.js?v=20261210-delivery-boundary1"></script>
+    <script src="js/face-segmenter.js?v=20261214-return3"></script>
     <!-- QC Metrics Module -->
-    <script src="js/qc-metrics.js?v=20261210-delivery-boundary1"></script>
+    <script src="js/qc-metrics.js?v=20261214-return3"></script>
     <!-- Gaze Tracker Module (iris landmarks → screen coordinates) -->
     <script src="js/gaze-tracker.js?v=20261208-block-calib1"></script>
     <script src="js/web-page/consent-signature.js?v=20261110-integration1"></script>
@@ -360,6 +360,7 @@
                         <p class="status-message" id="statusMessage" data-i18n="precheck_initial">
                             Нажмите "Начать проверку" чтобы включить камеру
                         </p>
+                        <p id="chestFramingHint" class="status-hint" role="status" hidden></p>
                         <p class="status-hint" data-i18n="precheck_criteria_help">
                             Зелёный индикатор означает, что условие выполнено. Длина полосы не является оценкой результата.
                             Если индикатор жёлтый или красный, следуйте подсказкам.
@@ -570,10 +571,10 @@
       }
     </script>
     <script src="../shared/protocol-stimuli.js?v=20261125-publication1"></script>
-    <script src="../shared/standard-stimuli.js?v=20261110-integration1"></script>
+    <script src="../shared/standard-stimuli.js?v=20261214-return3"></script>
     <script src="../web/cognitive-task-protocols.js?v=20260919-1"></script>
     <script src="../shared/survey-contract.js?v=20260828-2"></script>
-    <script type="module" src="js/web-page/app-updated.js?v=20261210-delivery-boundary1"></script>
+    <script type="module" src="js/web-page/app-updated.js?v=20261214-return3"></script>
     
 </body>
 </html>

@@ -29,6 +29,11 @@ function getEyeWidth(landmarks, idxA, idxB) {
 
 export function extractEyeSignalSample(precheckResult, fallbackTimestamp = Date.now()) {
     if (!precheckResult) return null;
+    // A lost face can have zero-valued placeholder EARs. Keep the clock, not a false closure.
+    if (precheckResult.face?.detected === false || precheckResult.error || precheckResult.errorMessage) {
+        return { t: fallbackTimestamp, frameTimestamp: finiteOrNull(precheckResult.timestamp),
+            leftEAR: null, rightEAR: null, earAvg: null, bothOpen: false };
+    }
 
     const eyes = precheckResult.eyes || {};
     const landmarks = Array.isArray(precheckResult.landmarks) ? precheckResult.landmarks : null;

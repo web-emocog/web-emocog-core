@@ -4299,6 +4299,17 @@
           },
           "additionalProperties": false
         },
+        "bilateralHalfDuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "count", "meanMs", "medianMs"],
+          "properties": {
+            "version": { "type": "string", "const": "bilateral_ear_half.v1" },
+            "count": { "type": "integer", "minimum": 0, "maximum": 10000000 },
+            "meanMs": { "type": ["number", "null"], "minimum": 0, "maximum": 950 },
+            "medianMs": { "type": ["number", "null"], "minimum": 0, "maximum": 950 }
+          }
+        },
         "bilateralBlinkCount": {
           "type": [
             "integer",
@@ -10152,6 +10163,8 @@
                   "gaze",
                   "heart_rate",
                   "respiration",
+                  "heart_rate_candidates",
+                  "respiration_candidates",
                   "blink",
                   "facial_expression",
                   "body_pose",
@@ -10232,6 +10245,8 @@
                   "gaze",
                   "heart_rate",
                   "respiration",
+                  "heart_rate_candidates",
+                  "respiration_candidates",
                   "blink",
                   "facial_expression",
                   "body_pose",

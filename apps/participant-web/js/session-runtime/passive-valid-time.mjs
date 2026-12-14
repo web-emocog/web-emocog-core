@@ -1,6 +1,6 @@
 import * as shared from '../../../shared/passive-valid-time.js?v=20261122-validtime1';
-import { computeFrameFlags } from '../qc-metrics/frame-analysis.js?v=20261210-delivery-boundary1';
-import { hasBadCaptureIllumination } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
+import { computeFrameFlags } from '../qc-metrics/frame-analysis.js?v=20261214-return3';
+import { hasBadCaptureIllumination } from '../precheck-status.mjs?v=20261214-return3';
 import { qcGazeSignal } from '../gaze-tracker/qc-signal.mjs';
 
 const api = shared.default || globalThis.WecogPassiveValidTime;
@@ -27,6 +27,21 @@ export function validTimeFrameReasons({ frame, segmentation, gaze, metrics, defi
     return [...new Set(reasons)].sort();
 }
 
+// A gaze-only failure interrupts exposure and the heatmap, never an otherwise
+// usable optical series. The capture collector owns the actual angle limits
+// and distinguishes an off-centre face from a missing or unmeasured one.
+// The runtime additionally breaks optical history for source loss, time gaps,
+// pauses, presentation boundaries, and missing landmarks.
+export function createPassiveViewingTracker(policy, runtime, pageRuntime) {
+    return new PassiveValidTime({ ...policy, onBreak(_at, reasons) {
+        const independent = reasons?.length && reasons.every(code => code === 'protocol_qc_gazeValid'
+            || (code === 'head_pose' && pageRuntime?.lastPrecheckResult?.face?.detected === true));
+        if (!independent) runtime?.physiologyIntervals?.breakContinuity();
+        pageRuntime?.gazeHistory?.accumulator?.breakContinuity?.();
+        pageRuntime?.gazeHistory?.movement?.breakContinuity?.();
+    } });
+}
+
 // All boundaries use the presentation's monotonic clock, never wall time.
 export class PassiveValidTime {
     constructor({ startMs, targetMs, maxExtensionRatio = .5, minSegmentMs = 1000, onBreak = () => {} }) {
@@ -38,6 +53,7 @@ export class PassiveValidTime {
         this.maxDurationMs = Math.floor(targetMs * (1 + maxExtensionRatio));
         this.minSegmentMs = minSegmentMs;
         this.onBreak = onBreak;
+
         this.through = 0;
         this.segmentStart = 0;
         this.reasons = ['qc_unobserved'];
@@ -72,7 +88,7 @@ export class PassiveValidTime {
         reasons = [...new Set(reasons)].sort();
         if (same(reasons, this.reasons)) return;
         this._closeSegment(at);
-        if (reasons.length) { this.pendingGaze = []; this.onBreak(at); }
+        if (reasons.length) { this.pendingGaze = []; this.onBreak(at, [...reasons]); }
         this.reasons = reasons;
     }
     advance(now) {
@@ -98,6 +114,7 @@ export class PassiveValidTime {
         this._setReasons(this.overflow ? ['valid_time_segment_limit'] : reasons, at);
         this.lastFrame = at;
         this.lastCaptureMs = now;
+
         if (!this.reasons.length) {
             this.pendingGaze.push(...this.queuedGaze.filter(item => !Number.isFinite(item.captureMs)
                 || item.captureMs >= this.startMs + this.segmentStart && item.captureMs <= now));

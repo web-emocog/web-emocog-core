@@ -1,9 +1,9 @@
 import * as registryModule from './rt-registry.js';
-import * as stimulusModule from './standard-stimuli.js';
+import * as stimulusModule from './standard-stimuli.js?v=20261214-return3';
 import * as passiveValidTimeModule from './passive-valid-time.js?v=20261122-validtime1';
 import * as qualityModule from './protocol-quality.js?v=20261122-validtime1';
 import './keyboard-responses.js?v=20261025-1';
-import { physiologyMethodsSource, validatePhysiologyMethods } from './physiology-methods.mjs';
+import { physiologyMethodsSource, validatePhysiologyMethods } from './physiology-methods.mjs?v=20261214-return3';
 
 export const PREFLIGHT_VERSION = 'protocol_preflight.v1';
 // Transport/runtime bounds, not scientific acceptance thresholds.
@@ -103,6 +103,17 @@ export function inspectProtocolPreflight(definition, { mediaReport = null } = {}
     if (validTime.config) warn('passive_valid_time_extension', path,
       `Статический стимул может показываться до ${Math.round(validTime.config.maxExtensionRatio * 100)}% дольше. Учитываются непрерывные валидные сегменты от 1 с; условие и RT не меняются.`,
       `Static stimuli may remain visible up to ${Math.round(validTime.config.maxExtensionRatio * 100)}% longer. Only continuous valid segments of at least 1 s count; condition and RT are unchanged.`);
+    const guideKeys = ['before','during','between'];
+    const guides = [block.blockConfig, block.content].filter(obj => obj && Object.hasOwn(obj,'headGuide')).map(obj => obj.headGuide);
+    const calibrationOff = definition.participantShell?.calibration === false;
+    if (guides.length && (!v2 || !['cognitive_task','stimuli','passive'].includes(block.type)
+        || calibrationOff || !block.blockConfig?.headGuide || guides.some(g => !record(g)
+            || Object.keys(g).some(k => !guideKeys.includes(k))
+            || !guideKeys.some(k => g[k] === true)
+            || guideKeys.some(k => typeof g[k] !== 'boolean' || g[k] !== guides[0][k]))))
+      fail('head_guide_invalid', path + '/blockConfig/headGuide',
+        'Для ориентира включите калибровку и выберите время показа.', 'Enable calibration and select guide timing.');
+    // All guide modes finish before onset. Only a guide used as the stimulus is dynamic.
     if (shellTypes.has(block.type)) continue;
     const content = v2 ? (block.content || {}) : (block.params || {});
     const config = block.type === 'passive' ? { ...content, ...block.blockConfig } : (block.blockConfig || block.params || {});
@@ -144,6 +155,9 @@ export function inspectProtocolPreflight(definition, { mediaReport = null } = {}
       const trial = record(entry) ? entry : (block.type === 'passive' ? { stimulusId: entry } : {});
       const p = `${path}/trials/${trialIndex}`;
       const sid = String(trial.stimulusId ?? trial.stimulus_id ?? (block.type === 'passive' ? trial.id : null) ?? trial.stimulus?.stimulusId ?? '').replace(/^api:/, '');
+      if (sid === 'std_head_alignment' && (block.type !== 'passive' || calibrationOff || validTime.config))
+        fail('head_guide_stimulus_invalid', p, 'Ориентир вместо изображения требует калибровки и пассивного просмотра без добора.',
+          'A guide stimulus requires calibration and fixed-time passive viewing.');
       const legacyInline = !v2 && ['shape', 'text'].includes(trial.stimulus?.type);
       const databaseId = /^[1-9]\d*$/.test(sid) && Number(sid) <= 2147483647;
       if (!legacyInline && !(databaseId || standard.resolveStandardStimulus(sid)))
