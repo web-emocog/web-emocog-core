@@ -75,7 +75,7 @@ test('new eye classifications survive compaction and remain compatible with clos
   const attentionMetrics = buildAttentionMetrics({ eyeSignals });
   const p = buildAggregatesPayload({ ids: packet().ids, user: {}, lifecycle: packet().lifecycle,
     attentionMetrics, blinkSummary: attentionMetrics.global.blinkDynamics }, { forIngest: true });
-  assert.equal(p.attentionMetrics.version, '2.5.0');
+  assert.equal(p.attentionMetrics.version, '2.6.0');
   assert.equal(p.blink_summary.bilateralBlinkCount, 1);
   assert.deepEqual(validateSessionFeaturePayload(p), []);
 });

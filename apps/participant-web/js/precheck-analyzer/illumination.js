@@ -6,7 +6,7 @@
  * @module precheck-analyzer/illumination
  */
 
-import { ILLUMINATION_THRESHOLDS, PARTICIPANT_ILLUMINATION_THRESHOLDS } from './thresholds.js?v=20261210-delivery-boundary1';
+import { ILLUMINATION_THRESHOLDS, PARTICIPANT_ILLUMINATION_THRESHOLDS } from './thresholds.js?v=20261214-return3';
 import { EYE_LANDMARK_INDICES } from './constants.js';
 
 const MAX_REGION_SAMPLES = 256;
@@ -179,6 +179,10 @@ function sampleRect(frame, rect, thresholds) {
     let total = 0, clipped = 0, step = thresholds.sampleStep;
     const w = rect.ex - rect.sx, h = rect.ey - rect.sy;
     let count = Math.ceil(w / step) * Math.ceil(h / step);
+    while (step > 1 && count < thresholds.minRegionalPixels) {
+        step--;
+        count = Math.ceil(w / step) * Math.ceil(h / step);
+    }
     while (count > MAX_REGION_SAMPLES) {
         step = Math.max(step + 1, Math.ceil(step * Math.sqrt(count / MAX_REGION_SAMPLES)));
         count = Math.ceil(w / step) * Math.ceil(h / step);
@@ -259,6 +263,7 @@ export function analyzeIllumination(imageData, thresholds = ILLUMINATION_THRESHO
         addBrightness(result, mean, 'face');
         addBrightness(result, combinedMean([leftPeriocular, rightPeriocular]), 'eye');
         if (REGION_NAMES.some(name => d.regions[name].sampleCount < t.minRegionalPixels)) {
+            d.minimum = t.minRegionalPixels;
             result.issues.push('illumination_insufficient_data');
             return result;
         }

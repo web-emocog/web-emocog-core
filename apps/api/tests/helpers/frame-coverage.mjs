@@ -31,7 +31,7 @@ function mesh() {
 // Model adapters are controlled; the orchestrator, emotion/eye/multimodal code,
 // quality detector, physiology collector and publication gates are real.
 export async function frameCoverage(source, { profile = 'protocol_signals.v2', fps = 30,
-    durationMs = 60000, latencyMs = 5, interruptions = false, shorterMinimums = false } = {}) {
+    durationMs = 60000, latencyMs = 5, interruptions = false, shorterMinimums = false, segmentationAt } = {}) {
     let now = 0, sequence = 0, callback, peak = 0, pending = 0;
     const timers = new Map(), rows = { gaze: [], eyes: [], quality: [], physiology: [], engine: [], body: [], segment: [], validTime: [] };
     const setTimeout = (fn, delay = 0) => { const id = ++sequence; timers.set(id, { fn, at: now + delay + 1 }); return id; };
@@ -54,7 +54,8 @@ export async function frameCoverage(source, { profile = 'protocol_signals.v2', f
             eyes: missing ? {} : { left: { ear: .3, iris: { radius: .01 } }, right: { ear: .3, iris: { radius: .01 } } } };
     } };
     state.runtime.faceSegmenter = { async segmentFrame(_source, _points, stamp) {
-        rows.segment.push(stamp); return { isComplete: true, faceVisibility: { isComplete: true } };
+        rows.segment.push(stamp);
+        return segmentationAt ? segmentationAt(stamp) : { isComplete: true, faceVisibility: { isComplete: true } };
     } };
     state.runtime.gazeTracker = { isCalibrated: () => true, updateScreenSize() {},
         predict: (_points, context) => ({ timestamp: context.timestamp, correctedX: 500, correctedY: 400,

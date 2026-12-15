@@ -11,7 +11,8 @@
     const SCALE = 1000000;
     const LINK_BIT = 0x100000;
     const MAX_CHUNK_CHARS = CHUNK_ROWS * 12;
-    const TORSO_METHOD = 'research.torso_multiscale_bounded.v1';
+    const TORSO_METHOD = 'research.torso_multiscale_bounded.v2';
+    const isTorsoMethod = method => method === TORSO_METHOD || method === 'research.torso_multiscale_bounded.v1';
     const GAP_REASONS = Object.freeze(['warming_up','face_missing','face_position','chest_out_of_frame',
         'confidence_below_threshold','no_estimate','analysis_unavailable','paused']);
     const MAX_GAPS = 2000;
@@ -52,7 +53,8 @@
             || typeof channel.truncated !== 'boolean' || !Array.isArray(channel.chunks)
             || channel.chunks.length > Math.ceil(MAX_ROWS / CHUNK_ROWS)) return false;
         let previous = -Infinity, count = 0;
-        const scoreMin = name === 'respiration' && [TORSO_METHOD, 'mixed_methods'].includes(channel.methodVersion) ? 0 : rule.scoreMin;
+        const scoreMin = name === 'respiration' && (isTorsoMethod(channel.methodVersion)
+            || channel.methodVersion === 'mixed_methods') ? 0 : rule.scoreMin;
         for (let j = 0; j < channel.chunks.length; j++) {
             const bytes = decodeBytes(channel.chunks[j]);
             if (!bytes) return false;
@@ -138,7 +140,7 @@
 
         record(t, rate, confidence, maxGap = this.rule.gap, methodVersion = null) {
             const method = validMethod(methodVersion) ? methodVersion : null;
-            const research = this.name === 'respiration' && method === TORSO_METHOD;
+            const research = this.name === 'respiration' && isTorsoMethod(method);
             const scoreMin = research ? 0 : this.rule.scoreMin;
             if (!int(t, 0, MAX_TIME - 1) || (this.lastT !== null && t <= this.lastT)
                 || !Number.isFinite(rate) || rate < this.rule.min / 100 || rate > this.rule.max / 100
@@ -167,6 +169,6 @@
         }
     }
 
-    return { VERSION, MAX_ROWS, CHUNK_ROWS, TORSO_METHOD, GAP_REASONS, MAX_GAPS,
+    return { VERSION, MAX_ROWS, CHUNK_ROWS, TORSO_METHOD, isTorsoMethod, GAP_REASONS, MAX_GAPS,
         walkChannel, validSeries, validGapLog, ChannelRecorder };
 });

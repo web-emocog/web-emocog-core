@@ -1,7 +1,7 @@
 import { createCheckpointRequest, isCheckpointRequest, isCheckpointResponse } from './checkpoint-messages.mjs?v=20261025-1';
 import { CHECKPOINT_SERIES, describeSeries } from './long-session-retention.mjs';
 import { assertSessionSourceLimits, assertFinalPayloadLimits, SessionBuildLimitError, MAX_INGEST_BODY_BYTES } from './long-session-build-limits.mjs?v=20261204-capacity1';
-import { attachMovementSummary } from './gaze-history.mjs?v=20261204-capacity1';
+import { attachMovementSummary } from './gaze-history.mjs?v=20261214-return3';
 
 const KEYS = ['ids', 'user', 'tech', 'consent', 'precheck', 'qcSummary', 'attentionMetrics', 'blinkSummary', 'perclosSummary',
     'bodyPoseSummary', 'bodyPoseAccumulator', 'audioSummary', 'multimodalSummary', 'multimodalHeatmap', 'emotionSummary', 'emotionAccumulator',
@@ -57,7 +57,7 @@ export class CheckpointBuilder {
                 const request = createCheckpointRequest(source);
                 if (!isCheckpointRequest(request)) throw new Error('checkpoint_worker_invalid_request');
                 const packet = await new Promise((resolve, reject) => {
-                    this.worker = new Worker(new URL('./aggregate-worker.mjs?v=20261210-delivery-boundary1', import.meta.url), { type: 'module' });
+                    this.worker = new Worker(new URL('./aggregate-worker.mjs?v=20261214-return3', import.meta.url), { type: 'module' });
                     const timer = setTimeout(() => reject(new Error('checkpoint_worker_timeout')), this.timeoutMs);
                     this.cancel = () => { clearTimeout(timer); reject(new Error('checkpoint_worker_cancelled')); };
                     this.worker.onmessage = event => {
@@ -80,9 +80,9 @@ export class CheckpointBuilder {
         }
         // Unsupported workers must not run full gaze/alignment calculations
         // on the active RT thread or fabricate empty-signal measurements.
-        const { buildAggregatesPayload } = await import('../unified-aggregates-new.js?v=20261210-delivery-boundary1');
+        const { buildAggregatesPayload } = await import('../unified-aggregates-new.js?v=20261214-return3');
         if (source.heatmapState) {
-            const { buildCheckpointHeatmaps } = await import('./gaze-history.mjs?v=20261204-capacity1');
+            const { buildCheckpointHeatmaps } = await import('./gaze-history.mjs?v=20261214-return3');
             source.heatmaps = buildCheckpointHeatmaps(source);
         }
         const packet = buildAggregatesPayload({ ...source, eyeTracking: [], eyeSignals: [], emotionSamples: [], bodyPoseSamples: [] }, { forIngest: true });

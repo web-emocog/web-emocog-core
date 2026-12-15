@@ -1,4 +1,4 @@
-import '../../../shared/physiology-series.js?v=20261204-capacity1';
+import '../../../shared/physiology-series.js?v=20261214-return3';
 
 const { VERSION: SERIES_VERSION, ChannelRecorder, GAP_REASONS, MAX_GAPS, validGapLog } = globalThis.WecogPhysiologySeries;
 export const PHYSIOLOGY_INTERVAL_VERSION = 'physiology_intervals.v1';
@@ -156,17 +156,21 @@ export class PhysiologyIntervals {
         });
     }
 
-    breakContinuity() {
+    breakHeartContinuity() {
         this.hrSeries?.disconnect();
-        this.rrSeries?.disconnect();
         this.lastCandidateMs = null;
+        this.previousHeartRate = false;
+        this.previousBlockHeartRate = false;
+    }
+
+    breakContinuity() {
+        this.breakHeartContinuity();
+        this.rrSeries?.disconnect();
         this.previousTime = null;
         this.previousMinute = null;
         this.previousBlock = null;
-        this.previousHeartRate = false;
         this.lastRespirationObservation = null;
         this.lastRespirationEstimateMs = null;
-        this.previousBlockHeartRate = false;
     }
 
     advance(ms) {
@@ -319,7 +323,7 @@ export class PhysiologyIntervals {
         const cadence = Number.isFinite(sample?.respirationCadenceMs) && sample.respirationCadenceMs > 0
             ? sample.respirationCadenceMs : 0;
         const maxRrGap = Math.max(maxEstimateGapMs, cadence + Math.min(250, cadence / 2));
-        if (sample?.rrCandidateMethodVersion === globalThis.WecogPhysiologySeries.TORSO_METHOD
+        if (globalThis.WecogPhysiologySeries.isTorsoMethod(sample?.rrCandidateMethodVersion)
             && !invalidSource && Number.isFinite(source)) {
             this.rrSeries?.record(ms, sample.rrCandidateRate, sample.rrCandidateScore, maxRrGap, sample.rrCandidateMethodVersion);
         } else if (rr === null) this.rrSeries?.disconnect();

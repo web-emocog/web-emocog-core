@@ -22,7 +22,7 @@ for (const scenario of ['observed', 'no-gaze', 'missing-media', 'corrupt-media',
     await page.evaluate(async scenario => {
       const w = window as any;
       const statePath = '/apps/participant-web/js/web-page/state.js?v=20261025-1';
-      const runnerPath = '/apps/participant-web/js/gaze-tracker/gaze-tests/vpc/runner.js?v=20261106-metrics1';
+      const runnerPath = '/apps/participant-web/js/gaze-tracker/gaze-tests/vpc/runner.js?v=20261214-return3';
       const { state } = await import(statePath);
       const { runVPCTest } = await import(runnerPath);
       w.__vpcState = state;

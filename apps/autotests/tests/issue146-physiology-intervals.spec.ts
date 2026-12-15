@@ -190,7 +190,7 @@ test('heart-rate confidence profiles expose all rows without counting lower-conf
   const content = await readFile((await download.path())!, 'utf8');
   expect(content).toContain('estimate,heartRate,medium,research.pos_candidate_envelope.v1,beats/min,500,,80,0.9,false,,500,4000');
   expect(content).toContain('profile_threshold,500,4000');
-  expect(content).toContain('estimate,respiration,,research.torso_multiscale_bounded.v1,breaths/min,1000,,15,0.13,false,,500,4000');
+  expect(content).toContain('estimate,respiration,,research.torso_multiscale_bounded.v2,breaths/min,1000,,15,0.13,false,,500,4000');
   await explorer.getByRole('spinbutton', { name: 'From, s' }).fill('5');
   await explorer.getByRole('button', { name: 'Show interval' }).click();
   await expect(explorer.locator('[data-physio-status]')).toContainText('start must precede end');
@@ -235,9 +235,9 @@ test('respiration peak refinement is identical in the browser engine and preserv
   const result = await page.evaluate(async () => {
     const base = location.origin + '/lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/';
     const { estimateRespirationRate, RESPIRATION_METHOD_VERSION } = await import(base + 'signal/respiration.js?v=20261107-resp1');
-    const { publishedRespiration } = await import(location.origin + '/apps/participant-web/js/session-runtime/continuous-bpm.js?v=20261204-capacity1');
+    const { publishedRespiration } = await import(location.origin + '/apps/participant-web/js/session-runtime/continuous-bpm.js?v=20261214-return3');
     const { RppgEngine } = await import(base + 'index.js?v=20261204-capacity1');
-    const { RppgEngine: Direct } = await import(base + 'RppgEngine.js?v=20261204-capacity1');
+    const { RppgEngine: Direct } = await import(base + 'RppgEngine.js?v=20261214-return3');
     const estimate = estimateRespirationRate(Array.from({ length: 200 }, (_, i) => Math.sin(2 * Math.PI * 9 / 60 * i / 10)), 10);
     const features = { respRate: estimate.bpm, respConf: estimate.conf, respPublished: true };
     return { rate: estimate.bpm, confidence: estimate.conf, method: RESPIRATION_METHOD_VERSION,

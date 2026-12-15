@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-const BASE = process.env.EMOCOG_WEB_URL || 'http://127.0.0.1:4173/apps/web';
+const BASE = process.env.EMOCOG_WEB_URL || '/apps/web';
 const researcher = (route: string) => `${BASE}/researcher.html?analyticsPreview=1#/${route}`;
 
 test.beforeEach(async ({ page }) => {
@@ -12,6 +12,28 @@ test.beforeEach(async ({ page }) => {
   });
   await page.reload();
   await expect(page.locator('#analyticsProjectFilter')).toBeVisible();
+});
+
+test('research estimates and accepted observations have separate coverage in the session', async ({page}) => {
+  await page.locator('#analyticsApplyFilters').click();
+  await page.waitForFunction(() => (window as any).EmocogAnalyticsProduction.store.state.summaryStatus === 'ready');
+  await page.evaluate(() => {
+    const w = window as any;
+    w.setLang('en');
+    const store = w.EmocogAnalyticsProduction.store;
+    store.state.summaryResponse.data.qualityAssessment = { signals: [
+      { channel: 'heart_rate', status: 'missing', coverageFraction: 0 },
+      { channel: 'respiration', status: 'missing', coverageFraction: 0 },
+      { channel: 'heart_rate_candidates', status: 'available', coverageFraction: .7538 },
+      { channel: 'respiration_candidates', status: 'available', coverageFraction: .662 }
+    ] };
+    store.emit();
+  });
+  const rows = page.locator('[data-measurement-status] .ab-signal-coverage div');
+  await expect(rows.filter({hasText:'Heart rate: accepted values'})).toContainText('No observations');
+  await expect(rows.filter({hasText:'Respiration: accepted values'})).toContainText('No observations');
+  await expect(rows.filter({hasText:'Heart rate: research estimates'})).toContainText('75.4%');
+  await expect(rows.filter({hasText:'Respiration: research estimates'})).toContainText('66.2%');
 });
 
 test('reset reloads the newest publication roster and metrics, ignoring a late older response', async ({ page }) => {

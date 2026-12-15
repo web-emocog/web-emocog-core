@@ -7,14 +7,14 @@ import {
     pushHubSelection,
     pushHubRun
 } from './session-schema.js';
-import { runVPCTest } from './vpc/runner.js?v=20261106-metrics1';
+import { runVPCTest } from './vpc/runner.js?v=20261214-return3';
 import { runVisuospatialDrawingTest } from './visuospatial/runner.js?v=20261110-integration1';
 import {
     startGazeTestsAnalysisLoop,
     stopGazeTestsAnalysisLoop,
     isGazeTestsAnalysisLoopRunning
-} from './common/analysis-loop.js?v=20261210-delivery-boundary1';
-import { getSessionRuntime } from '../../session-runtime/index.js?v=20261210-delivery-boundary1';
+} from './common/analysis-loop.js?v=20261214-return3';
+import { getSessionRuntime } from '../../session-runtime/index.js?v=20261214-return3';
 
 let hubBusy = false;
 let hubEmotionTimer = null;

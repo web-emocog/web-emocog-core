@@ -89,6 +89,7 @@ test.describe('Smoke: Базовая навигация', () => {
   test('Пречек не оставляет предыдущий язык и не подменяет шкалы английским', async ({ page }) => {
     await page.goto(SMOKE_PAGE_URL, { waitUntil: 'load', timeout: 30_000 });
     const localeSelect = page.locator('#participantLanguageSelect');
+    const criteriaHelp = page.locator('[data-i18n="precheck_criteria_help"]');
     const expectedLighting: Record<string, string> = {
       ru: 'Освещение', en: 'Lighting', zh: '光线', es: 'Iluminación', hi: 'रोशनी',
       ar: 'الإضاءة', fr: 'Éclairage', bn: 'আলো', pt: 'Iluminação', ur: 'روشنی',
@@ -97,15 +98,15 @@ test.describe('Smoke: Базовая навигация', () => {
     for (const [locale, label] of Object.entries(expectedLighting)) {
       await localeSelect.selectOption(locale);
       await expect(page.locator('[data-i18n="label_light"]')).toHaveText(label);
-      await expect(page.locator('.status-hint')).not.toHaveText('');
+      await expect(criteriaHelp).toHaveText(/\S/);
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
     }
 
     await localeSelect.selectOption('es');
-    await expect(page.locator('.status-hint')).toContainText('indicador se vuelve verde');
+    await expect(criteriaHelp).toContainText('indicador se vuelve verde');
     await localeSelect.selectOption('ru');
-    await expect(page.locator('.status-hint')).toContainText('Зелёный индикатор');
-    await expect(page.locator('.status-hint')).not.toContainText('indicador se vuelve verde');
+    await expect(criteriaHelp).toContainText('Зелёный индикатор');
+    await expect(criteriaHelp).not.toContainText('indicador se vuelve verde');
   });
 });
 

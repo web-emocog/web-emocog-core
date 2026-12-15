@@ -9,16 +9,43 @@ const tag = '20261204-capacity1';
 const gazeTag = '20261208-block-calib1';
 const blockChoiceTag = '20261208-block-choice1';
 const participantChecksTag = '20261209-pre-dec04-checks1';
-const deliveryBoundaryTag = '20261210-delivery-boundary1';
+const deliveryBoundaryTag = '20261214-return3';
 const deliveryBoundarySeeds = [
-    'apps/participant-web/js/precheck-analyzer/thresholds.js',
+    'apps/shared/physiology-methods.mjs',
+    'apps/shared/physiology-series.js',
+    'apps/shared/passive-metrics.js',
+    'apps/shared/metric-quality.js',
+    'apps/web/researcher-analytics-production.js',
+    'apps/participant-web/js/session-runtime/physiology-capture-policy.mjs',
+    'apps/participant-web/js/session-runtime/torso-respiration.mjs',
+    'apps/participant-web/js/session-runtime/ingest-validation-fields.mjs',
+    'lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs',
+    'apps/participant-web/js/session-runtime/local-gaze-export.mjs',
+    'apps/participant-web/js/gaze-tracker/attention-metrics.js',
+    'apps/participant-web/js/gaze-tracker/head-alignment.mjs',
+    'apps/participant-web/js/gaze-tracker/head-pose-guide.js',
     'apps/participant-web/js/precheck-analyzer.js',
+    'apps/participant-web/js/precheck-analyzer/illumination.js',
+    'apps/participant-web/js/precheck-analyzer/thresholds.js',
     'apps/participant-web/js/precheck-status.mjs',
+    'apps/participant-web/js/session-runtime/continuous-bpm.js',
+    'apps/participant-web/js/session-runtime/frame-pipeline.js',
     'apps/participant-web/js/session-runtime/index.js',
+    'apps/participant-web/js/session-runtime/passive-valid-time.mjs',
+    'apps/participant-web/js/session-runtime/physiology-intervals.mjs',
     'apps/participant-web/js/unified-aggregates-new.js',
+    'apps/participant-web/js/web-page/app-updated.js',
     'apps/participant-web/js/web-page/experimental_task-updated.js',
+    'apps/participant-web/js/web-page/eye-signal.js',
+    'apps/participant-web/js/web-page/heatmap.js',
+    'apps/participant-web/js/web-page/precheck-updated.js',
+    'apps/participant-web/js/web-page/stimulus-geometry.mjs',
     'apps/participant-web/js/web-page/tests-updated.js',
+    'apps/shared/protocol-preflight.mjs',
+    'apps/shared/standard-stimuli.js',
+    'apps/web/developer/gaze-continuous-aoi.mjs',
     'apps/web/researcher-builder.js',
+    'lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/RppgEngine.js',
 ];
 const participantChecksSeeds = [
     'apps/participant-web/js/gaze-tracker/head-pose-guide.js',

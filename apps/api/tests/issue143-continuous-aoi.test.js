@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { fixationInsideAoi } = require('../analytics/metrics.js');
 
 const aoi = import('../../web/developer/gaze-continuous-aoi.mjs');
-const heatmap = import('../../participant-web/js/web-page/heatmap.js?v=20261130-fixations1');
+const heatmap = import('../../participant-web/js/web-page/heatmap.js?v=20261214-return3');
 const viewport = { width: 1000, height: 800 };
 const board = { left: 0, top: 0, ...viewport };
 const prediction = (x, y, overrides = {}) => ({

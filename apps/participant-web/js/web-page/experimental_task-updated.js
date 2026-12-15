@@ -8,15 +8,15 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261210-delivery-boundary1';
+import { finishSession } from './tests-updated.js?v=20261214-return3';
 import '../../../shared/instruction-responses.js?v=20261025-1';
-import { extractEyeSignalSample } from './eye-signal.js';
+import { extractEyeSignalSample } from './eye-signal.js?v=20261214-return3';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {getContentViewport} from '../gaze-tracker/viewport-coordinates.mjs';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
-import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
-import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261210-delivery-boundary1';
+import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-overlay-new.js?v=20261214-return3';
+import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
+import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261214-return3';
 import { getEmotionSample, appendEmotionSample } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
 import { definitionForCognitiveRunner } from './protocol-invite-utils.js?v=20260915-1';
@@ -28,18 +28,41 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261210-delivery-boundary1';
+} from '../session-runtime/index.js?v=20261214-return3';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
 } from '../session-runtime/trial-quality.mjs';
-import { PassiveValidTime, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261210-delivery-boundary1';
+import { createPassiveViewingTracker, RECOVERABLE_VALID_TIME_CODES } from '../session-runtime/passive-valid-time.mjs?v=20261214-return3';
 import {
     RtResponseCollector,
     normalizeResponseMode,
     normalizeKeyboardResponse,
     keyboardResponseLabel
 } from '../rt-input/response-policy.mjs?v=20261025-1';
+
+import { alignmentStimulus, createHeadGuide, needsGuide, referenceFor } from '../gaze-tracker/head-alignment.mjs?v=20261214-return3';
+
+let headGuide = null;
+let firstGuideTrial = true;
+
+function appendGuideInstructions(block) {
+    if (!needsGuide(block)) return;
+    const hint = state.currentLang === 'ru'
+        ? 'Когда появятся овалы, смотрите на точку. Совместите сплошной овал с пунктирным и ненадолго замрите.'
+        : 'When the ovals appear, look at the dot. Match the solid oval to the dashed one and hold still briefly.';
+    ex_state.instruction.text.innerText += '\n\n' + hint;
+}
+
+async function waitForAlignment(block) {
+    const start = performance.now();
+    recordSessionEvent('head_alignment_begin', { blockId: block.id });
+    const ok = await headGuide.show('wait');
+    if (ok) recordSessionEvent('head_alignment_complete', {
+        blockId: block.id, durationMs: Math.round(performance.now()-start)
+    });
+    return ok;
+}
 
 const TARGET_LOOP_INTERVAL_MS = 33;
 const SAME_FRAME_RETRY_MS = 8;
@@ -60,6 +83,7 @@ let cognitiveLoopLastVideoTime = -1;
 let cognitiveSegmenterThrottleCounter = 0;
 let cognitiveSegmenterInFlight = false;
 let cognitiveLastSegmenterResult = null;
+let cognitiveSegmentCapturedAt = -Infinity;
 let cognitiveTaskOptions = {
     autoFinishSession: true,
     onComplete: null
@@ -976,7 +1000,9 @@ function resetStimulusViews() {
 
 function setStimulusLayout(block, active) {
     const fullscreen = active && block?.blockConfig?.fullscreenStimulus === true;
+    document.documentElement.classList.toggle('cognitive-measuring', active);
     document.body.classList.toggle('cognitive-stimulus-fullscreen', fullscreen);
+    if (active) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 }
 
 function renderStimulusMediaError(stimulus) {
@@ -1011,6 +1037,7 @@ function renderStimulusMediaError(stimulus) {
 
 function renderStimulus(trial, onPlaybackFailure) {
     resetStimulusViews();
+    if (alignmentStimulus(trial)) return headGuide.show('full');
 
     const stimulus = trial?.stimulus || {};
     const stimulusType = stimulus.type || 'shape';
@@ -1241,7 +1268,8 @@ async function runCognitiveAnalysisTick(generation) {
             window.handleGazeUpdate?.(prediction,comparison);
         }
 
-        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
+        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now(),
+            cognitiveLastSegmenterResult, performance.now() - cognitiveSegmentCapturedAt);
         if (eyeSignal && window.handleEyeSignalUpdate) {
             window.handleEyeSignalUpdate(eyeSignal);
         }
@@ -1251,9 +1279,12 @@ async function runCognitiveAnalysisTick(generation) {
             cognitiveSegmenterThrottleCounter = 0;
             if (!cognitiveSegmenterInFlight && state.runtime.faceSegmenter && precheckResult && precheckResult.landmarks) {
                 cognitiveSegmenterInFlight = true;
+                const capturedAt = performance.now();
                 state.runtime.faceSegmenter.segmentFrame(cognitiveVideo, precheckResult.landmarks)
                     .then((segmenterResult) => {
-                        if (activeCognitiveAnalysis(generation)) cognitiveLastSegmenterResult = segmenterResult;
+                        if (!activeCognitiveAnalysis(generation)) return;
+                        cognitiveLastSegmenterResult = segmenterResult;
+                        cognitiveSegmentCapturedAt = capturedAt;
                     })
                     .catch(() => {
                         if (activeCognitiveAnalysis(generation)) dbgErr('task', 'segmentation:failed');
@@ -1309,6 +1340,7 @@ function startCognitiveAnalysisLoop() {
     cognitiveLoopLastVideoTime = -1;
     cognitiveSegmenterThrottleCounter = 0;
     cognitiveLastSegmenterResult = null;
+    cognitiveSegmentCapturedAt = -Infinity;
 
     state.runtime._cognitiveLoopActive = true;
     scheduleCognitiveAnalysisTick(0);
@@ -1345,6 +1377,8 @@ function saveProtocolProgress(status, block = null) {
 // Session teardown may invoke this after measurement stops, before disposing the
 // invitation cache. It deliberately does not finish/ingest or mutate QC policy.
 export function stopCognitiveStimulusPlayback() {
+    headGuide?.hide();
+    setStimulusLayout(null, false);
     cognitiveFinished = true;
     mediaRunGeneration++;
     stopCognitiveAnalysisLoop();
@@ -1366,6 +1400,7 @@ export function stopCognitiveStimulusPlayback() {
 state.runtime.stopCognitiveStimulusPlayback = stopCognitiveStimulusPlayback;
 
 function finishCognitiveTask(reason = 'completed', errorMessage = null) {
+    headGuide?.hide();
     if (cognitiveFinished) return;
     cognitiveFinished = true;
     if (reason === 'error') {
@@ -1392,7 +1427,6 @@ function finishCognitiveTask(reason = 'completed', errorMessage = null) {
     }
 
     stopCognitiveStimulusPlayback();
-    setStimulusLayout(null, false);
 
     if (ex_state.task?.fixation) ex_state.task.fixation.style.display = 'none';
     if (ex_state.task?.feedback) ex_state.task.feedback.style.display = 'none';
@@ -1994,6 +2028,7 @@ function showInstructions(block) {
     ex_state.instruction.text.innerText = customGuidance
         ? `${localizedText}\n\n${customGuidance}`
         : localizedText;
+    if (block.id !== 'session_quality_policy' && followingBlocks[0] === nextBlock) appendGuideInstructions(nextBlock);
     ex_state.instruction.btn.innerText = localizedProtocolValue(
         block.content,
         'buttonText',
@@ -2357,6 +2392,7 @@ function showTaskBlockInstruction(block, { mediaError = null, calibrationError =
     ex_state.instruction.text.innerText = responseGuidance
         ? `${globalThis.WecogInstructionResponses.render(baseInstruction, responsePhraseForBlock(block), { lang: state.currentLang })}\n\n${responseGuidance}`
         : baseInstruction;
+    appendGuideInstructions(block);
     ex_state.instruction.btn.innerText = t.runtime_instruction_action;
 
     const checkbox = document.getElementById('cogCheck');
@@ -2444,7 +2480,18 @@ async function startTaskBlock(block, trialPlan = null) {
         await prepareTaskBlockMedia(block);
         if (!ownsStart()) return;
         mediaReady = true;
-        await getSessionRuntime()?.ensureGazeCalibration();
+        const guided = needsGuide(block);
+        const missingPose = guided && !referenceFor(state.runtime.gazeTracker);
+        await getSessionRuntime()?.ensureGazeCalibration({ force: missingPose });
+        if (!ownsStart()) return;
+        firstGuideTrial = true;
+        if (guided) {
+            if (!referenceFor(state.runtime.gazeTracker)) throw new Error('head_reference_missing');
+            headGuide = createHeadGuide(state.runtime, state.currentLang);
+            const options = block.blockConfig?.headGuide;
+            if ((options?.before || options?.during) && !(await waitForAlignment(block)))
+                throw new Error('head_alignment_cancelled');
+        }
     } catch (error) {
         if (pendingBlockStart === start) {
             pendingBlockStart = null;
@@ -2521,7 +2568,22 @@ async function runTrial() {
     const planItem = trials[currentTrialIndex];
     const trial = planItem.trial;
     const config = block.blockConfig || {};
-    const useFixation = config.useFixation !== false && !!config.fixation;
+    const options = config.headGuide;
+    // Saved "during" blocks still gate every trial, never overlay the response window.
+    const alreadyAligned = firstGuideTrial && (options?.before || options?.during);
+    if ((!firstGuideTrial && (options?.between || options?.during))
+        || (alignmentStimulus(trial) && !alreadyAligned)) {
+        const before = performance.now(), run = mediaRunGeneration;
+        clearTaskContext();
+        setSessionPhase('cognitive_instruction', { source: 'head_alignment' });
+        const aligned = await waitForAlignment(block);
+        if (run !== mediaRunGeneration || cognitiveFinished || activeBlockTrialPlan?.[currentTrialIndex] !== planItem) return;
+        if (!aligned) return finishCognitiveTask('error', mediaPreparationMessage(null));
+        if (activeBlockDeadlinePerf) activeBlockDeadlinePerf += performance.now() - before;
+        if (finishAtQualityBoundary()) return;
+    }
+    firstGuideTrial = false;
+    const useFixation = !alignmentStimulus(trial) && config.useFixation !== false && !!config.fixation;
 
     const stimulusType = trial?.stimulus?.type || 'shape';
     const trialId = planItem.trialId;
@@ -2678,11 +2740,9 @@ async function runTrial() {
                 finishCognitiveTask('error', 'valid_time_static_passive_required');
                 return;
             }
-            const validTime = new PassiveValidTime({ startMs: stimulusOnPerf, targetMs: Math.round(stimulusDuration),
-                ...validTimePolicy, onBreak: () => {
-                    runtime?.physiologyIntervals?.breakContinuity();
-                    state.runtime.gazeHistory?.accumulator?.breakContinuity?.();
-                } });
+            const validTime = createPassiveViewingTracker({
+                startMs: stimulusOnPerf, targetMs: Math.round(stimulusDuration), ...validTimePolicy
+            }, runtime, state.runtime);
             state.runtime.validTimeTrial = validTime;
             const presentationId = state.runtime.taskContext?.presentationId;
             const partial = {
@@ -2691,7 +2751,7 @@ async function runTrial() {
                 block: block.id, blockId: block.id, task_id: 'passive_viewing',
                 stimulusId: trial?.stimulus?.stimulusId ?? trialId, stimulusType,
                 expectedResponse: null, rt: null, response: null, condition: trial.condition,
-                responseMode: 'none', correct: false, attempt: currentBlockAttempt, qualityValid: false,
+                responseMode: 'none', correct: null, attempt: currentBlockAttempt, qualityValid: false,
                 qualityIssueCodes: ['valid_time_incomplete'], qualityIssues: [],
                 sourceTrialIndex: planItem.sourceIndex, repeatSequenceIndex: currentTrialIndex, timestamp: Date.now()
             };
@@ -2705,7 +2765,10 @@ async function runTrial() {
 
         setSessionPhase('cognitive_stimulus', { source: 'stimulus_on' });
         const isGo = conditionToIsGo(trial?.condition);
-        const rtWindowMs = config.rtWindow || config.stimulusDuration || 1000;
+        // A passive presentation has a display deadline, not the default one-second RT window.
+        const timeoutMs = responseMode === 'none'
+            ? (state.runtime.validTimeTrial?.maxDurationMs ?? stimulusDuration)
+            : (config.rtWindow || config.stimulusDuration || 1000);
         emitTaskEvent('stimulus_on', {
             trialIndex: currentTrialIndex,
             trial_id: currentTrialIndex + 1,
@@ -2714,7 +2777,8 @@ async function runTrial() {
             stimulus_type: trial?.condition || stimulusType,
             expected_response: trial?.correctResponse ?? null,
             is_go: isGo,
-            timeout_ms: rtWindowMs,
+            timeout_ms: timeoutMs,
+            stimulus_duration_ms: stimulusDuration,
             response_mode: responseMode
         });
 
@@ -2809,20 +2873,22 @@ function handleResponse(rt, key, decision = {}) {
         if (decision.skippedMedia) activePresentationRecord.deviations.push('stimulus_unavailable');
     }
 
+    const responseMode = decision.responseMode || normalizeResponseMode(config, trial);
     if (!decision.skippedMedia) emitTaskEvent('response', {
         key: key || null,
         responded: key !== null,
         rtMs,
-        response_mode: decision.responseMode || normalizeResponseMode(config, trial),
+        response_mode: responseMode,
         input_type: decision.inputType || null,
         decision_timestamp_ms: decision.decisionTimestampMs ?? null,
         pointer_summary: decision.pointerSummary || null
     });
 
+    if (alignmentStimulus(trial)) headGuide.hide();
     setSessionPhase('cognitive_instruction', { source: 'stimulus_off' });
     resetStimulusViews();
 
-    const isCorrect = !decision.skippedMedia && trial.correctResponse === key;
+    const isCorrect = decision.skippedMedia ? false : responseMode === 'none' ? null : trial.correctResponse === key;
 
     const result = {
         trialId: planItem.trialId,
@@ -2839,7 +2905,7 @@ function handleResponse(rt, key, decision = {}) {
         rt: rtMs,
         condition: trial.condition,
         response: key || null,
-        responseMode: decision.responseMode || normalizeResponseMode(config, trial),
+        responseMode,
         inputType: decision.inputType || null,
         decisionTimestampMs: decision.decisionTimestampMs ?? null,
         pointerSummary: decision.pointerSummary || null,
@@ -2871,7 +2937,10 @@ function handleResponse(rt, key, decision = {}) {
     activeTrialRuntime = null;
     activeTrialQualityContext = null;
 
-    if (config.showFeedback && !decision.skippedMedia) {
+    // Keep trial_end attributable, but do not tag feedback, ITI or the completion dialog as this trial.
+    clearTaskContext();
+    setTaskContext({ blockId: block.id, attempt: currentBlockAttempt });
+    if (config.showFeedback && !decision.skippedMedia && isCorrect !== null) {
         const t = translations[state.currentLang] || translations.en;
         ex_state.task.feedback.innerText = isCorrect
             ? `✓ ${t.runtime_feedback_correct}`
@@ -2892,6 +2961,8 @@ function handleResponse(rt, key, decision = {}) {
 }
 
 async function finishTaskBlockAttempt(block) {
+    headGuide?.hide();
+    headGuide = null;
     const generation = mediaRunGeneration;
     const runtime = getSessionRuntime();
     state.runtime.validTimeBlock = false;

@@ -1,7 +1,7 @@
 import { ERROR_KINDS } from './contracts.mjs';
-import { hasRegionalFaceOcclusion } from '../qc-metrics/frame-analysis.js?v=20261210-delivery-boundary1';
+import { hasRegionalFaceOcclusion } from '../qc-metrics/frame-analysis.js?v=20261214-return3';
 import { hasBadCaptureIllumination, hasBadCapturePose, isCaptureFrameFresh,
-    isCapturePoseAcceptable } from '../precheck-status.mjs?v=20261210-delivery-boundary1';
+    isCapturePoseAcceptable } from '../precheck-status.mjs?v=20261214-return3';
 
 const QUALITY_RULES = Object.freeze({
     face_missing: {
