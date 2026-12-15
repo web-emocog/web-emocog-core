@@ -14,7 +14,7 @@ const { buildSessionMetrics, buildGroupSummary } = require('../analytics/metrics
 const { intervalData } = require('../analytics/passive');
 const { validateSessionFeaturePayload } = require('../security/payload-policy');
 
-const hrVersion = 'research.pos_candidate_envelope.v2';
+const hrVersion = 'research.pos_candidate_envelope.v3';
 
 test('research confidence changes rank, not inclusion; no floor, held values or cross-segment memory', () => {
     const rank = new CandidateConfidence();

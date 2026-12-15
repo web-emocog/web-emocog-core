@@ -1,3 +1,5 @@
+import { createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261214-return3';
+
 // Preserve the exact rolling-window prefix for the participant's local download.
 // Never attach Blobs, promises or raw samples to the aggregate/checkpoint payload.
 const prefixes = new WeakMap();
@@ -79,25 +81,36 @@ export function archiveGazePrefix(session, removed) {
     }, 0);
 }
 
-export function localSessionBlob(session, opticalSupport = null) {
+export function localSessionBlob(session, opticalSupport = null, history = null) {
     const { eyeTracking, ...rest } = session;
     const prefix = prefixes.get(eyeTracking);
     const options = { type: 'application/json' };
     const retention = session.experimentMeta?.checkpointRetention?.eyeTracking;
     const restored = session.experimentMeta?.storageRecovery?.signalSeriesIncomplete === true;
-    if (!Array.isArray(eyeTracking)) return new Blob([JSON.stringify(session)], options);
     const included = prefix?.id === session.ids?.session ? prefix : null;
     while (included?.pending.length) flush(included);
     const archived = included?.count || 0;
     const unaccounted = Math.max(included?.dropped || 0, (retention?.sourceWindowEvictedCount || 0) - archived);
     const partial = restored || unaccounted > 0 || retention?.unobservedBetweenCheckpointsPossible === true;
+    const live = session.ids?.session && history?.sessionId === session.ids.session ? history.accumulator : null;
+    if (live || session.heatmapState) {
+        try {
+            const detail = (live || createHeatmapAccumulator({}, session.heatmapState)).localFixations();
+            if (restored || retention?.unobservedBetweenCheckpointsPossible === true) detail.partial = true;
+            rest.localFixationExport = detail;
+        } catch {
+            // A damaged checkpoint must not prevent recovery of the rest of the session.
+            rest.localFixationExport = { version: 'local_fixations.v1', partial: true, reason: 'detail_unavailable' };
+        }
+    }
     if (opticalSupport?.session && opticalSupport.session === session.ids?.session)
         rest.localOpticalSupport = opticalSupport.summary;
     const sync = syncBySession.get(session);
     if (sync && sync.id === session.ids?.session && sync.start === session.startTime)
         rest.localClockSync = { version: 'navigation_releases.v1', releasesMs: sync.times,
             dispatchTimeIndices: sync.dispatch, unknownPointerIndices: sync.unknown };
-    if (!included && !partial && !rest.localOpticalSupport && !rest.localClockSync)
+    if (!Array.isArray(eyeTracking)) return new Blob([JSON.stringify({ ...rest, eyeTracking })], options);
+    if (!included && !partial && !rest.localOpticalSupport && !rest.localClockSync && !rest.localFixationExport)
         return new Blob([JSON.stringify(session)], options);
     rest.localGazeExport = { version: 'local_gaze_chunks.v1', archived, exported: archived + eyeTracking.length,
         missingAtLeast: unaccounted, partial };

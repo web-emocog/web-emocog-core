@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHeatmapAccumulator } from '../../participant-web/js/web-page/heatmap.js';
 import { appendGazeHistory, captureGazeHistory, buildCheckpointHeatmaps } from '../../participant-web/js/session-runtime/gaze-history.mjs';
 import { buildAggregatesPayload } from '../../participant-web/js/unified-aggregates-new.js';
+import { localSessionBlob } from '../../participant-web/js/session-runtime/local-gaze-export.mjs';
 
 const options={gridWidth:4,gridHeight:4};
 function point(t, overrides={}) {
@@ -14,6 +15,50 @@ function point(t, overrides={}) {
 const missing={valid:false,onScreen:false,x:null,y:null,correctedX:null,correctedY:null};
 const obs=(entry)=>entry.fixationPoints.map(p=>[p.startMs,p.durationMs]);
 const total=(bins)=>bins.flat().reduce((a,b)=>a+b,0);
+
+test('local fixation detail exceeds both wire limits, not the checkpoint, and reports missing ordinals after reload', async () => {
+    const session = { ids: { session:'long' }, eyeTracking:[], events:[] };
+    const runtime = {};
+    let t = 0;
+    function fixation(presentationId, end = true) {
+        for (let i=0; i<3; i++, t+=50) appendGazeHistory(session, runtime, point(t,{ presentationId }));
+        if (end) runtime.gazeHistory.accumulator.breakContinuity();
+    }
+    for (let i=0; i<9; i++) for (let j=0; j<502; j++) fixation('p'+i);
+    fixation('p8', false);
+    captureGazeHistory(session, runtime);
+    const snapshot = structuredClone(session.heatmapState);
+    assert.ok(snapshot.perStimulus.every(([,row]) => row.acc.fixations.length === 500));
+    session.heatmaps = buildCheckpointHeatmaps(session);
+    const load = async history => JSON.parse(await localSessionBlob(session,null,history).text()).localFixationExport;
+    const full = await load(runtime.gazeHistory);
+    assert.equal(full.exported, 4519);
+    assert.equal(full.partial,false);
+    assert.deepEqual(full.presentations.at(-1).fixationPoints.slice(-3).map(p=>p.ordinal),[501,502,503]);
+    assert.deepEqual(await load(runtime.gazeHistory),full);
+    assert.deepEqual(session.heatmapState,snapshot);
+    assert.equal(session.localFixationExport,undefined);
+    const wire = buildAggregatesPayload(session, { forIngest:true });
+    const rows = wire.gaze_analytics.presentations;
+    assert.equal(rows.length,9);
+    assert.ok(rows.every(row=>row.fixationsTruncated && row.fixationCountTotal>=502));
+    assert.ok(rows.reduce((n,row)=>n+row.fixationPoints.length,0)<=4000);
+    assert.ok(!JSON.stringify(wire).includes('local_fixations'));
+    const recovered = await load(null);
+    assert.equal(recovered.partial,true);
+    assert.equal(recovered.missingAtLeast,18);
+    const compact = { ids: session.ids, heatmapState: snapshot };
+    assert.deepEqual(JSON.parse(await localSessionBlob(compact).text()).localFixationExport, recovered);
+    compact.heatmapState = { schemaVersion: 'invalid' };
+    assert.equal(JSON.parse(await localSessionBlob(compact).text()).localFixationExport.reason, 'detail_unavailable');
+    assert.deepEqual(await load({...runtime.gazeHistory,sessionId:'other'}), recovered);
+    runtime.gazeHistory = null;
+    t += 1000;
+    fixation('p8');
+    const resumed = await load(runtime.gazeHistory);
+    assert.equal(resumed.missingAtLeast,18);
+    assert.deepEqual(resumed.presentations.at(-1).fixationPoints.slice(-3).map(p=>p.ordinal),[500,503,504]);
+});
 function series(rejection=missing, reloadAfter=-1, begin=true) {
     let c=createHeatmapAccumulator(options);
     if(begin)c.breakContinuity();

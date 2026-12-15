@@ -907,7 +907,7 @@ export function downloadData(status = document.getElementById('downloadResultSta
             ? `session_${sessionId}_aggregates.json`
             : `session_${sessionId}.json`;
         const blob = aggregatesOnly ? new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-            : localSessionBlob(data, state.runtime.localOpticalSupport);
+            : localSessionBlob(data, state.runtime.localOpticalSupport, state.runtime.gazeHistory);
         url = URL.createObjectURL(blob);
 
         anchor = document.createElement('a');

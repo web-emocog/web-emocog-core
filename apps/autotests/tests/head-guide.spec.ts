@@ -1,10 +1,40 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const participantUrl = '/apps/participant-web/mvp_with_precheck_1-updated.html';
 test.beforeEach(async ({ page }) => {
   await page.route('http://127.0.0.1:3000/**', route => route.fulfill({ status: 401, json: {} }));
   await page.goto(participantUrl);
   await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.sessionRuntime);
+});
+
+test('participant downloads local fixation detail only in the full JSON', async ({page}) => {
+  await page.evaluate(async () => {
+    const {sessionData, runtime} = (window as any).__WECOG_STATE__;
+    const {appendGazeHistory} = await import(new URL('js/session-runtime/gaze-history.mjs?v=20261214-return3', location.href).href);
+    sessionData.ids = {session:'local-export', invitationCode:'fixture'};
+    sessionData.finalizedPayload = {ids:sessionData.ids, version:'fixture'};
+    sessionData.eyeTracking = [];
+    for (let i=0; i<501; i++) {
+      for (let j=0; j<3; j++) {
+        const t=i*300+j*50;
+        appendGazeHistory(sessionData, runtime, {t, tRelMs:t, phase:'cognitive_stimulus', blockId:'b', attempt:1,
+          trialId:'t', stimulusId:'s', presentationId:'p', stimulusRect:{left:0,top:0,width:500,height:500},
+          x:200,y:200,correctedX:200,correctedY:200,valid:true,onScreen:true,screenWidth:1000,screenHeight:1000});
+      }
+    }
+    runtime.gazeHistory.accumulator.breakContinuity();
+  });
+  for (const aggregates of [false, true]) {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(checked => {
+      (document.getElementById('aggregatesOnlyCheckbox') as HTMLInputElement).checked = checked;
+      document.getElementById('downloadBtn')!.click();
+    }, aggregates)]);
+    expect(download.suggestedFilename()).toBe('session_local-export' + (aggregates ? '_aggregates' : '') + '.json');
+    const data = JSON.parse(await readFile((await download.path())!, 'utf8'));
+    if (aggregates) expect(data).toEqual({ids:{session:'local-export', invitationCode:'fixture'}, version:'fixture'});
+    else expect(data.localFixationExport).toMatchObject({exported:501, partial:false});
+  }
 });
 
 test('recorded 200ms closure survives missing gaze in a rejected valid-time segment', async ({page}) => {

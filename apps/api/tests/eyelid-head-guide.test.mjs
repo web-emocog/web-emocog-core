@@ -170,7 +170,7 @@ test('ROI motion uses elapsed frame time across 15/30/60Hz switches',()=>{
     assert.equal(roiMotion(p,{...p,t:p.t+251},480),1);
 });
 
-test('isolated 13 degree yaw skips heart only; second rejects history, face loss resets both',()=>{
+test('isolated 13 degree yaw skips heart only; sustained turn rejects history, face loss resets both',()=>{
     let feeds=0, torsoFeeds=0, resets=0;
     class Heart {
         constructor(){this.cfg={minWindowSec:5,windowSec:10,respiration:{minWindowSec:10}};}
@@ -191,12 +191,12 @@ test('isolated 13 degree yaw skips heart only; second rejects history, face loss
     assert.equal(c.engine,first);
     assert.equal(feed(67,0).hrCandidateBpm,78);
     feed(100,13);
-    assert.equal(feed(134,13).rrCandidateRate,15);
+    assert.equal(feed(200,13).rrCandidateRate,15);
     assert.notEqual(c.engine,first);
     assert.equal(feeds,2);
     assert.equal(torsoFeeds,5);
     assert.equal(resets,0);
-    assert.equal(feed(167,0).hrCandidateBpm,undefined);
+    assert.equal(feed(233,0).hrCandidateBpm,undefined);
     assert.equal(c.setCaptureQuality({face:{detected:false}}),false);
     assert.equal(resets,1);
 });

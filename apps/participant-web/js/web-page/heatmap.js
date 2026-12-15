@@ -32,6 +32,7 @@ const DEFAULT_GRID_HEIGHT = 54;
 
 const MAX_DT_MS = 100;        // верхняя граница dtMs — обрезает паузы между фазами
 const FALLBACK_DT_MS = 33;    // первая точка аккумулятора — ~30fps
+const LOCAL_EXTRA_LIMIT = 64000; // per live session; not per presentation
 const DEFAULT_AOI_DIVISOR = 50; // aoiRadius = min(screenW, screenH) / 50 ≈ 22px на 1080p
 
 function clamp01(v) {
@@ -96,21 +97,26 @@ function fixationResult(group) {
     } : null;
 }
 
-function closeFixation(acc) {
+function closeFixation(acc, overflow) {
     const result = fixationResult(acc.fixation);
     if (result) {
         acc.fixationCount++;
         addPointToBins(acc.stimulusBins, result.x, result.y, acc.fixation.qualityWeightedMs);
         if (acc.fixations.length < 500) acc.fixations.push(result);
+        else if (overflow && overflow.count < LOCAL_EXTRA_LIMIT) {
+            if (!overflow.points.has(acc)) overflow.points.set(acc, []);
+            overflow.points.get(acc).push({ ordinal: acc.fixationCount, ...result });
+            overflow.count++;
+        }
     }
     acc.fixation = null;
 }
 
-function appendFixationPoint(acc, point, qualityWeight, observedSupport) {
+function appendFixationPoint(acc, point, qualityWeight, observedSupport, overflow) {
     let group = acc.fixation;
     if (group && (point.t - group.lastT > 100
         || Math.hypot(point.x - group.x / group.count, point.y - group.y / group.count) > 0.04)) {
-        closeFixation(acc);
+        closeFixation(acc, overflow);
         group = null;
     }
     // The first delta belongs to the preceding group, not this fixation's support.
@@ -224,7 +230,10 @@ function nextDtMs(acc, t) {
  * @param {number} [options.aoiRadiusPx] - эталонный радиус AOI для нормализации
  *   качества. По умолчанию min(screenW, screenH) / 50.
  */
-export function createHeatmapAccumulator(options = {}, saved = null) {
+export function createHeatmapAccumulator(options = {}, saved = null, retainLocalDetail = false) {
+    // Not part of options, snapshot() or finalize(): a restored checkpoint only
+    // knows the retained prefix and total. Never join over an unknown ordinal.
+    const overflow = retainLocalDetail ? { count: 0, points: new WeakMap() } : null;
     if (saved && !['heatmap_accumulator.v1', 'heatmap_accumulator.v2'].includes(saved.schemaVersion)) {
         throw new Error('Unsupported heatmap checkpoint');
     }
@@ -260,7 +269,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
     let observedDeltasOnly = false;
     const observationDt = (acc, t, valid) => {
         if (observedSupport && !valid) {
-            closeFixation(acc);
+            closeFixation(acc, overflow);
             acc.lastT = null;
             return 0;
         }
@@ -295,7 +304,7 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
         // Close the previous presentation before clearing the active set.
         if (observedSupport && !validSignal) {
             for (const acc of activeAccumulators) {
-                closeFixation(acc);
+                closeFixation(acc, overflow);
                 acc.lastT = null;
             }
         }
@@ -400,14 +409,14 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
                             - stimulusRef.meta.presentationStartMs),
                         dtMs: stimDt,
                         confidence: Number.isFinite(sample?.confidence) ? sample.confidence : null
-                    }, qualityWeight, observedSupport);
+                    }, qualityWeight, observedSupport, overflow);
                 } else {
                     stimulusRef.acc.outsideStimulusSamples++;
-                    if (observedSupport) closeFixation(stimulusRef.acc);
+                    if (observedSupport) closeFixation(stimulusRef.acc, overflow);
                 }
             } else if (valid) {
                 stimulusRef.acc.outsideStimulusSamples++;
-                if (observedSupport) closeFixation(stimulusRef.acc);
+                if (observedSupport) closeFixation(stimulusRef.acc, overflow);
             }
         }
 
@@ -460,6 +469,25 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
         };
     }
 
+    function localFixations() {
+        let exported = 0, missingAtLeast = 0;
+        const presentations = [];
+        for (const { meta, acc } of perStimulusMap.values()) {
+            const pending = fixationResult(acc.fixation);
+            const total = acc.fixationCount + (pending ? 1 : 0);
+            const points = acc.fixations.map((point, i) => ({ ordinal: i + 1, ...point }));
+            for (const point of overflow?.points.get(acc) ?? []) points.push({ ...point });
+            if (pending) points.push({ ordinal: total, ...pending });
+            const missing = Math.max(0, total - points.length);
+            presentations.push({ ...meta, fixationCountTotal: total, fixationPoints: points,
+                fixationsTruncated: missing > 0 });
+            exported += points.length;
+            missingAtLeast += missing;
+        }
+        return { version: 'local_fixations.v1', algorithmVersion, coordinateSpace: 'stimulus_normalized_0_1',
+            exported, missingAtLeast, partial: missingAtLeast > 0 || summary.omittedPresentations > 0, presentations };
+    }
+
     function snapshot() {
         return structuredClone({ schemaVersion: observedSupport ? 'heatmap_accumulator.v2' : 'heatmap_accumulator.v1', options: { ...options, gridWidth: width, gridHeight: height,
             screenWidth: fallbackW, screenHeight: fallbackH }, perStimulus: [...perStimulusMap], perBlock: [...perBlockMap], session: sessionAcc, summary });
@@ -469,12 +497,12 @@ export function createHeatmapAccumulator(options = {}, saved = null) {
         // Retain completed fixations, but never connect two accepted stretches
         // across an excluded QC interval, including gaps shorter than 100 ms.
         for (const acc of activeAccumulators) {
-            closeFixation(acc);
+            closeFixation(acc, overflow);
             acc.lastT = null;
             continuityBreaks.add(acc);
         }
     }
-    return { add, finalize, snapshot, setValidationRmsPx, breakContinuity, lastTimestamp: () => summary.lastT };
+    return { add, finalize, localFixations, snapshot, setValidationRmsPx, breakContinuity, lastTimestamp: () => summary.lastT };
 }
 
 export function buildHeatmaps(samples, options = {}) {

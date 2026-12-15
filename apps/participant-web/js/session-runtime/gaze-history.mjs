@@ -12,7 +12,7 @@ function history(sessionData, runtime, options = {}) {
         return runtime.gazeHistory.accumulator;
     }
     const accumulator = createHeatmapAccumulator({ gridWidth: 32, gridHeight: 18,
-        validationRmsPx: sessionData.gazeValidation?.metrics?.accuracyPx ?? null, ...options }, sessionData.heatmapState || null);
+        validationRmsPx: sessionData.gazeValidation?.metrics?.accuracyPx ?? null, ...options }, sessionData.heatmapState || null, true);
     const saved = validMovementState(sessionData.gazeMovementState, id) ? sessionData.gazeMovementState : null;
     const movement = createGazeMovementAccumulator({}, saved);
     for (const sample of sessionData.eyeTracking || []) {

@@ -11,8 +11,9 @@
     const SCALE = 1000000;
     const LINK_BIT = 0x100000;
     const MAX_CHUNK_CHARS = CHUNK_ROWS * 12;
-    const TORSO_METHOD = 'research.torso_multiscale_bounded.v2';
-    const isTorsoMethod = method => method === TORSO_METHOD || method === 'research.torso_multiscale_bounded.v1';
+    const TORSO_METHOD = 'research.torso_multiscale_bounded.v3';
+    const isTorsoMethod = method => method === TORSO_METHOD
+        || method === 'research.torso_multiscale_bounded.v2' || method === 'research.torso_multiscale_bounded.v1';
     const GAP_REASONS = Object.freeze(['warming_up','face_missing','face_position','chest_out_of_frame',
         'confidence_below_threshold','no_estimate','analysis_unavailable','paused']);
     const MAX_GAPS = 2000;

@@ -190,7 +190,7 @@ test('heart-rate confidence profiles expose all rows without counting lower-conf
   const content = await readFile((await download.path())!, 'utf8');
   expect(content).toContain('estimate,heartRate,medium,research.pos_candidate_envelope.v1,beats/min,500,,80,0.9,false,,500,4000');
   expect(content).toContain('profile_threshold,500,4000');
-  expect(content).toContain('estimate,respiration,,research.torso_multiscale_bounded.v2,breaths/min,1000,,15,0.13,false,,500,4000');
+  expect(content).toContain('estimate,respiration,,research.torso_multiscale_bounded.v3,breaths/min,1000,,15,0.13,false,,500,4000');
   await explorer.getByRole('spinbutton', { name: 'From, s' }).fill('5');
   await explorer.getByRole('button', { name: 'Show interval' }).click();
   await expect(explorer.locator('[data-physio-status]')).toContainText('start must precede end');

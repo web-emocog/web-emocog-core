@@ -9,7 +9,7 @@ export const HEART_RATE_METHODS = Object.freeze({
         label: { ru: 'CHROM (экспериментальный)', en: 'CHROM (experimental)' } }),
     auto: Object.freeze({ algorithm: 'auto', methodVersion: 'continuous_signals.v2.auto', experimental: true,
         label: { ru: 'Автовыбор POS/CHROM (экспериментальный)', en: 'Automatic POS/CHROM (experimental)' } }),
-    pos_candidates: Object.freeze({ algorithm: 'pos', methodVersion: 'research.pos_candidate_envelope.v2', experimental: true,
+    pos_candidates: Object.freeze({ algorithm: 'pos', methodVersion: 'research.pos_candidate_envelope.v3', experimental: true,
         label: { ru: 'POS с расширенным охватом (кандидаты)', en: 'Extended-coverage POS (candidates)' } })
 });
 
@@ -18,7 +18,7 @@ export const RESPIRATION_METHODS = Object.freeze({
         label: { ru: 'По яркости кожи (текущий)', en: 'Skin brightness (current)' } }),
     motion: Object.freeze({ methodVersion: 'respiration_motion.consensus.v1', experimental: true,
         label: { ru: 'По движению головы и плеч (экспериментальный)', en: 'Head and shoulder motion (experimental)' } }),
-    torso: Object.freeze({ methodVersion: 'research.torso_multiscale_bounded.v2', experimental: true,
+    torso: Object.freeze({ methodVersion: 'research.torso_multiscale_bounded.v3', experimental: true,
         label: { ru: 'Деформация грудной клетки (исследовательский ряд)', en: 'Thorax deformation (research series)' } })
 });
 

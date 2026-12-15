@@ -1,4 +1,4 @@
-import { TorsoPilot, WIDTH, HEIGHT, boundedMultiscaleRate }
+import { TorsoPilot, WIDTH, HEIGHT, FS, boundedMultiscaleRate }
     from '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs?v=20261214-return3';
 
 import { chestFraming } from './physiology-capture-policy.mjs?v=20261214-return3';
@@ -18,7 +18,14 @@ export class TorsoRespirationCollector {
         this.rgba = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
         this.columns = new Uint32Array(WIDTH);
         this.sourceWidth = null;
+        // Per pipeline, not per window: a framing reset must not erase the denominator.
+        this.eligibleFrames = 0;
+        this.sampledFrames = 0;
         this.reset();
+    }
+
+    samplingSummary() {
+        return { targetHz: FS, eligibleFrames: this.eligibleFrames, sampledFrames: this.sampledFrames };
     }
 
     reset() {
@@ -27,6 +34,7 @@ export class TorsoRespirationCollector {
     }
 
     update(t, landmarks, pixels) {
+        if (!Number.isFinite(t)) return null;
         const { width, height, data } = pixels || {};
         const regions = chestRegions(landmarks);
         if (!regions || !Number.isInteger(width) || !Number.isInteger(height) || width < WIDTH || height < HEIGHT
@@ -42,6 +50,7 @@ export class TorsoRespirationCollector {
             this.pilot = new TorsoPilot(regions, { mode: 'multiscale' });
             this.coverageReason = 'warming_up';
         }
+        this.eligibleFrames++;
         if (!this.pilot.wantsFrame(t)) return null;
         if (width !== this.sourceWidth) {
             for (let x = 0; x < WIDTH; x++) this.columns[x] = 4 * Math.floor((x + .5) * width / WIDTH);
@@ -57,6 +66,7 @@ export class TorsoRespirationCollector {
             }
         }
         const row = this.pilot.push(t, this.rgba);
+        this.sampledFrames++;
         if (!row) return null;
         const rate = boundedMultiscaleRate(row.estimate?.rate, row.arms?.multiscale) ?? null;
         // A missing 20 s source window after motion is not a rejected spectral peak.
