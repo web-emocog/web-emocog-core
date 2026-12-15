@@ -1,4 +1,6 @@
 const ATTENTION_ALGO_VERSION = '2.5.0';
+// Keep v2.5 only for explicit offline before/after comparisons.
+const CONTINUOUS_BLINK_VERSION = '2.6.0';
 const TRACKING_START_PHASE = 'tracking_test';
 
 const DEFAULTS = Object.freeze({
@@ -211,6 +213,10 @@ function detectClosureEvents(relativeSamples, config) {
     let closeStreak = 0;
     let openStreak = 0;
     let previousRelative = null;
+    // Confirmation is delayed. The endpoint and its amplitude belong to the
+    // first sample of the uninterrupted reopening streak, not to the ACK.
+    let firstOpen = null;
+    let armed = !config.firstOpenEndpoint;
 
     let candidateStartMs = null;
     let candidatePreOpen = null;
@@ -220,6 +226,7 @@ function detectClosureEvents(relativeSamples, config) {
     const resetCandidate = () => {
         state = 'open'; closeStreak = 0; openStreak = 0; previousRelative = null;
         candidateStartMs = null; candidatePreOpen = null;
+        firstOpen = null; armed = !config.firstOpenEndpoint;
         minRelative = Infinity; minRelativeTimeMs = null;
     };
 
@@ -233,6 +240,11 @@ function detectClosureEvents(relativeSamples, config) {
         previousTimestamp = t;
         if (!Number.isFinite(rel)) { resetCandidate(); continue; }
 
+        // Do not infer the onset of a closure already in progress at warm-up.
+        if (!armed) {
+            if (rel >= config.openThresholdRel) { armed = true; previousRelative = rel; }
+            continue;
+        }
         if (state === 'open') {
             if (rel <= config.closeThresholdRel) {
                 closeStreak++;
@@ -264,19 +276,21 @@ function detectClosureEvents(relativeSamples, config) {
             }
 
             if (rel >= config.openThresholdRel) {
+                if (openStreak === 0) firstOpen = sample;
                 openStreak++;
             } else {
                 openStreak = 0;
             }
 
             if (openStreak >= config.minConfirmFrames && Number.isFinite(candidateStartMs)) {
-                const endMs = t;
+                const endpoint = config.firstOpenEndpoint ? firstOpen : sample;
+                const endMs = endpoint.t;
                 const startMs = candidateStartMs;
                 const durationMs = withDurationMs(startMs, endMs);
                 const minRel = Number.isFinite(minRelative) ? minRelative : rel;
                 const minTime = Number.isFinite(minRelativeTimeMs) ? minRelativeTimeMs : startMs;
                 const preOpenRel = Number.isFinite(candidatePreOpen) ? candidatePreOpen : config.openThresholdRel;
-                const postOpenRel = rel;
+                const postOpenRel = endpoint.relativeOpenness;
                 const downDt = Math.max(1, withDurationMs(startMs, minTime));
                 const upDt = Math.max(1, withDurationMs(minTime, endMs));
                 const amplitude = clamp01((preOpenRel - minRel) / Math.max(preOpenRel, 1e-6));
@@ -481,12 +495,23 @@ function closureEvidence(samples, config) {
         indices.set(sample.t, rows.length);
         rows.push(sample);
     }
+    // A single baseline and a single observation mask per channel drive both
+    // the blink events and their exposure. PERCLOS retains its own method.
+    const continuous = config.firstOpenEndpoint === true;
+    const channelEvents = {leftEAR: [], rightEAR: [], earAvg: []};
     const states = { leftEAR: new Uint8Array(rows.length), rightEAR: new Uint8Array(rows.length),
         earAvg: new Uint8Array(rows.length) };
     for (const channel of Object.keys(states)) {
         let segment = [];
         const flush = () => {
-            for (const point of buildRelativeSignal(segment, channel, config)) {
+            if (segment.length === 0) return;
+            const relative = buildRelativeSignal(segment, channel, config);
+            if (continuous) {
+                for (const event of detectClosureEvents(relative, config)) {
+                    if (event.isBlink) channelEvents[channel].push({...event, sourceEye:channel});
+                }
+            }
+            for (const point of relative) {
                 if (!Number.isFinite(point.relativeOpenness)) continue;
                 states[channel][indices.get(point.t)] = point.relativeOpenness <= config.closeThresholdRel ? 3
                     : point.relativeOpenness >= config.openThresholdRel ? 1 : 2;
@@ -496,21 +521,28 @@ function closureEvidence(samples, config) {
         for (const row of rows) {
             const previous = segment.at(-1);
             if (previous && (row.t - previous.t > config.maxEyeIntervalMs
-                || !sameContext(previous, row, EYE_CONTEXT_KEYS))) flush();
+                || (!continuous && !sameContext(previous, row, EYE_CONTEXT_KEYS)))) flush();
             if (!Number.isFinite(row[channel]) || row[channel] < 0 || row.valid === false) flush();
             else segment.push(row);
         }
         flush();
     }
+    // Bit 0 = usable blink link; bit 1 = both eyes observed on that link.
+    const links = continuous ? new Uint8Array(rows.length) : null;
     let bothObservedMs = 0, anyObservedMs = 0, rawObservedMs = 0;
     for (let i = 1; i < rows.length; i++) {
         const a = rows[i - 1], b = rows[i], dt = b.t - a.t;
-        if (dt > config.maxEyeIntervalMs || !sameContext(a, b, EYE_CONTEXT_KEYS)) continue;
+        if (dt > config.maxEyeIntervalMs) continue;
+        const same = sameContext(a, b, EYE_CONTEXT_KEYS);
+        if (!same && !continuous) continue;
         const left = Boolean(states.leftEAR[i - 1] && states.leftEAR[i]);
         const right = Boolean(states.rightEAR[i - 1] && states.rightEAR[i]);
         if (left && right) bothObservedMs += dt;
-        if (left || right || (states.earAvg[i - 1] && states.earAvg[i])) anyObservedMs += dt;
-        if ([a.earAvg, b.earAvg].every(Number.isFinite) && a.valid !== false && b.valid !== false) rawObservedMs += dt;
+        const any = left || right || Boolean(states.earAvg[i - 1] && states.earAvg[i]);
+        if (any) anyObservedMs += dt;
+        if (links) links[i] = (any ? 1 : 0) | (left && right ? 2 : 0);
+        // Keep legacy raw eye exposure for the unrelated PERCLOS denominator.
+        if (same && [a.earAvg, b.earAvg].every(Number.isFinite) && a.valid !== false && b.valid !== false) rawObservedMs += dt;
     }
     function classify(group) {
         if (group.length > 2 || group.some(event => !['leftEAR', 'rightEAR'].includes(event.sourceEye))) return 'unknown';
@@ -520,7 +552,7 @@ function closureEvidence(samples, config) {
         let jointClosed = false, unilateralFrames = 0;
         const source = group[0].sourceEye, other = source === 'leftEAR' ? 'rightEAR' : 'leftEAR';
         for (let i = first; i <= last; i++) {
-            if (!states.leftEAR[i] || !states.rightEAR[i] || !sameContext(rows[first], rows[i], EYE_CONTEXT_KEYS)
+            if (!states.leftEAR[i] || !states.rightEAR[i] || (!continuous && !sameContext(rows[first], rows[i], EYE_CONTEXT_KEYS))
                 || (i > first && rows[i].t - rows[i - 1].t > config.maxEyeIntervalMs)) return 'unknown';
             if (states.leftEAR[i] === 3 && states.rightEAR[i] === 3) jointClosed = true;
             if (group.length === 1 && states[source][i] === 3) {
@@ -531,7 +563,8 @@ function closureEvidence(samples, config) {
         if (group.length === 2) return group[0].sourceEye !== group[1].sourceEye && jointClosed ? 'bilateral' : 'unknown';
         return unilateralFrames >= config.minConfirmFrames ? 'unilateral' : 'unknown';
     }
-    return { labels, classify, bothObservedMs, anyObservedMs, rawObservedMs };
+    return { labels, classify, bothObservedMs, anyObservedMs, rawObservedMs,
+        ...(continuous ? {rows, indices, links, channelEvents, bounds:new Map()} : {}) };
 }
 
 function pickBlinkRepresentative(group, evidence) {
@@ -553,6 +586,11 @@ function pickBlinkRepresentative(group, evidence) {
         sourceEye: sourceEyes.length === 1 ? sourceEyes[0] : 'merged'
     };
     evidence.labels.set(representative, evidence.classify(group));
+    if (evidence.bounds) {
+        const first = group.reduce((t,e) => Math.min(t, e.startMs), Infinity);
+        const last = group.reduce((t,e) => Math.max(t, e.endMs), -Infinity);
+        evidence.bounds.set(representative, {first, last});
+    }
     return representative;
 }
 
@@ -633,6 +671,94 @@ function detectBlinkEventsDualEye(sortedEye, config, evidenceRows = sortedEye) {
     };
 }
 
+// Two local half-amplitude crossings around the minimum mean lid aperture.
+// Neither the original event boundaries nor eligibility for matching change.
+export function halfAmplitudeMs(samples, indices, event, maxGapMs) {
+    const from = indices.get(event.startMs), end = indices.get(event.endMs);
+    if (!(from > 0 && end > from)) return null;
+    const a = from - 1;
+    let m = a;
+    for (let i = a; i <= end; i++) {
+        const row = samples[i], dt = i > a ? row.t - samples[i-1].t : 0;
+        if (row.valid === false || !Number.isFinite(row.earAvg) || row.earAvg < 0 ||
+            (i > a && !(dt > 0 && dt <= maxGapMs))) return null;
+        if (row.earAvg < samples[m].earAvg) m = i;
+    }
+    if (m === a || m === end) return null;
+    function crossing(edge, step) {
+        const low = samples[m].earAvg, high = samples[edge].earAvg;
+        if (!(high > low)) return null;
+        const half = (high + low) / 2;
+        for (let i = m; i !== edge; i += step) {
+            const u = samples[i], v = samples[i+step];
+            if (v.earAvg >= half) return u.t + (v.t-u.t) * (half-u.earAvg) / (v.earAvg-u.earAvg);
+        }
+        return null;
+    }
+    const start = crossing(a, -1), finish = crossing(end, 1);
+    return start != null && finish > start ? finish - start : null;
+}
+
+function bilateralHalfTiming(rows, source, events) {
+    const widths = [];
+    for (const event of events) {
+        if (source.evidence.labels.get(event) !== 'bilateral') continue;
+        const width = halfAmplitudeMs(rows, source.evidence.indices, event, source.detectionConfig.maxEyeIntervalMs);
+        if (Number.isFinite(width) && round(width, 2) > 0) widths.push(width);
+    }
+    return {
+        version: 'bilateral_ear_half.v1', count: widths.length,
+        meanMs: widths.length ? round(mean(widths), 2) : null,
+        medianMs: widths.length ? round(percentile(widths, .5), 2) : null
+    };
+}
+
+// Trial boundaries do not reset eyelid movement. Only select complete events.
+export function continuousBlinkSource(samples) {
+    const rows = samples.filter(s => Number.isFinite(s?.t)).sort((a,b) => a.t - b.t);
+    const detectionConfig = {...getBlinkDetectionConfig(DEFAULTS), firstOpenEndpoint:true};
+    const evidence = closureEvidence(rows, detectionConfig);
+    const {leftEAR, rightEAR, earAvg} = evidence.channelEvents;
+    const both = [...leftEAR, ...rightEAR];
+    const events = both.length ? mergeBlinkEvents(both, detectionConfig, evidence) : earAvg;
+    // Average-only legacy records can establish an event, never laterality.
+    if (!both.length) for (const event of events) evidence.labels.set(event, 'unknown');
+    return {evidence, events, detectionConfig};
+}
+
+function selectBlinkScope(rows, source, config) {
+    const {evidence, events, detectionConfig} = source;
+    const {indices, links, bounds, labels} = evidence;
+    // Every selected endpoint records the start index of its uninterrupted
+    // selected span. Check the entire merged event, including the other eye.
+    const starts = new Map();
+    let previous = null, lastIndex = -1, span = -1;
+    let bothObservedMs = 0, anyObservedMs = 0, rawObservedMs = 0;
+    for (const row of rows) {
+        const i = indices.get(row.t);
+        if (i === lastIndex) continue;
+        const dt = previous ? row.t - previous.t : 0;
+        if (previous && dt <= config.maxEyeIntervalMs && sameContext(previous, row, EYE_CONTEXT_KEYS)
+            && Number.isFinite(previous.earAvg) && Number.isFinite(row.earAvg)
+            && previous.valid !== false && row.valid !== false) rawObservedMs += dt;
+        if (i === lastIndex + 1 && (links[i] & 1)) {
+            anyObservedMs += dt;
+            if (links[i] & 2) bothObservedMs += dt;
+        } else span = i;
+        starts.set(i, span);
+        previous = row;
+        lastIndex = i;
+    }
+    const blinkEvents = events.filter(event => {
+        const range = bounds.get(event);
+        const start = indices.get(range?.first ?? event.startMs);
+        const end = indices.get(range?.last ?? event.endMs);
+        return starts.has(start) && starts.get(start) === starts.get(end);
+    });
+    return {blinkEvents, detectionConfig,
+        evidence: {labels, bothObservedMs, anyObservedMs, rawObservedMs}};
+}
+
 function summarizeClosureClasses(detection) {
     const counts = { bilateral: 0, unilateral: 0, unknown: 0 };
     for (const event of detection.blinkEvents) counts[detection.evidence.labels.get(event) || 'unknown']++;
@@ -644,14 +770,16 @@ function summarizeClosureClasses(detection) {
         unclassifiedClosureCount: anyObservedMs > 0 ? counts.unknown : null };
 }
 
-export function liveBlinkSnapshot(eyeSignals, now = Date.now()) {
+export function liveBlinkSnapshot(eyeSignals, now = Date.now(), {continuousBlinks = true}={}) {
     const last = eyeSignals?.at(-1);
     if (!Number.isFinite(last?.t) || !Number.isFinite(now) || last.t > now || now - last.t > DEFAULTS.maxEyeIntervalMs) return null;
     let first = eyeSignals.length - 1;
     while (first > 0 && eyeSignals.length - first < 512 && eyeSignals[first - 1]?.t >= last.t - 5000
-        && sameContext(eyeSignals[first - 1], last, EYE_CONTEXT_KEYS)) first--;
+        && (continuousBlinks || sameContext(eyeSignals[first - 1], last, EYE_CONTEXT_KEYS))) first--;
     const rows = eyeSignals.slice(first).filter(row => Number.isFinite(row?.t)).sort((a, b) => a.t - b.t);
-    const detection = detectBlinkEventsDualEye(rows.filter(row => Number.isFinite(row.earAvg)), DEFAULTS, rows);
+    const detection = continuousBlinks
+        ? selectBlinkScope(rows, continuousBlinkSource(rows), DEFAULTS)
+        : detectBlinkEventsDualEye(rows.filter(row => Number.isFinite(row.earAvg)), DEFAULTS, rows);
     return { fromMs: rows[0].t, untilMs: last.t, ...summarizeClosureClasses(detection) };
 }
 
@@ -1111,7 +1239,7 @@ function computeHippusProxy(eyeSignals, config) {
 
 function buildSubsetMeta(config, scopeMeta = null) {
     return {
-        algorithmVersion: ATTENTION_ALGO_VERSION,
+        algorithmVersion: config.blinkSource ? CONTINUOUS_BLINK_VERSION : ATTENTION_ALGO_VERSION,
         baselineWindowMs: config.baselineWindowMs,
         baselinePercentile: config.baselinePercentile,
         warmupMs: config.warmupMs,
@@ -1160,7 +1288,9 @@ function buildSubsetMeta(config, scopeMeta = null) {
 function computeMetricsForSubset(eyeSignals, gazeSamples, config = DEFAULTS, scopeMeta = null) {
     const evidenceRows = (eyeSignals || []).filter(s => Number.isFinite(s?.t)).sort((a, b) => a.t - b.t);
     const sortedEye = evidenceRows.filter(s => Number.isFinite(s?.earAvg));
-    const blinkDetection = detectBlinkEventsDualEye(sortedEye, config, evidenceRows);
+    const blinkDetection = config.blinkSource
+        ? selectBlinkScope(evidenceRows, config.blinkSource, config)
+        : detectBlinkEventsDualEye(sortedEye, config, evidenceRows);
     const eyeDurationMs = blinkDetection.evidence.rawObservedMs;
 
     const relativeSamples = buildRelativeEyeSignal(sortedEye, config);
@@ -1244,11 +1374,12 @@ function uniq(values) {
     return [...new Set(values)];
 }
 
-export function buildAttentionMetrics(sessionData) {
+export function buildAttentionMetrics(sessionData, {continuousBlinks = true}={}) {
     const rawEyeSignals = Array.isArray(sessionData?.eyeSignals) ? sessionData.eyeSignals : [];
     const rawGazeSamples = Array.isArray(sessionData?.eyeTracking) ? sessionData.eyeTracking : [];
     const eyeSignals = rawEyeSignals;
     const gazeSamples = rawGazeSamples;
+    const config = continuousBlinks ? {...DEFAULTS, blinkSource:continuousBlinkSource(eyeSignals)} : DEFAULTS;
     const firstTimestamp = minimumFinite([
         ...eyeSignals.map(sample => sample?.t),
         ...gazeSamples.map(sample => sample?.t)
@@ -1258,12 +1389,18 @@ export function buildAttentionMetrics(sessionData) {
         scopeStartMs: firstTimestamp,
         scopeFilterApplied: false
     };
-    const global = computeMetricsForSubset(eyeSignals, gazeSamples, DEFAULTS, scopeMeta);
+    const global = computeMetricsForSubset(eyeSignals, gazeSamples, config, scopeMeta);
+    // Separate, whole-session measure. Do not overwrite detection durations,
+    // change the historical algorithm, or pool incompletely observed eyelids.
+    if (continuousBlinks) {
+        global.blinkDynamics.bilateralHalfDuration = bilateralHalfTiming(
+            config.blinkSource.evidence.rows, config.blinkSource, global.blinkDynamics.blinks);
+    }
     const postCalibrationSamples = filterPostCalibrationSamples(rawEyeSignals, rawGazeSamples);
     const postCalibration = computeMetricsForSubset(
         postCalibrationSamples.eyeSignals,
         postCalibrationSamples.gazeSamples,
-        DEFAULTS,
+        config,
         postCalibrationSamples.scope
     );
 
@@ -1276,7 +1413,7 @@ export function buildAttentionMetrics(sessionData) {
         perPhase[phase] = computeMetricsForSubset(
             eyeSignals.filter(s => s?.phase === phase),
             gazeSamples.filter(s => s?.phase === phase),
-            DEFAULTS,
+            config,
             scopeMeta
         );
     }
@@ -1290,7 +1427,7 @@ export function buildAttentionMetrics(sessionData) {
         perBlock[String(blockId)] = computeMetricsForSubset(
             eyeSignals.filter(s => s?.blockId === blockId),
             gazeSamples.filter(s => s?.blockId === blockId),
-            DEFAULTS,
+            config,
             scopeMeta
         );
     }
@@ -1299,13 +1436,13 @@ export function buildAttentionMetrics(sessionData) {
         cognitiveStimulus: computeMetricsForSubset(
             eyeSignals.filter(s => s?.phase === 'cognitive_stimulus'),
             gazeSamples.filter(s => s?.phase === 'cognitive_stimulus'),
-            DEFAULTS,
+            config,
             scopeMeta
         )
     };
 
     return {
-        version: ATTENTION_ALGO_VERSION,
+        version: continuousBlinks ? CONTINUOUS_BLINK_VERSION : ATTENTION_ALGO_VERSION,
         computedAt: Date.now(),
         scope: 'whole_measured_session',
         coverage: { gaze: (sessionData.heatmaps?.accumulation?.summary?.sampleCountTotal

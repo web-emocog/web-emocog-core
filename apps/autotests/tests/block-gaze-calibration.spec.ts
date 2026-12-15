@@ -16,7 +16,7 @@ test('step 3 keeps the optional gaze toggle across re-open, undo and draft save'
   const option = page.locator('#additionalGazeCalibration');
   await expect(option).not.toBeChecked();
   await expect(option).toHaveAccessibleName(/Добавить дополнительные калибровки|Add extra gaze calibrations/);
-  await expect(option).toHaveAccessibleDescription(/рекомендуется для глазодвигательных исследований|Recommended for eye movement studies/);
+  await expect(option).toHaveAccessibleDescription(/рекомендуется для глазодвигательных исследований|recommended for eye movement studies/i);
   await option.check();
   await page.locator('#undoProtocolBtn').click();
   await expect(option).not.toBeChecked();
@@ -44,7 +44,8 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
   await page.evaluate(async ({ landmarks, type }) => {
     const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
     await w.GazeTrackerReady;
-    s.sessionData.precheck = { pass_fail: true };
+    s.sessionData.precheck = { pass_fail: true, timestamp: Date.now() };
+    w.checkedAt = s.sessionData.precheck.timestamp;
     r.policyShown = true;
     r.saveCheckpoint = async () => true;
     r.startContinuousModules = async () => true;
@@ -63,6 +64,8 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
           return { rawX: x, rawY: y, correctedX: x, correctedY: y, frameTimestamp: timestamp, valid: true };
         },
       };
+      const { acceptReference } = await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261214-return3',location.href).href);
+      acceptReference(w.previousTracker,Array(9).fill({x:.45,y:.48,w:.32,h:.44,eyeX:.45,eyeY:.425,yaw:2,pitch:1,roll:0,aspect:4/3}));
     }
     w.qcPaused = 0;
     w.qcReset = 0;
@@ -71,25 +74,38 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
       setValidationData() {}, getSummary: () => ({}), isRunning: () => false,
     };
     w.captureTimer = setInterval(() => {
-      s.runtime.lastPrecheckResult = { timestamp: performance.now(), landmarks, eyes: { bothOpen: !w.rejectFrames },
+      s.runtime.lastPrecheckResult = { timestamp: performance.now(), landmarks,
+        face: {detected:true,bbox:{x:.2,y:.2,width:.6,height:.65}},frameSize:{width:640,height:480},eyes: { bothOpen: !w.rejectFrames },
         pose: { status: 'stable', yaw: 0, pitch: 0, roll: 0 } };
     }, 33);
     s.runtime.invitationProtocolDefinition = {
       version: 'v2.0-scheduled-gaze', settings: { additionalGazeCalibration: true },
-      blocks: [type === 'passive'
+      blocks: [
+        { id: 'first-instruction', type: 'instruction', content: { title: 'Start first task', text: 'First task instructions.' } },
+        { id: 'first', type: 'passive', content: { useFixation: false, slideDuration: 1000,
+          trials: [{ stimulusId: 'std_simple_black_square', duration: 1000 }] } },
+        ...(type === 'passive' ? [{ id: 'view-instruction', type: 'instruction',
+          content: { title: 'Next task instructions', text: 'Next task instructions.' } }] : []),
+        type === 'passive'
         ? { id: 'view', type, content: { useFixation: false, slideDuration: 10000,
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000 }] } }
         : { id: 'view', type, taskType: 'simple_rt', blockConfig: { useFixation: false },
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000, action: 'Space' }] }],
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261208-block-choice1', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261214-return3', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   }, { landmarks: landmarksForGaze(0, 0), type });
   const start = page.locator('#cogStartBtn');
+  await expect(page.locator('#cogText')).toContainText('First task instructions.');
+  await expect(page.locator('#calibrationIntro')).not.toBeVisible();
   await expect(start).toBeEnabled();
   await start.evaluate((button: HTMLElement) => button.click());
+  await page.clock.runFor(4500);
+  await expect(page.locator('[data-session-modal-action]')).toBeVisible();
+  await page.locator('[data-session-modal-action]').evaluate((button: HTMLElement) => button.click());
   await expect(page.locator('#calibrationIntro')).toBeVisible();
+  await expect(page.getByText('Next task instructions.', { exact: true })).not.toBeVisible();
   await expect(page.locator('#calibrationIntroText')).toContainText(/девяти.*один раз|nine.*once/);
   await page.locator('#calibrationIntroStartBtn').evaluate((button: HTMLElement) => button.click());
   const point = page.locator('#fullscreenCalibPoint');
@@ -119,7 +135,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
       done: s.sessionData.completedBlockGazeCalibrations || [],
       attempts: s.sessionData.events.filter((e: any) => e.type === 'session_block_attempt_start').length };
   });
-  expect(before).toEqual({ fitted: true, points: 9, paused: 1, measuredBlock: null, done: [], attempts: 0 });
+  expect(before).toEqual({ fitted: true, points: 9, paused: 1, measuredBlock: null, done: [], attempts: 1 });
   await page.evaluate(() => {
     const w = window as any, s = w.__WECOG_STATE__;
     clearInterval(w.captureTimer);
@@ -139,20 +155,42 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
     }, 67);
     document.getElementById('validationIntroStartBtn')!.click();
   });
-  await page.clock.runFor(46000);
+  const check = await page.evaluate(() => {
+    const w=window as any, d=w.__WECOG_STATE__.sessionData;
+    const start=d.events.find((e:any)=>e.type==='validation_start');
+    return [d.precheck.timestamp===w.checkedAt, d.events.find((e:any)=>e.type==='calibration_targeted_start').trialId,
+      start.correctionPointCount,start.benchmarkPointCount];
+  });
+  expect(check).toEqual([true,null,type==='passive'?0:9,5]);
+  await page.clock.runFor(type==='passive'?18000:46000);
   const validation = await page.evaluate(() => {
     const result = (window as any).__WECOG_STATE__.sessionData.gazeValidation;
     return { passed: result?.passed, coverage: result?.coverage, technicalError: result?.technicalError };
   });
   expect(validation, JSON.stringify(validation)).toMatchObject({ passed: true });
   await expect(page.locator('#continueAfterValidationBtn')).toBeVisible();
+  const reference = await page.evaluate(async () => {
+    const { referenceFor } = await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261214-return3',location.href).href);
+    const { getHeadPoseGuideSnapshot } = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261214-return3',location.href).href);
+    return { selected:referenceFor((window as any).__WECOG_STATE__.runtime.gazeTracker), hint:getHeadPoseGuideSnapshot().reference };
+  });
+  if (type !== 'passive') expect(reference.selected).toMatchObject({w:.6, h:.65});
+  else expect(reference.selected).toMatchObject({w:.32,h:.44,yaw:2}); // Incumbent won.
+  expect(reference.hint).toMatchObject({centerX:reference.selected.x,centerY:reference.selected.y,
+    width:reference.selected.w,height:reference.selected.h,yaw:reference.selected.yaw});
   await page.locator('#continueAfterValidationBtn').evaluate((button: HTMLElement) => button.click());
   await page.clock.runFor(100);
+  if (type === 'passive') await expect(page.locator('#cogText')).toContainText('Next task instructions.');
+  await expect(start).toBeVisible();
+  await expect(start).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).__WECOG_STATE__.runtime.sessionRuntime.getCurrentBlock())).toBeNull();
+  await start.evaluate((button: HTMLElement) => button.click());
+  await page.clock.runFor(1000);
   const after = await page.evaluate(async () => {
     const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
     clearInterval(w.previousCaptureTimer);
     const skipped = await r.ensureGazeCalibration({ scheduledBlock: { id: 'view', type: 'cognitive_task' } });
-    const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261204-capacity1', location.href).href);
+    const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261214-return3', location.href).href);
     return { done: s.sessionData.completedBlockGazeCalibrations, reset: w.qcReset, block: r.getCurrentBlock()?.blockId,
       skipped, phase: s.runtime.currentPhase,
       incumbentKept: !!w.previousTracker && !w.incumbentDisposed && s.runtime.gazeTracker === w.previousTracker,
@@ -162,6 +200,44 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
   expect(after).toEqual({ done: ['view'], reset: 0, block: 'view', skipped: true,
     phase: 'cognitive_stimulus', extraWireField: false, incumbentKept: type === 'passive',
     challengerDisposed: type === 'passive', observerReleased: true });
+});
+
+test('failed scheduled calibration does not reveal the next instruction and can be retried', async ({ page }) => {
+  await page.goto(participantUrl);
+  await page.waitForFunction(() => (window as any).__WECOG_STATE__?.runtime?.sessionRuntime);
+  await page.evaluate(async () => {
+    const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
+    r.policyShown = true;
+    r.saveCheckpoint = async () => true;
+    w.boundaryCalls = [];
+    r.ensureGazeCalibration = async ({ scheduledBlock }: any = {}) => {
+      if (!scheduledBlock) return true;
+      w.boundaryCalls.push(scheduledBlock.id);
+      if (w.boundaryCalls.length === 1) throw Error('local_retry_fixture');
+      s.sessionData.completedBlockGazeCalibrations = [scheduledBlock.id];
+      return true;
+    };
+    s.runtime.invitationProtocolDefinition = {
+      version: 'v2.0-scheduled-gaze', settings: { additionalGazeCalibration: true },
+      blocks: [
+        { id: 'first', type: 'passive', content: { useFixation: false, slideDuration: 1000,
+          trials: [{ stimulusId: 'std_simple_black_square', duration: 1000 }] } },
+        { id: 'next-instruction', type: 'instruction', content: { title: 'Second task', text: 'Read this after calibration.' } },
+        { id: 'second', type: 'passive', content: { useFixation: false, slideDuration: 1000,
+          trials: [{ stimulusId: 'std_simple_black_square', duration: 1000 }] } },
+      ]
+    };
+    const { loadAndStartCognitiveTask } = await import(new URL(
+      'js/web-page/experimental_task-updated.js?v=20261214-return3', location.href).href);
+    await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
+  });
+  await page.locator('#cogStartBtn').click();
+  await page.locator('[data-session-modal-action]').click();
+  await expect(page.locator('#cogText')).toContainText(/Инструкция и пробы ещё не начались|instructions and trials have not started/);
+  await expect(page.getByText('Read this after calibration.', { exact: true })).not.toBeVisible();
+  await page.locator('#cogStartBtn').click();
+  await expect(page.locator('#cogText')).toContainText('Read this after calibration.');
+  expect(await page.evaluate(() => (window as any).boundaryCalls)).toEqual(['second', 'second']);
 });
 
 test('scheduled calibration does not add a gate to non-task blocks or old protocols', async ({ page }) => {

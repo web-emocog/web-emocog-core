@@ -29,7 +29,6 @@ const STYLE = `
     font:16px/1.5 sans-serif; text-align:left; overflow-wrap:anywhere; }
   #localPreviewNotice a { color:#123e72; text-decoration:underline; margin-right:12px; }
   #localPreviewNotice button { font:inherit; margin-left:8px; }
-  html[data-local-precheck-preview] #startCalibBtn,
   html[data-local-precheck-preview] #fullscreenCalibration,
   html[data-local-precheck-preview] #step6 { display:none !important; }
 `;

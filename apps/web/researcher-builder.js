@@ -122,6 +122,7 @@ function builderPassiveValidTimeEligible(block, trials, stimuli = []) {
     if (trial.useRT === true || (trial.responseMode && trial.responseMode !== 'none') || trial.action || trial.correctResponse || trial.cue
       || trial.responseWindow || [trial.type, trial.stimulusType, trial.mediaType, trial.stimulus?.type]
         .some(type => type && !['image', 'slides', 'shape', 'text', 'color', 'background'].includes(type))) return false;
+    if (id === 'std_head_alignment') return false;
     if (id.startsWith('std_')) return !!globalThis.StandardStimuli?.resolveStandardStimulus(id);
     const media = stimuli.find(item => String(item.id).replace(/^api:/, '') === id);
     const mime = media?.mimeType ?? media?.mime_type;
@@ -1305,6 +1306,12 @@ function ExperimentBuilderView(options = {}) {
     const rtMinVal = block.content?.rtMin != null && block.content.rtMin !== '' ? block.content.rtMin : '';
     const rtMaxVal = block.content?.rtWindow != null && block.content.rtWindow !== '' ? block.content.rtWindow : '';
     const isPassive = block.type === 'passive';
+    const guide = block.content.headGuide || sourceBlock.blockConfig?.headGuide;
+    const guideChoices = [
+      ['before', trb('Перед блоком', 'Before the block')],
+      ['during', trb('Перед каждой пробой', 'Before every trial')],
+      ['between', trb('Между пробами', 'Between trials')]
+    ];
     const passiveResponseHint = trb('В пассивном просмотре участник только смотрит: ответ и время реакции не записываются.',
       'In passive viewing the participant only watches: responses and reaction times are not recorded.');
     const measureRt = !isPassive && block.content.useRT !== false;
@@ -1327,6 +1334,19 @@ function ExperimentBuilderView(options = {}) {
       </div>
 
       <div data-trial-editor-scroll style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;">
+      <div style="padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;background:var(--card-bg);font-size:12px;color:var(--text);">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="headGuideEnabled" ${guide ? 'checked' : ''} style="accent-color:var(--accent);" aria-controls="headGuideModes">
+          ${trb('Ориентир положения головы','Head position guide')}
+        </label>
+        <div id="headGuideModes" ${guide ? '' : 'hidden'}>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;">
+            ${guideChoices.map(([key,label]) => `<label><input type="checkbox" data-guide-mode="${key}" style="accent-color:var(--accent);" ${(guide ? guide[key] : key === 'before') ? 'checked' : ''}> ${label}</label>`).join('')}
+          </div>
+          <div style="color:var(--muted);">${trb('Участник совмещает овалы до запуска таймера. Во время задания ориентир не перекрывает стимул.', 'Participants align the ovals before the timer starts. The guide never overlays the stimulus.')}</div>
+        </div>
+        ${isPassive ? `<div style="color:var(--muted);margin-top:6px;">${trb('Вместо изображения можно выбрать ориентир в колонке «Стимул». Для такой пробы нужен обычный таймер без добора.', 'Select the guide in the stimulus column instead of an image. This requires a fixed timer without top-up.')}</div>` : ''}
+      </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
         <div style="padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;background:var(--card-bg);display:flex;flex-direction:column;gap:10px;">
           <div style="font-size:10px;font-weight:700;color:var(--muted2);text-transform:uppercase;letter-spacing:.06em;">${trb('Измерения', 'Measurements')}</div>
@@ -1527,6 +1547,10 @@ function ExperimentBuilderView(options = {}) {
       if (trialCountBadge) trialCountBadge.textContent = String(currentTrials.length);
     }
 
+    const guideEnabled = modal.querySelector('#headGuideEnabled');
+    const modes = modal.querySelector('#headGuideModes');
+    guideEnabled.onchange = () => { modes.hidden = !guideEnabled.checked; markDirty(); refreshValidTimeControls(); };
+    modes.addEventListener('change', () => { markDirty(); refreshValidTimeControls(); });
     const validTimeCb = modal.querySelector('#passiveValidTimeCb');
     const validTimePercent = modal.querySelector('#passiveValidTimePercent');
     function refreshValidTimeControls() {
@@ -1630,6 +1654,7 @@ function ExperimentBuilderView(options = {}) {
           <td style="padding:8px;">
             <select class="t-input t-stimulus" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--stroke);font-size:12px;background:var(--card-bg);">
               <option value="">— ${trb('выбрать', 'select')} —</option>
+              ${isPassive ? `<option value="std_head_alignment">${trb('Ориентир положения головы','Head position guide')}</option>` : ''}
               ${stimuliOptions}
             </select>
           </td>
@@ -1866,6 +1891,11 @@ function ExperimentBuilderView(options = {}) {
     modal.querySelector('#trialCancelBtn').addEventListener('click', close);
 
     modal.querySelector('#trialSaveBtn').addEventListener('click', () => {
+      const selectedGuide = guideEnabled.checked
+        ? Object.fromEntries([...modes.querySelectorAll('[data-guide-mode]')].map(input => [input.dataset.guideMode,input.checked]))
+        : null;
+      if (selectedGuide && !Object.values(selectedGuide).some(Boolean))
+        return toast(trb('Выберите время показа ориентира.', 'Choose when to display the guide.'));
       const validTime = builderPassiveValidTimeConfig(validTimeCb.checked, validTimePercent.value);
       if (validTimeCb.checked && (!validTime || !builderPassiveValidTimeEligible(block, currentTrials, stimuliList))) {
         toast(trb('Для валидного времени нужны только статические пассивные стимулы и продление от 0 до 50%.',
@@ -1973,6 +2003,13 @@ function ExperimentBuilderView(options = {}) {
         nextBlock.blockConfig = { ...sourceBlock.blockConfig };
         if (validTime) nextBlock.blockConfig.validTime = { ...validTime };
         else delete nextBlock.blockConfig.validTime;
+      }
+      if (selectedGuide) block.content.headGuide = selectedGuide;
+      else delete block.content.headGuide;
+      if (nextBlock.blockConfig) {
+        nextBlock.blockConfig = { ...nextBlock.blockConfig };
+        if (selectedGuide) nextBlock.blockConfig.headGuide = { ...selectedGuide };
+        else delete nextBlock.blockConfig.headGuide;
       }
       const nextBlocks = experimentBlocks.map(item => item === sourceBlock ? nextBlock : item);
       try { localStorage.setItem('emocog_protocol_blocks', JSON.stringify(nextBlocks)); }
@@ -2424,8 +2461,8 @@ function ExperimentBuilderView(options = {}) {
                 ${trb('Добавить дополнительные калибровки взгляда в ходе протокола', 'Add extra gaze calibrations during the protocol')}
               </label>
               <div id="additionalGazeCalibrationHint" style="margin-left:22px;font-size:11px;color:var(--muted);line-height:1.45;">
-                ${trb('Добавляет небольшие калибровки взгляда перед блоками задания, рекомендуется для глазодвигательных исследований',
-                  'Adds short gaze calibrations before task blocks. Recommended for eye movement studies.')}
+                ${trb('Добавляет короткую калибровку взгляда перед инструкциями к заданиям, кроме первого. Рекомендуется для глазодвигательных исследований.',
+                  'Adds a short gaze calibration before task instructions, except for the first task. Recommended for eye movement studies.')}
               </div>
             </div>
             <div id="protoCanvas" style="flex:1;overflow-y:auto;border:2px dashed var(--stroke);border-radius:14px;padding:10px;background:rgba(255,255,255,.2);min-height:200px;"></div>
@@ -3636,6 +3673,7 @@ function ExperimentBuilderView(options = {}) {
   }
 
   function stimulusNameById(stimulusId) {
+    if (stimulusId === 'std_head_alignment') return trb('Ориентир положения головы', 'Head position guide');
     return stimuliList.find(s => String(s.id) === String(stimulusId))?.name || stimulusId || '—';
   }
 
@@ -3650,6 +3688,7 @@ function ExperimentBuilderView(options = {}) {
   }
 
   function previewStimulusById(stimulusId) {
+    if (stimulusId === 'std_head_alignment') return { id: stimulusId, type: 'head_alignment', name: stimulusNameById(stimulusId) };
     return stimuliList.find(s => String(s.id) === String(stimulusId)) || null;
   }
 
@@ -3676,6 +3715,11 @@ function ExperimentBuilderView(options = {}) {
   }
 
   function renderPreviewStimulus(stimulus, trial = {}) {
+    if (stimulus?.id === 'std_head_alignment') {
+      return '<svg viewBox="0 0 640 480" style="width:min(72vw,620px);max-height:48vh" aria-hidden="true">'
+        + '<rect width="640" height="480" fill="#f6f5ef"/><ellipse cx="320" cy="240" rx="70" ry="92" fill="none" stroke="#183e38" stroke-width="3" stroke-dasharray="8 5"/>'
+        + '<ellipse cx="342" cy="250" rx="70" ry="92" fill="none" stroke="#c66028" stroke-width="3"/><circle cx="320" cy="221" r="5" fill="#122822"/></svg>';
+    }
     if (!stimulus) {
       return `<div style="color:var(--bad);font-size:14px;font-weight:700;">${trb('Стимул не найден','Stimulus not found')}</div>`;
     }
@@ -4943,6 +4987,7 @@ function ExperimentBuilderView(options = {}) {
             protocolDurationMs: b.content?.protocolDurationMs || null,
             analytics: b.content?.analytics || null,
           };
+          if (b.content?.headGuide) out.blockConfig.headGuide = { ...b.content.headGuide };
           if (b.content?.useFixation) {
             out.blockConfig.fixation = {
               content: "+",
@@ -4994,6 +5039,7 @@ function ExperimentBuilderView(options = {}) {
           delete out.content.aoiDefinitions;
           delete out.content.aoiSchemaVersion;
           out.trials = passiveTrials;
+          if (b.content?.headGuide) out.blockConfig.headGuide = { ...b.content.headGuide };
           if (b.content?.validTime?.enabled === true) out.blockConfig.validTime = { ...b.content.validTime };
           else if (b.content?.validTime?.enabled === false) delete out.content.validTime;
           attachBlockAois(out.blockConfig, b.content, passiveTrials);
@@ -5024,7 +5070,7 @@ function ExperimentBuilderView(options = {}) {
     // Validate the actual exported runtime definition, not incomplete builder cards.
     // Drafts remain editable; neither a failed preflight nor Cancel overwrites a live link.
     if (!draftOnly) {
-      const { inspectProtocolPreflight } = await import('../shared/protocol-preflight.mjs?v=20261208-block-calib1');
+      const { inspectProtocolPreflight } = await import('../shared/protocol-preflight.mjs?v=20261214-return3');
       const report = inspectProtocolPreflight(json);
       const aoiValidation = globalThis.EmocogAoiProtocol?.validateProtocolAois(json);
       if (aoiValidation && !aoiValidation.ok) {

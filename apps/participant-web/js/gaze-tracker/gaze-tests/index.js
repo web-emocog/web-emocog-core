@@ -1,5 +1,5 @@
 import { state, clearTaskContext, setSessionPhase, recordSessionEvent } from '../../web-page/state.js?v=20261025-1';
-import { translations } from '../../../translations.js?v=20261208-block-calib1';
+import { translations } from '../../../translations.js?v=20261209-pre-dec04-checks1';
 import { getEmotionSample } from '../../emotion-stub-new.js?v=20261112-emotion2';
 import { TEST_IDS, TEST_PHASES } from './constants.js?v=20261106-metrics1';
 import {
@@ -7,14 +7,14 @@ import {
     pushHubSelection,
     pushHubRun
 } from './session-schema.js';
-import { runVPCTest } from './vpc/runner.js?v=20261106-metrics1';
+import { runVPCTest } from './vpc/runner.js?v=20261214-return3';
 import { runVisuospatialDrawingTest } from './visuospatial/runner.js?v=20261110-integration1';
 import {
     startGazeTestsAnalysisLoop,
     stopGazeTestsAnalysisLoop,
     isGazeTestsAnalysisLoopRunning
-} from './common/analysis-loop.js?v=20261208-block-choice1';
-import { getSessionRuntime } from '../../session-runtime/index.js?v=20261208-block-choice1';
+} from './common/analysis-loop.js?v=20261214-return3';
+import { getSessionRuntime } from '../../session-runtime/index.js?v=20261214-return3';
 
 let hubBusy = false;
 let hubEmotionTimer = null;

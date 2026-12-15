@@ -4,6 +4,20 @@
 function validateSignalAudit(payload) {
   const errors = [];
   const invalid = path => errors.push({ path, keyword: 'contract', message: 'Inconsistent signal summary' });
+  const grouped = payload.attentionMetrics?.global?.blinkDynamics;
+  for (const [summary, path] of [[payload.blink_summary, '/blink_summary'], [grouped, '/attentionMetrics/global/blinkDynamics']]) {
+    const half = summary?.bilateralHalfDuration;
+    if (!half) continue;
+    if (half.count > 0 && !(Number.isSafeInteger(summary.bilateralBlinkCount)
+        && half.count <= summary.bilateralBlinkCount && summary.bilateralBlinkCount <= summary.blinkCount))
+      invalid(path + '/bilateralHalfDuration/count');
+    for (const key of ['meanMs','medianMs']) {
+      if (half.count === 0 ? half[key] !== null : !(half[key] > 0)) invalid(path + '/bilateralHalfDuration/' + key);
+    }
+    if (summary !== grouped && grouped?.bilateralHalfDuration &&
+        ['count', 'meanMs', 'medianMs'].some(key => grouped.bilateralHalfDuration[key] !== half[key]))
+      invalid(path + '/bilateralHalfDuration');
+  }
   const technical = payload.meta?.tech?.framePipeline?.gazeLossPhysiology;
   if (technical && typeof technical === 'object') {
     const root = '/meta/tech/framePipeline/gazeLossPhysiology';

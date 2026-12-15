@@ -1,9 +1,10 @@
 import { getEmotionSummary } from './emotion-stub-new.js?v=20261112-emotion2';
 import '../../shared/rt-alignment.js?v=20261025-1';
-import '../../shared/metric-quality.js?v=20261122-validtime1';
+import '../../shared/physiology-series.js?v=20261214-return3';
+import '../../shared/metric-quality.js?v=20261214-return3';
 import '../../shared/task-response-semantics.js?v=20261122-validtime1';
 import { SESSION_CONTRACT_VERSION, normalizeSessionEventCategory } from './session-runtime/contracts.mjs';
-import { movementStreamSummary } from './gaze-tracker/attention-metrics.js?v=20261204-capacity1';
+import { movementStreamSummary } from './gaze-tracker/attention-metrics.js?v=20261214-return3';
 
 /**
  * Формирование payload агрегатов для отправки на сервер (Фаза 0.1).
@@ -86,10 +87,18 @@ function compactMetricObject(value, depth = 0) {
     return out;
 }
 
-function compactPrecheck(precheck) {
-    return precheck && typeof precheck === 'object'
-        ? compactMetricObject(precheck)
-        : {};
+const INGEST_ILLUMINATION_FIELDS = ['value', 'rawValue', 'eyeValue', 'eyeRawValue', 'status', 'roi'];
+
+function compactPrecheck(precheck, forIngest) {
+    if (!precheck || typeof precheck !== 'object') return {};
+    if (!forIngest || !precheck.illumination || typeof precheck.illumination !== 'object') {
+        return compactMetricObject(precheck);
+    }
+    // The local capture analyzer can add diagnostics independently of the closed ingest contract.
+    const { illumination, ...snapshot } = precheck;
+    return { ...compactMetricObject(snapshot), illumination: Object.fromEntries(
+        INGEST_ILLUMINATION_FIELDS.filter(key => Object.hasOwn(illumination, key)).map(key => [key, illumination[key]])
+    ) };
 }
 
 function compactAttentionMetrics(metrics) {
@@ -418,9 +427,15 @@ const INGEST_EVENT_TYPES = new Set([
 ]);
 
 export function trimEventsForIngest(events) {
-    const list = Array.isArray(events) ? events.map(event => event?.category === 'session'
-        ? { ...event, category: normalizeSessionEventCategory(event.category) }
-        : event) : [];
+    const list = Array.isArray(events) ? events.map(event => {
+        if (event?.category === 'session') event = { ...event, category: normalizeSessionEventCategory(event.category) };
+        if (event?.type === 'upload_success' && Number.isInteger(event.status)
+            && event.status >= 100 && event.status <= 599) {
+            const { status, ...rest } = event;
+            return { ...rest, httpStatus: event.httpStatus ?? status };
+        }
+        return event;
+    }) : [];
     const filtered = list.filter((e) => e && (
         INGEST_EVENT_TYPES.has(e.type)
         || (e.schemaVersion === 'session_event.v1' && e.category !== 'input')
@@ -550,7 +565,7 @@ export function buildAggregatesPayload(sessionData, options = {}) {
             },
             tech: sessionData.tech ? { ...sessionData.tech } : {}
         },
-        precheck: compactPrecheck(sessionData.precheck),
+        precheck: compactPrecheck(sessionData.precheck, forIngest),
         qcSummary: sessionData.qcSummary ? { ...sessionData.qcSummary } : null,
         attentionMetrics: compactAttentionMetrics(sessionData.attentionMetrics),
         blink_summary: compactBlinkSummary(sessionData.blinkSummary),

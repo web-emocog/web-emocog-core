@@ -1,17 +1,10 @@
 import { TorsoPilot, WIDTH, HEIGHT, boundedMultiscaleRate }
-    from '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs?v=20261204-integrate1';
+    from '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs?v=20261214-return3';
+
+import { chestFraming } from './physiology-capture-policy.mjs?v=20261214-return3';
 
 export function chestRegions(landmarks) {
-    const nose = landmarks?.[1], top = landmarks?.[10], chin = landmarks?.[152];
-    if (![nose, top, chin].every(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))) return null;
-    const facePx = Math.hypot((chin.x - top.x) * WIDTH, (chin.y - top.y) * HEIGHT);
-    if (facePx < 23 || facePx > 105) return null;
-    const x = nose.x * WIDTH, y = nose.y * HEIGHT;
-    const low = Math.round(y + .5 * facePx), high = Math.round(y + 1.32 * facePx);
-    const positions = [[-.61,.11],[-.24,.55]];
-    const regions = positions.map(([a,b]) => [Math.round(x + a * facePx), low, Math.round(x + b * facePx), high]);
-    return regions.every(([x0,y0,x1,y1]) => x0 >= 1 && y0 >= 1 && x1 < WIDTH && y1 < HEIGHT
-        && x1 - x0 >= 16 && y1 - y0 >= 16) ? regions : null;
+    return chestFraming(landmarks, WIDTH, HEIGHT)?.regions ?? null;
 }
 
 function displaced(a, b) {
@@ -66,7 +59,8 @@ export class TorsoRespirationCollector {
         const row = this.pilot.push(t, this.rgba);
         if (!row) return null;
         const rate = boundedMultiscaleRate(row.estimate?.rate, row.arms?.multiscale) ?? null;
-        this.coverageReason = rate === null ? 'no_estimate' : null;
+        // A missing 20 s source window after motion is not a rejected spectral peak.
+        this.coverageReason = rate !== null ? null : row.windowReady ? 'no_estimate' : 'warming_up';
         return { estimatedAtMs: t, rate,
             score: row.estimate?.confidence ?? null };
     }

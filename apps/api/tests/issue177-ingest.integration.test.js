@@ -95,15 +95,16 @@ describe('issue177: published valid-time policy at real HTTP ingest', { skip: !p
     const results = require('./fixtures/large-session.cjs')();
     const { FrameScheduling } = await import('../../participant-web/js/session-runtime/frame-scheduling.mjs');
     const { PhysiologyIntervals } = await import('../../participant-web/js/session-runtime/physiology-intervals.mjs');
+    const { HEART_RATE_METHODS, RESPIRATION_METHODS } = await import('../../shared/physiology-methods.mjs');
     const intervals = new PhysiologyIntervals(null, true, true);
     const throughMs = 480 * 60000;
     for (let t = 0; t <= 2000 * 20; t += 20) intervals.markGaps(t, {
       heartRate: t % 40 ? 'face_missing' : 'warming_up'
     });
     for (let t = 0; t < throughMs; t += 500) intervals.record(t, {
-      hrCandidateBpm: 93.68, confidence: .823456789, hrCandidateMethodVersion: 'research.pos_candidate_envelope.v1',
+      hrCandidateBpm: 93.68, confidence: .823456789, hrCandidateMethodVersion: HEART_RATE_METHODS.pos_candidates.methodVersion,
       rrCandidateRate: 14.28, rrCandidateScore: .089123456,
-      rrCandidateMethodVersion: 'research.torso_multiscale_bounded.v1', respirationEstimatedAtMs: t,
+      rrCandidateMethodVersion: RESPIRATION_METHODS.torso.methodVersion, respirationEstimatedAtMs: t,
     }, 5000, 10000, 750);
     const scheduling = new FrameScheduling(0);
     scheduling.source(1, 1); scheduling.start(2); scheduling.complete(12);
@@ -117,6 +118,12 @@ describe('issue177: published valid-time policy at real HTTP ingest', { skip: !p
       lifecycle: { schemaVersion: 'session_lifecycle.v1', state: 'completed', status: 'completed',
         completedAt: new Date().toISOString(), finishAttemptId },
       delivery: { schemaVersion: 'session_delivery.v1', sequence: 2, kind: 'final' } };
+    payload.quality_assessment = require('../../shared/metric-quality').build(payload);
+    for (const channel of ['heart_rate_candidates','respiration_candidates']) {
+      const signal = payload.quality_assessment.signals.find(row => row.channel === channel);
+      assert.equal(signal.sampleCount, 57600);
+      assert.equal(signal.observedMs, throughMs - 500);
+    }
     const wire = JSON.stringify(payload);
     assert.ok(Buffer.byteLength(wire) > 2 * 1024 ** 2 && Buffer.byteLength(wire) < 4 * 1024 ** 2);
     const headers = { 'Idempotency-Key': finishAttemptId };
@@ -133,6 +140,11 @@ describe('issue177: published valid-time policy at real HTTP ingest', { skip: !p
     const saved = await stored(run.sessionId);
     assert.deepEqual(saved.cognitiveResults, results);
     assert.deepEqual(saved.physiology_intervals, payload.physiology_intervals);
+    assert.equal(payload.quality_assessment.recordingIntegrity.storage, 'local_prepared');
+    assert.deepEqual(saved.quality_assessment, {
+      ...payload.quality_assessment,
+      recordingIntegrity: { ...payload.quality_assessment.recordingIntegrity, storage: 'server_acknowledged' },
+    });
     assert.deepEqual(saved.delivery, payload.delivery);
     assert.deepEqual(saved.meta.tech.framePipeline, payload.meta.tech.framePipeline,
       'new diagnostics must survive real HTTP/schema/DB persistence without removing scientific results');

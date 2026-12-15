@@ -85,7 +85,8 @@ test.describe('wecog design system', () => {
     await expect(page.locator('#FaceIndicator .label')).toHaveText('Rostro');
     await expect(page.locator('#PoseIndicator .label')).toHaveText('Posición de la cabeza');
     await expect(page.locator('#VisibilityIndicator .label')).toHaveText('Visibilidad del rostro');
-    await expect(page.locator('.status-hint')).toContainText('indicador se vuelve verde');
+    await expect(page.locator('[data-i18n="precheck_criteria_help"]')).toContainText('indicador se vuelve verde');
+    await expect(page.locator('#chestFramingHint')).toHaveAttribute('hidden', '');
     await locale.selectOption('ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('#step1 h1')).toHaveText('مرحبًا');

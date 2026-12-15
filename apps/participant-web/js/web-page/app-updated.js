@@ -17,16 +17,16 @@ import {
     stopPreCheckOnLeave,
     downloadData,
     downloadGazeComparison
-} from './ui-updated.js?v=20261208-block-choice1';
+} from './ui-updated.js?v=20261214-return3';
 
-import { startPreCheck } from './precheck-updated.js?v=20261208-block-calib1';
+import { startPreCheck } from './precheck-updated.js?v=20261214-return3';
 
 import { 
     startCalibration, 
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261208-block-choice1';
+} from './tests-updated.js?v=20261214-return3';
 
 import {
     deriveInvitationHubMetrics,
@@ -34,8 +34,8 @@ import {
     getParticipantShell
 } from './protocol-invite-utils.js?v=20260915-1';
 
-import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261208-block-choice1';
+import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261214-return3';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -45,9 +45,10 @@ import { createInvitationRequestPool, pinnedInvitationContentUrl } from '../sess
 import { fetchMediaWithDeadline } from '../session-runtime/media-preload.mjs?v=20261110-integration1';
 import { createBlockMediaPreparation, invitationMediaDescriptor, invitationMediaScope } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/gaze-history.mjs?v=20261204-capacity1';
-import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261204-capacity1';
-import { mediaContentRect } from './stimulus-geometry.mjs?v=20261025-1';
+import { archiveGazePrefix, observeLabRelease } from '../session-runtime/local-gaze-export.mjs?v=20261214-return3';
+import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/gaze-history.mjs?v=20261214-return3';
+import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261214-return3';
+import { mediaContentRect } from './stimulus-geometry.mjs?v=20261214-return3';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';
 import {PARTICIPANT_EYE_PATCH_METHOD,PARTICIPANT_MIXED_GAZE_METHOD} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import {
@@ -82,7 +83,7 @@ function commitGazeSample(sample) {
     state.sessionData.eyeTracking.push(sample);
     if (state.sessionData.eyeTracking.length > RETAINED_GAZE_HARD_CAP) {
         const overflow = state.sessionData.eyeTracking.length - RETAINED_GAZE_TARGET;
-        state.sessionData.eyeTracking.splice(0, overflow);
+        archiveGazePrefix(state.sessionData, state.sessionData.eyeTracking.splice(0, overflow));
     }
 }
 initQcPauseOverlay({ getLang: () => state.currentLang });
@@ -101,6 +102,8 @@ let _eyeTrackingShapeLogged = false;
 
 export function currentStimulusContentRect(viewport = getContentViewport()) {
     if (state.runtime.currentPhase !== 'cognitive_stimulus') return null;
+    const guide = document.getElementById('wecogHeadGuide');
+    if (guide?.dataset?.mode === 'full') return mediaContentRect(guide, viewport);
     for (const id of ['cogVideo', 'cogImage']) {
         const media = document.getElementById(id);
         if (!media) continue;
@@ -205,6 +208,10 @@ export function handleGazeUpdate(gazeData,comparison=null) {
         state.runtime.currentGaze = { x: null, y: null };
         if (customDot) customDot.style.display = 'none';
 
+        if (!gazeData && state.flags.isRecording) {
+            state.runtime.gazeHistory?.accumulator?.breakContinuity?.();
+            state.runtime.gazeHistory?.movement?.breakContinuity?.();
+        }
         if (gazeData && state.flags.isRecording) {
             const rejectedAt = gazeData.t || gazeData.timestamp || Date.now();
             const taskContext = getCurrentTaskContext();
@@ -380,11 +387,8 @@ export function handleEyeSignalUpdate(signalData) {
     };
 
     state.runtime.lastEyeSignal = sample;
-    if (state.flags.isRecording) {
-        const tracker = state.runtime.validTimeTrial;
-        if (tracker) tracker.deferGaze(sample, accepted => state.sessionData.eyeSignals.push(accepted), sample.frameTimestamp);
-        else state.sessionData.eyeSignals.push(sample);
-    }
+    // Closing the eyes can invalidate gaze. Never route eyelids through the exposure clock.
+    if (state.flags.isRecording) state.sessionData.eyeSignals.push(sample);
 }
 
 window.handleEyeSignalUpdate = handleEyeSignalUpdate;
@@ -564,6 +568,8 @@ const participantPageController = new AbortController();
 const participantPageSignal = participantPageController.signal;
 const listenForPage = (element, event, handler) =>
     element.addEventListener(event, handler, { signal: participantPageSignal });
+document.addEventListener('pointerup', event => observeLabRelease(state.sessionData, event),
+    { capture: true, passive: true, signal: participantPageSignal });
 let pageExit = null;
 state.runtime.handlePreparationFailure = handlePreparationFailure;
 

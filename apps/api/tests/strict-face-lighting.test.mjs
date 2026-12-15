@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { analyzeIllumination } from '../../participant-web/js/precheck-analyzer/illumination.js';
+import { analyzeIllumination, analyzeParticipantIllumination } from '../../participant-web/js/precheck-analyzer/illumination.js';
 import { EYE_LANDMARK_INDICES } from '../../participant-web/js/precheck-analyzer/constants.js';
+import { PrecheckAnalyzer } from '../../participant-web/js/precheck-analyzer/PrecheckAnalyzer.js';
+import { computeFrameFlags } from '../../participant-web/js/qc-metrics/frame-analysis.js';
+import { SessionQualityDetector } from '../../participant-web/js/session-runtime/quality-detector.mjs';
+import { validTimeFrameReasons } from '../../participant-web/js/session-runtime/passive-valid-time.mjs';
 import { checkReadiness, getRecommendations, CATEGORY, PRIORITY } from '../../participant-web/js/precheck-analyzer/recommendations.js';
 
 // Frozen v1 caller overrides retain backwards-compatible analyzer behavior.
@@ -58,6 +62,58 @@ function finiteDiagnostics(value) {
         }
     }
 }
+
+test('participant exposure uses the previous inclusive 30..220 mean range and still rejects technical errors', () => {
+    for (const [luma, status] of [[29, 'too_dark'], [30, 'optimal'], [54, 'optimal'],
+        [205, 'optimal'], [220, 'optimal'], [221, 'too_bright']]) {
+        const result = analyzeParticipantIllumination(frame([luma, luma, luma]), undefined, mesh());
+        assert.equal(result.status, status);
+        assert.equal(result.rawValue, luma);
+        assert.equal(result.roi, 'face');
+    }
+    assert.equal(analyzeParticipantIllumination(null).status, 'error');
+    assert.equal(analyzeParticipantIllumination(frame(), { tooDark: 170, tooBright: 220 }, mesh()).status, 'too_dark');
+});
+
+test('the local lab explicitly keeps its regional lighting diagnostics and stricter pose', () => {
+    const participant = new PrecheckAnalyzer();
+    const lab = new PrecheckAnalyzer({ strictCaptureDiagnostics: true });
+    const image = frame([250, 140, 110]);
+    paint(image, .635, .47, .66, .52, [255, 110, 90]);
+    const analyze = owner => owner.analyzeLight(image, owner.thresholds.illumination, mesh());
+    assert.equal(analyze(participant).status, 'optimal');
+    assert.equal(analyze(lab).status, 'glare');
+    assert.equal(analyze(lab).diagnostics.method, 'regional_skin.v2');
+    assert.equal(participant.thresholds.pose.maxYaw, 10);
+    assert.equal(lab.thresholds.pose.maxYaw, 8);
+});
+
+test('regional shadows and glare remain diagnosable but no longer disqualify an adequately lit trial', () => {
+    const image = paint(paint(frame(), .62, .4, .76, .45, [55, 55, 55]), .635, .47, .66, .52, [255, 110, 90]);
+    const landmarks = mesh();
+    const diagnostic = analyzeIllumination(image, undefined, landmarks);
+    assert.ok(diagnostic.issues.includes('glare'));
+    assert.ok(diagnostic.issues.includes('eye_shadow'));
+    const observation = {
+        face: { detected: true, status: 'ok' },
+        pose: { status: 'stable', isStable: true, yaw: 9, pitch: 0, roll: 0 },
+        illumination: analyzeParticipantIllumination(image, undefined, landmarks)
+    };
+    const reasons = currentFrame => validTimeFrameReasons({
+        frame: currentFrame, gaze: { valid: true, correctedX: 400, correctedY: 300 },
+        viewport: { width: 800, height: 600 }, segmentation: { isComplete: true, faceVisibility: { isComplete: true } },
+        definition: { settings: { qualityControl: { rules: { lighting: { enabled: true, threshold: 60 } } } } }
+    });
+    const qc = new SessionQualityDetector();
+    assert.equal(computeFrameFlags(observation).illuminationOk, true);
+    assert.deepEqual(reasons(observation), []);
+    qc.update(observation, null, 0);
+    assert.deepEqual(qc.update(observation, null, 2500).raised, []);
+    const dark = { ...observation, illumination: analyzeParticipantIllumination(frame([20, 20, 20]), undefined, landmarks) };
+    assert.deepEqual(reasons(dark), ['low_light', 'protocol_qc_lighting']);
+    qc.update(dark, null, 3000);
+    assert.deepEqual(qc.update(dark, null, 5500).raised.map(issue => issue.code), ['low_light']);
+});
 
 test('uniform moderate brightness and multiple skin-like RGB tones pass only with regional support', () => {
     for (const color of [[45, 45, 45], [50, 50, 50], [70, 70, 70], [100, 100, 100],

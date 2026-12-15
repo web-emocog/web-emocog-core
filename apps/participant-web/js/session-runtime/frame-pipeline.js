@@ -1,8 +1,8 @@
-import { extractEyeSignalSample } from '../web-page/eye-signal.js';
-import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261204-capacity1';
-import { SessionQualityDetector } from './quality-detector.mjs?v=20261204-capacity1';
+import { extractEyeSignalSample } from '../web-page/eye-signal.js?v=20261214-return3';
+import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
+import { SessionQualityDetector } from './quality-detector.mjs?v=20261214-return3';
 import { ERROR_KINDS } from './contracts.mjs';
-import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261204-capacity1';
+import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261214-return3';
 import {
     appendEmotionSample,
     endEmotionSession,
@@ -12,15 +12,15 @@ import {
     startEmotionSession
 } from '../emotion-stub-new.js?v=20261112-emotion2';
 import { NeutralCalibration } from '../emotion/neutral-calibration.mjs?v=20261112-emotion1';
-import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261204-capacity1';
+import { ContinuousBodyPoseCollector } from './continuous-body-pose.js?v=20261214-return3';
 import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
-import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261204-capacity1';
+import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261214-return3';
 import { getFramePixels } from './frame-pixels.mjs';
-import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261204-capacity1';
+import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261214-return3';
 import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
-import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261204-capacity1';
+import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261214-return3';
 import { FrameLatency, assessFrameHeadroom } from './frame-latency.mjs?v=20261127-maskrows1';
 import { FrameScheduling } from './frame-scheduling.mjs?v=20261201-recovery1';
 
@@ -237,7 +237,9 @@ export class SessionFramePipeline {
 
     _publishCameraFps(now) {
         if (!this.videoFrameObserver || now - this.cameraWindowStarted < 1000) return;
-        const fps = Math.round(this.cameraFrames * 1000 / (now - this.cameraWindowStarted));
+        const rate = this.cameraFrames * 1000 / (now - this.cameraWindowStarted);
+        // QC compares this rate against thresholds. Preserve the legacy media-clock estimate.
+        const fps = this.videoFrameObserver.method === 'media-time-estimate' ? Math.round(rate) : rate;
         const cameraState = this.state.cameraFpsState ||= {};
         cameraState.currentFps = fps;
         cameraState.method = this.videoFrameObserver.method;
@@ -306,21 +308,25 @@ export class SessionFramePipeline {
 
             const validating=['calibration','validation'].includes(context.phase);
             const blocked=!validating&&this.controller.requiresGazeCalibration?.()===true;
-            const {prediction:gaze,comparison}=this.state.runtime.gazeTracker?.isCalibrated?.()||this.state.runtime.gazeModels?
-                predictParticipantFrame(this.state.runtime,frame,getContentViewport(),{blocked,validating}):{prediction:null,comparison:null};
-            window.handleGazeUpdate?.(gaze,comparison);
-
-            const eyeSignal = extractEyeSignalSample(frame, frame.wallTimestamp ?? Date.now());
-            if (eyeSignal && window.handleEyeSignalUpdate) {
-                window.handleEyeSignalUpdate(eyeSignal);
-            }
+            const segmentation = this._currentSegmentation();
+            const eyeSignal = extractEyeSignalSample(frame, frame.wallTimestamp ?? Date.now(), segmentation);
+            // Preserve a missing capture as a break, not an interpolated lid closure.
+            window.handleEyeSignalUpdate?.(eyeSignal ?? { t: frame.wallTimestamp ?? Date.now(), frameTimestamp: frame.timestamp });
+            let gaze = null, comparison = null, gazeFailed = false;
+            try {
+                if (this.state.runtime.gazeTracker?.isCalibrated?.() || this.state.runtime.gazeModels) {
+                    ({ prediction: gaze, comparison } =
+                        predictParticipantFrame(this.state.runtime,frame,getContentViewport(),{blocked,validating}));
+                }
+            } catch { gazeFailed = true; }
+            try { window.handleGazeUpdate?.(gaze,comparison); }
+            catch { gaze = null; gazeFailed = true; }
             const guideGazeEyesDone = performance.now();
 
             this._processEmotion(frame);
             const multimodalSample = this.controller.captureMultimodalFrame({ frame, gaze });
             const multimodalDone = performance.now();
 
-            const segmentation = this._currentSegmentation();
             if (!segmentation) this.diagnostics.segmentationUnavailableFrames = (this.diagnostics.segmentationUnavailableFrames || 0) + 1;
             let metrics = null;
             if (this.state.runtime.qcMetrics?.isRunning?.()) {
@@ -377,7 +383,12 @@ export class SessionFramePipeline {
             recordTiming(stages.auxiliaryDispatch, finished - bpmDone);
             this._publishDiagnostics(false, finished);
             const analysisAvailable = frame && typeof frame === 'object' && !frame.error && !frame.errorMessage;
-            if (this.analysisErrorReported && analysisAvailable) {
+            // A gaze exception must not throttle the independent camera consumers.
+            if (gazeFailed && !this.analysisErrorReported) {
+                this.analysisErrorReported = true;
+                this.controller.reportIssue({ kind: ERROR_KINDS.TECHNICAL, code: 'frame_pipeline_exception',
+                    message: 'Не удалось рассчитать координаты взгляда.', recoverable: true });
+            } else if (!gazeFailed && this.analysisErrorReported && analysisAvailable) {
                 this.analysisErrorReported = false;
                 this.controller.resolveIssue('frame_pipeline_exception');
             }
@@ -418,6 +429,9 @@ export class SessionFramePipeline {
         this.diagnosticsPublishedAt = now;
         if (!this.state.sessionData.tech) this.state.sessionData.tech = {};
         const primary = this.primaryLatency.snapshot();
+        if (this.bpm?.regionSummary) this.state.runtime.localOpticalSupport = {
+            session: this.state.sessionData.ids?.session, summary: this.bpm.regionSummary()
+        };
         const gazeLossPhysiology = this.bpm?.gazeLossSnapshot?.();
         this.state.sessionData.tech.framePipeline = { ...this.diagnostics,
             ...(gazeLossPhysiology ? { gazeLossPhysiology } : {}),

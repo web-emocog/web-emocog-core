@@ -140,6 +140,8 @@ function resolveStandardStimulus(stimulusId, meta, options) {
   const name = meta?.name || meta?.label || id;
   const metaText = meta?.text || null;
 
+  if (id === 'std_head_alignment') return { type: 'head_alignment', stimulusId: id };
+
   if (id === 'std_simple_black_square') {
     return shapeStimulus({
       width: 'clamp(180px, 20vw, 320px)',
@@ -356,6 +358,8 @@ function resolveParticipantStimulus(params) {
 function standardStimulusPreview(stimulusId, options = {}) {
   const stimulus = resolveStandardStimulus(stimulusId, null, options);
   if (!stimulus) return null;
+  // The actual target is participant-specific. A generic illustration would misalign the heatmap.
+  if (stimulus.type === 'head_alignment') return null;
   if (stimulus.type === 'image') return { src: stimulus.src, width: 640, height: 480 };
   const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char]));
   const dimension = (value, fallback) => Number.isFinite(value) && value > 0 && value <= 16384 ? Math.max(1, Math.round(value)) : fallback;

@@ -12,7 +12,7 @@ test('a closure interrupted by a 350ms frame gap is not a measured blink', async
   const result = buildAttentionMetrics({ eyeSignals }).global;
   assert.equal(result.blinkDynamics.blinkCount, 0);
   assert.equal(result.perclos.episodes.count, 0);
-  assert.equal(result.meta.algorithmVersion, '2.5.0');
+  assert.equal(result.meta.algorithmVersion, '2.6.0');
   assert.equal(result.meta.maxEyeIntervalMs, 250);
 });
 test('a discontinuity does not carry closure confirmation or baseline into a later segment', async () => {

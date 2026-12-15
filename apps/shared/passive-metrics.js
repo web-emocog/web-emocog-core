@@ -200,7 +200,7 @@
     })) return null;
     const methodVersion = series.respiration.methodVersion || null;
     return { ...describeRateSeries({ rows, observedMs, rateMs }, throughMs),
-      methodVersion, research: methodVersion === codec.TORSO_METHOD || methodVersion === 'mixed_methods',
+      methodVersion, research: codec.isTorsoMethod(methodVersion) || methodVersion === 'mixed_methods',
       truncated: series.respiration.truncated === true };
   }
   return { definitions, measurement, hasMixedMethods, heartRateConfidenceProfiles, respirationSeriesSummary, MIN_COVERAGE_MS };

@@ -429,6 +429,13 @@ function buildFeatureReport(sourceRows, settings = {}) {
     }
     const blink = object(p.blink_summary ?? p.attentionMetrics?.global?.blinkDynamics);
     if (wholeScope && !historyIncomplete && !blocked(blink) && nonnegative(blink.blinkCount) !== null) {
+      const half = blink.bilateralHalfDuration;
+      if (half?.version === 'bilateral_ear_half.v1' && Number.isSafeInteger(half.count) && half.count > 0
+          && half.count <= blink.bilateralBlinkCount && blink.bilateralBlinkCount <= blink.blinkCount
+          && Number.isFinite(half.meanMs) && half.meanMs > 0) {
+        emit('F5', s, 'blink.bilateralHalfDuration', 'Двусторонние моргания: средняя длительность на половине амплитуды', half.meanMs, 'ms');
+        emit('F5', s, 'blink.bilateralHalfCount', 'Двусторонние моргания с измеренной длительностью на половине амплитуды', half.count, 'count');
+      }
       for (const [metricId, metricLabel, value, unit] of [
         ['blink.duration', 'Средняя сохранённая длительность моргания', blink.blinkCount > 0 ? blink.durationMs?.mean ?? blink.meanDurationMs : null, 'ms'],
         ['blink.incompletePct', 'Доля неполных морганий по записанному правилу', blink.incompleteBlinkRate <= 100 ? blink.incompleteBlinkRate : null, 'pct'],

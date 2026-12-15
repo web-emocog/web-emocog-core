@@ -31,7 +31,7 @@ const freshPair = () => ({ common: 0, bothHit: 0, onlyBaselineHit: 0, onlyPatchH
   baselineErrorSumPx: 0, patchErrorSumPx: 0 });
 const fraction = (n, d) => d ? n / d : null;
 
-// Diagnostic mirror of the participant heatmap's fixation grouping (v1.2.0).
+// Diagnostic mirror of the participant heatmap's observed fixation support.
 // It does not supply metrics to that accumulator. Check against its output
 // before reporting counts, so a future grouping change cannot silently mislead.
 const grouping = { gapMs: 100, dispersionNorm: .04, minimumMs: 100 };
@@ -77,8 +77,8 @@ function createFixationDiagnostics() {
   };
   return {
     observe(at, label, x, y, point) {
-      // The production accumulator's dt clock advances for finite coordinates
-      // including off-screen estimates, but not for missing ones.
+      // The legacy duration keeps its first point. With observed support,
+      // the first point after a rejected observation has zero duration.
       const dt = lastFiniteAt === null ? 33 : Math.min(at - lastFiniteAt, 100);
       if (label !== 'missing') lastFiniteAt = at;
       if (label === 'missing') {
@@ -92,7 +92,7 @@ function createFixationDiagnostics() {
         return;
       }
       if (group) {
-        const gap = at - group.last > grouping.gapMs;
+        const gap = loss !== null || at - group.last > grouping.gapMs;
         const dispersed = Math.hypot(x - group.x / group.n, y - group.y / group.n) > grouping.dispersionNorm;
         if (gap) gapContext[loss ?? 'withoutObservedLoss']++;
         if (gap || dispersed) close(gap ? dispersed ? 'gapAndDispersion' : 'gapOnly' : 'dispersionOnly');

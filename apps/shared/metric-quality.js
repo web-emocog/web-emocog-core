@@ -1,8 +1,9 @@
 (function (root, factory) {
-  const api = factory();
+  const codec = typeof module === 'object' && module.exports ? require('./physiology-series') : root.WecogPhysiologySeries;
+  const api = factory(codec);
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.EmocogMetricQuality = api;
-})(typeof globalThis === 'object' ? globalThis : this, function () {
+})(typeof globalThis === 'object' ? globalThis : this, function (codec) {
   'use strict';
   const VERSION = 'metric_quality.v1';
   const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -68,6 +69,23 @@
         .filter(item => item?.qualityValid === true && !item.skippedMedia).length,
         null, null, 'browser_event_timing.v1')
     ];
+    // Measure coverage of research estimates separately from accepted publications.
+    // Only linked source timestamps count, never gaps, held values or extrapolation.
+    const series = payload.physiology_intervals?.physiologySeries;
+    if (codec && series?.schemaVersion === codec.VERSION && intervalDuration > 0) {
+      for (const [source, channel] of [['heartRate','heart_rate_candidates'], ['respiration','respiration_candidates']]) {
+        const stream = series[source], method = stream?.methodVersion;
+        if (source === 'respiration' && !codec.isTorsoMethod(method)) continue;
+        if (!method || method === 'mixed_methods' || stream.truncated !== false) continue;
+        let n = 0, ms = 0, previous = null;
+        const valid = codec.walkChannel(stream, source, intervalDuration, (at, rate, score, connected) => {
+          if (connected && previous !== null) ms += at - previous;
+          previous = at;
+          n++;
+        });
+        if (valid && n) signals.push(signal(channel, n, ms/intervalDuration, ms, method));
+      }
+    }
     const suitability = signals.map(item => ({ channel: item.channel,
       status: item.status === 'available' ? 'research_only' : 'unavailable',
       reasons: [item.status === 'available' ? 'not_validated_against_reference' : 'insufficient_signal',

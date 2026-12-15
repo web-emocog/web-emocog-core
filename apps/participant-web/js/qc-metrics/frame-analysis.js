@@ -5,8 +5,7 @@
  * 
  * @module qc-metrics/frame-analysis
  */
-import { isCapturePoseAcceptable, isCaptureIlluminationAcceptable } from '../precheck-status.mjs?v=20261204-capacity1';
-import { isFaceFramingRejected } from '../session-runtime/face-position-warning.mjs?v=20261204-capacity1';
+import { isCapturePoseAcceptable, isCaptureIlluminationAcceptable, isFaceFramingRejected } from '../precheck-status.mjs?v=20261214-return3';
 
 /**
  * Создание счётчиков инструментов

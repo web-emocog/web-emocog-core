@@ -269,7 +269,7 @@
       protocol_id: protocolId,
     });
     assertCurrent();
-    const { validIngestAcknowledgement } = await import('../participant-web/js/session-runtime/ingest-transport.mjs?v=20261204-capacity1');
+    const { validIngestAcknowledgement } = await import('../participant-web/js/session-runtime/ingest-transport.mjs?v=20261214-return3');
     assertCurrent();
     const { response, result } = await global.WecogHttp.request(importApiUrl('/ingest'), {
       method: 'POST',
@@ -339,6 +339,8 @@
       face: ['Мимика', 'Facial expression'],
       facial_expression: ['Мимика', 'Facial expression'],
       heart_rate: ['ЧСС', 'Heart rate'],
+      heart_rate_candidates: ['ЧСС: исследовательские оценки', 'Heart rate: research estimates'],
+      respiration_candidates: ['Дыхание: исследовательские оценки', 'Respiration: research estimates'],
       body_pose: ['Поза корпуса', 'Body pose'],
       head_hands: ['Голова и руки', 'Head and hands'],
       rppg: ['Пульс (rPPG)', 'Heart rate (rPPG)'],
@@ -2908,6 +2910,12 @@
     const assessment = data.qualityAssessment;
     if (!assessment) return '';
     const { recordingIntegrity, protocolQuality, signals = [], limits = [] } = assessment;
+    const signalLabel = channel => {
+      if (signals.some(item => item.channel === channel + '_candidates')) {
+        return channelLabel(channel) + tr(': принятые значения', ': accepted values');
+      }
+      return channelLabel(channel);
+    };
     const available = value => value === 'available' ? tr('Есть наблюдения', 'Observed')
       : value === 'missing' ? tr('Нет наблюдений', 'No observations') : tr('Не установлено', 'Unknown');
     const names = {
@@ -2929,7 +2937,7 @@
       <h3>${tr('Запись, сигнал и интерпретация', 'Recording, signal and interpretation')}</h3>
       <div class="ab-quality-facts"><span>${recordingIntegrity?.storage === 'server_acknowledged' ? tr('Запись сохранена', 'Recording saved') : tr('Сохранение не подтверждено', 'Storage not confirmed')}</span>
       <span>${protocolQuality === 'passed' ? tr('Правила протокола выполнены', 'Protocol checks passed') : protocolQuality === 'failed' ? tr('Не все правила выполнены', 'Some protocol checks failed') : tr('Правила не проверены', 'Checks not confirmed')}</span></div>
-      <dl class="ab-signal-coverage">${signals.map(signal => `<div><dt>${escapeHtml(channelLabel(signal.channel))}</dt><dd>${escapeHtml(available(signal.status))}${Number.isFinite(signal.coverageFraction) ? ` · ${escapeHtml(formatMetricNumber(signal.coverageFraction * 100, 1))}%` : ''}</dd></div>`).join('')}</dl>
+      <dl class="ab-signal-coverage">${signals.map(signal => `<div><dt>${escapeHtml(signalLabel(signal.channel))}</dt><dd>${escapeHtml(available(signal.status))}${Number.isFinite(signal.coverageFraction) ? ` · ${escapeHtml(formatMetricNumber(signal.coverageFraction * 100, 1))}%` : ''}</dd></div>`).join('')}</dl>
       <p class="ab-caption">${tr('Проверки качества не заменяют проверку точности оценок.', 'Quality checks do not establish measurement accuracy.')}</p>
       <details ${limits.some(limit => limit.truncated) ? 'open' : ''}><summary>${tr('Ограничения отчёта', 'Report limits')}</summary><ul>${limits.map(limit => `<li>${escapeHtml(names[limit.code] || limit.code)}: ${tr('предел', 'cap')} ${escapeHtml(limit.limit)}${Number.isFinite(limit.retained) ? ` · ${tr('сохранено', 'retained')} ${escapeHtml(limit.retained)}` : ''}${Number.isFinite(limit.total) ? ` / ${escapeHtml(limit.total)}` : ''}${limit.truncated ? ` · <strong>${tr('данные неполные', 'data incomplete')}</strong>` : ''}</li>`).join('')}</ul>
       <p>${tr('Выгрузка содержит сохранённые наблюдения; данные, не собранные из-за лимита, восстановить нельзя.', 'The export contains retained observations; data not collected because of a limit cannot be recovered.')}</p>

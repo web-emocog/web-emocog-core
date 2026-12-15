@@ -190,6 +190,23 @@ test('session pipeline reports live camera throughput even outside tracking-test
   assert.equal(state.cameraFpsState.method, 'video-frame-callback');
 });
 
+test('live camera QC sees 11.5 FPS below 12 and preserves the media-time fallback policy', async () => {
+  const { SessionFramePipeline } = await load('session-runtime/frame-pipeline.js');
+  const received = [];
+  const state = { sessionData: {}, runtime: { qcMetrics: { setCameraFps: fps => received.push(fps) } } };
+  const pipeline = new SessionFramePipeline({ state, controller: { featureFlags: {} }, video: {} });
+  pipeline.videoFrameObserver = { method: 'video-frame-callback' };
+  pipeline.cameraFrames = 23;
+  pipeline._publishCameraFps(2000);
+  assert.equal(state.cameraFpsState.currentFps, 11.5);
+  pipeline.cameraFrames = 24;
+  pipeline._publishCameraFps(4000);
+  pipeline.videoFrameObserver.method = 'media-time-estimate';
+  pipeline.cameraFrames = 23;
+  pipeline._publishCameraFps(6000);
+  assert.deepEqual(received, [11.5, 12, 12]);
+});
+
 test('a decoded counter that freezes after startup cannot stop the analysis loop forever', async t => {
   const { observeVideoFrames } = await load('session-runtime/video-frames.mjs');
   const old = { raf: global.requestAnimationFrame, cancel: global.cancelAnimationFrame, performance: global.performance };

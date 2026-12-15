@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ContinuousBpmCollector } from '../../participant-web/js/session-runtime/continuous-bpm.js';
+import { CandidateConfidence, ContinuousBpmCollector } from '../../participant-web/js/session-runtime/continuous-bpm.js';
 import { SessionFramePipeline } from '../../participant-web/js/session-runtime/frame-pipeline.js';
 import { PhysiologyIntervals } from '../../participant-web/js/session-runtime/physiology-intervals.mjs';
 import { TorsoRespirationCollector, chestRegions } from '../../participant-web/js/session-runtime/torso-respiration.mjs';
@@ -14,7 +14,27 @@ const { buildSessionMetrics, buildGroupSummary } = require('../analytics/metrics
 const { intervalData } = require('../analytics/passive');
 const { validateSessionFeaturePayload } = require('../security/payload-policy');
 
-const hrVersion = 'research.pos_candidate_envelope.v1';
+const hrVersion = 'research.pos_candidate_envelope.v2';
+
+test('research confidence changes rank, not inclusion; no floor, held values or cross-segment memory', () => {
+    const rank = new CandidateConfidence();
+    const at = (t, bpmRaw, confidence = .95, roiDiagnostics) => rank.score({ bpmRaw, confidence, roiDiagnostics }, t);
+    for (let t = 0; t <= 5000; t += 500) assert.equal(at(t, 55 + t/500), .95);
+    assert.equal(at(5500, 130), .45);
+    assert.equal(at(6000, 64), .95);
+    for (let t = 6500; t < 12500; t += 500) assert.equal(at(t, 128), .45);
+    assert.equal(at(12500, 128), .95);
+    assert.equal(at(13000, 80, .24), .24);
+    assert.equal(at(14000, 80), .95);
+    const vote = bpmHint => ({ active:true, bpmHint });
+    assert.equal(at(14500,80,.95,{forehead:vote(82),cheekR:vote(81)}),.95);
+    assert.equal(at(15000,80,.95,{forehead:vote(82),cheekR:vote(123)}),.75);
+    assert.equal(at(15500,80,.95,{forehead:vote(122),cheekR:vote(123)}),.45);
+    assert.equal(at(16000,80,.2),.2);
+    assert.equal(at(16500,null),null);
+    rank.reset();
+    assert.equal(at(17000,145),.95);
+});
 const newSettings = { settings: { physiologyMethods: { heartRate: 'pos_candidates', respiration: 'torso' } } };
 const ids = ['physiology.hr_candidates_all','physiology.hr_candidates_medium','physiology.hr_candidates_high','physiology.rr_saved_series'];
 const pose = yaw => ({ face: { detected: true }, pose: { status: 'stable', yaw, pitch: 0, roll: 0 } });
@@ -80,6 +100,19 @@ test('selected candidate methods record both fresh outputs without replacing acc
             completedAt: 1760000000000, finishAttemptId: 'research-finish' } };
     const closed = JSON.parse(JSON.stringify(buildAggregatesPayload(source, { forIngest: true })));
     assert.deepEqual(validateSessionFeaturePayload(closed), []);
+    const assessment = closed.quality_assessment;
+    const channel = name => assessment.signals.find(row => row.channel === name);
+    assert.equal(channel('heart_rate_candidates').sampleCount, 8);
+    assert.equal(channel('heart_rate_candidates').observedMs, 3000);
+    assert.equal(channel('respiration_candidates').coverageFraction, .8);
+    assert.equal(channel('respiration').coverageFraction, 0);
+    assert.equal(assessment.suitability.find(row => row.channel === 'heart_rate_candidates').status, 'research_only');
+    const v1 = structuredClone(saved);
+    v1.physiologySeries.respiration.methodVersion = 'research.torso_multiscale_bounded.v1';
+    assert.equal(passive.respirationSeriesSummary(v1).research, true);
+    v1.physiologySeries.heartRate.truncated = true;
+    assert.ok(!globalThis.EmocogMetricQuality.build({physiology_intervals:v1}).signals
+        .some(row => row.channel === 'heart_rate_candidates'));
     const session = { id: 1, participant_id: 'p', features_payload: closed };
     assert.deepEqual(intervalData(session, {}).physiologySeries, saved.physiologySeries);
     const metrics = buildSessionMetrics(session, { metricIds: ids, filters: {} });
@@ -126,27 +159,38 @@ test('derived profile statistics obey inclusive scores, time weighting and gaps'
     assert.equal(breath.rows[0].confidence, 0);
 });
 
-test('torso estimate uses existing pixel data at a 25 fps camera cadence and resets when framing disappears', () => {
+for (const cropped of [false, true]) test('torso uses only existing pixels at 25 fps and resets on loss; crop=' + cropped, () => {
     const lm = [];
     lm[1] = { x: .52, y: .46 }; lm[10] = { x: .52, y: .28 }; lm[152] = { x: .52, y: .58 };
+    if (cropped) {
+        lm[10].y = .276; lm[1].y = .516; lm[152].y = .682;
+    }
     const regions = chestRegions(lm);
     assert.ok(regions);
+    if (cropped) {
+        assert.deepEqual(regions.map(r => [r[1], r[3]]), [[129,179],[129,179]]);
+        assert.equal(chestRegions({...lm, 1: {x:.52,y:.59}}), null);
+    }
     const c = new TorsoRespirationCollector(), width = 320, height = 180, data = new Uint8ClampedArray(width * height * 4);
     let estimates = 0;
     for (let t = 0; t < 23000; t += 40) {
         const strain = .025 * Math.sin(2 * Math.PI * .25 * t/1000);
-        for (let y = 100; y < 160; y++) for (let x = 120; x < 203; x++) {
+        for (let y = 100; y < 180; y++) for (let x = 110; x < 210; x++) {
             const v = y - strain * (y - 128), i = (y * width + x) * 4;
             const n = 105 + 22*Math.sin(.28*x + .37*v) + 32*Math.cos(.26*x - .14*v);
             data[i] = data[i+1] = data[i+2] = n;
         }
         const out = c.update(t, lm, { width, height, data });
+        if (t < 20000) assert.equal(c.coverageReason, 'warming_up');
         if (out?.rate != null) {
+            assert.equal(c.coverageReason, null);
             assert.ok(t >= 20000 && Math.abs(out.rate - 15) < .7, String(out.rate));
             estimates++;
         }
     }
     assert.ok(estimates >= 2);
     assert.equal(c.update(23000, [], { width, height, data }).rate, null);
+    assert.equal(c.coverageReason, 'chest_out_of_frame');
     assert.equal(c.update(23100, lm, { width, height, data }).rate, null);
+    assert.equal(c.coverageReason, 'warming_up');
 });

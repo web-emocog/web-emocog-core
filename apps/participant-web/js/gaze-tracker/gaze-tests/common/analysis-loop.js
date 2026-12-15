@@ -1,7 +1,7 @@
 import { state } from '../../../web-page/state.js?v=20261025-1';
-import { extractEyeSignalSample } from '../../../web-page/eye-signal.js';
+import { extractEyeSignalSample } from '../../../web-page/eye-signal.js?v=20261214-return3';
 import { ANALYSIS_LOOP } from '../constants.js?v=20261106-metrics1';
-import { isContinuousSessionAnalysisRunning } from '../../../session-runtime/index.js?v=20261208-block-choice1';
+import { isContinuousSessionAnalysisRunning } from '../../../session-runtime/index.js?v=20261214-return3';
 import {predictParticipantFrame} from '../../participant-gaze-models.mjs?v=20261208-block-choice1';
 import {getContentViewport} from '../../viewport-coordinates.mjs';
 
@@ -89,7 +89,8 @@ async function runTick(run) {
             window.handleGazeUpdate?.(prediction,comparison);
         }
 
-        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now());
+        const eyeSignal = extractEyeSignalSample(precheckResult, Date.now(),
+            run.lastSegmenterResult, performance.now() - run.segmentCapturedAt);
         if (eyeSignal && window.handleEyeSignalUpdate) {
             window.handleEyeSignalUpdate(eyeSignal);
         }
@@ -99,9 +100,12 @@ async function runTick(run) {
             run.segmenterThrottle = 0;
             if (!run.segmenterInFlight && state.runtime.faceSegmenter && precheckResult?.landmarks) {
                 run.segmenterInFlight = true;
+                const capturedAt = performance.now();
                 state.runtime.faceSegmenter.segmentFrame(run.video, precheckResult.landmarks)
                     .then(result => {
-                        if (canRun(run)) run.lastSegmenterResult = result;
+                        if (!canRun(run)) return;
+                        run.lastSegmenterResult = result;
+                        run.segmentCapturedAt = capturedAt;
                     })
                     .catch(error => {
                         if (canRun(run)) console.warn('[GazeTests] Ошибка сегментации:', error);
@@ -142,6 +146,7 @@ export function startGazeTestsAnalysisLoop() {
         lastVideoTime: -1,
         segmenterThrottle: 0,
         segmenterInFlight: false,
+        segmentCapturedAt: -Infinity,
         lastSegmenterResult: null
     };
 
