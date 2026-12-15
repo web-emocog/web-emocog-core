@@ -1,4 +1,4 @@
-import { buildHeatmaps, createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261214-return3';
+import { buildHeatmaps, createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261215-signal1';
 import { createGazeMovementAccumulator, movementStreamSummary, validMovementState } from '../gaze-tracker/attention-metrics.js?v=20261214-return3';
 
 export function validateGazeHistory(sessionData) {

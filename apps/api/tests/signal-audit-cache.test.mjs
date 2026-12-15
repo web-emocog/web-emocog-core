@@ -10,6 +10,18 @@ const gazeTag = '20261208-block-calib1';
 const blockChoiceTag = '20261208-block-choice1';
 const participantChecksTag = '20261209-pre-dec04-checks1';
 const deliveryBoundaryTag = '20261214-return3';
+const signalCaptureTag = '20261215-signal1';
+const signalCaptureSeeds = [
+    'apps/participant-web/js/session-runtime/continuous-bpm.js',
+    'apps/participant-web/js/session-runtime/gaze-history.mjs',
+    'apps/participant-web/js/session-runtime/local-gaze-export.mjs',
+    'apps/participant-web/js/session-runtime/torso-respiration.mjs',
+    'apps/participant-web/js/web-page/heatmap.js',
+    'apps/participant-web/js/web-page/ui-updated.js',
+    'apps/shared/physiology-methods.mjs',
+    'apps/shared/physiology-series.js',
+    'lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs',
+];
 const deliveryBoundarySeeds = [
     'apps/shared/physiology-methods.mjs',
     'apps/shared/physiology-series.js',
@@ -162,7 +174,7 @@ function auditGraph() {
     }
     return { manifest, affected: closure(seeds), gazeAffected: closure(gazeSeeds),
         blockChoiceAffected: closure(blockChoiceSeeds), participantChecksAffected: closure(participantChecksSeeds),
-        deliveryBoundaryAffected: closure(deliveryBoundarySeeds), edges };
+        deliveryBoundaryAffected: closure(deliveryBoundarySeeds), signalCaptureAffected: closure(signalCaptureSeeds), edges };
 }
 
 test('signal audit publishes the RGB continuity helper exactly once', () => {
@@ -172,7 +184,7 @@ test('signal audit publishes the RGB continuity helper exactly once', () => {
 });
 
 test('signal audit invalidates every transitive public importer and affected HTML entrypoint', () => {
-    const { affected, gazeAffected, blockChoiceAffected, participantChecksAffected, deliveryBoundaryAffected, edges } = auditGraph();
+    const { affected, gazeAffected, blockChoiceAffected, participantChecksAffected, deliveryBoundaryAffected, signalCaptureAffected, edges } = auditGraph();
     for (const entry of [
         'apps/participant-web/mvp_with_precheck_1-updated.html',
         'apps/participant-web/test-qc-metrics.html',
@@ -186,8 +198,10 @@ test('signal audit invalidates every transitive public importer and affected HTM
     let checked = 0;
     for (const edge of edges) {
         if (!affected.has(edge.target) && !gazeAffected.has(edge.target) && !blockChoiceAffected.has(edge.target)
-            && !participantChecksAffected.has(edge.target) && !deliveryBoundaryAffected.has(edge.target)) continue;
-        const expected = deliveryBoundaryAffected.has(edge.target) ? deliveryBoundaryTag
+            && !participantChecksAffected.has(edge.target) && !deliveryBoundaryAffected.has(edge.target)
+            && !signalCaptureAffected.has(edge.target)) continue;
+        const expected = signalCaptureAffected.has(edge.target) ? signalCaptureTag
+            : deliveryBoundaryAffected.has(edge.target) ? deliveryBoundaryTag
             : participantChecksAffected.has(edge.target) ? participantChecksTag
             : blockChoiceAffected.has(edge.target) ? blockChoiceTag
             : gazeAffected.has(edge.target) ? gazeTag : edge.target === analyticsEntry ? analyticsTag : tag;
@@ -199,7 +213,7 @@ test('signal audit invalidates every transitive public importer and affected HTM
 });
 
 test('signal audit preserves unrelated recovery, state, model and heatmap versions', () => {
-    const { affected, gazeAffected, blockChoiceAffected, participantChecksAffected, deliveryBoundaryAffected, edges } = auditGraph();
+    const { affected, gazeAffected, blockChoiceAffected, participantChecksAffected, deliveryBoundaryAffected, signalCaptureAffected, edges } = auditGraph();
     const preserved = new Map([
         ['apps/participant-web/js/precheck-analyzer.js', '20261201-recovery1'],
         ['apps/participant-web/js/face-segmenter.js', '20261201-recovery1'],
@@ -215,7 +229,8 @@ test('signal audit preserves unrelated recovery, state, model and heatmap versio
     const checked = new Set();
     for (const edge of edges) {
         if (!preserved.has(edge.target)) continue;
-        const expected = deliveryBoundaryAffected.has(edge.target) ? deliveryBoundaryTag
+        const expected = signalCaptureAffected.has(edge.target) ? signalCaptureTag
+            : deliveryBoundaryAffected.has(edge.target) ? deliveryBoundaryTag
             : participantChecksAffected.has(edge.target) ? participantChecksTag
             : blockChoiceAffected.has(edge.target) ? blockChoiceTag
             : gazeAffected.has(edge.target) ? gazeTag : affected.has(edge.target) ? tag : preserved.get(edge.target);

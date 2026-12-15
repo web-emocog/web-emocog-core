@@ -8,7 +8,7 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261214-return3';
+import { finishSession } from './tests-updated.js?v=20261215-signal1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js?v=20261214-return3';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
@@ -28,7 +28,7 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261214-return3';
+} from '../session-runtime/index.js?v=20261215-signal1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues

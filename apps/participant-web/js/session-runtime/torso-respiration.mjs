@@ -1,5 +1,5 @@
 import { TorsoPilot, WIDTH, HEIGHT, FS, boundedMultiscaleRate }
-    from '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs?v=20261214-return3';
+    from '../../../../lib/rppg_alg_qc_test_web_alg_test_v10/rppg_alg/signal/torso-expansion.mjs?v=20261215-signal1';
 
 import { chestFraming } from './physiology-capture-policy.mjs?v=20261214-return3';
 

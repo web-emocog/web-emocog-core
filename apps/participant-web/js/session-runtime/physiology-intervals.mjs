@@ -1,4 +1,4 @@
-import '../../../shared/physiology-series.js?v=20261214-return3';
+import '../../../shared/physiology-series.js?v=20261215-signal1';
 
 const { VERSION: SERIES_VERSION, ChannelRecorder, GAP_REASONS, MAX_GAPS, validGapLog } = globalThis.WecogPhysiologySeries;
 export const PHYSIOLOGY_INTERVAL_VERSION = 'physiology_intervals.v1';

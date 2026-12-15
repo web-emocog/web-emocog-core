@@ -93,7 +93,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000, action: 'Space' }] }],
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261214-return3', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261215-signal1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   }, { landmarks: landmarksForGaze(0, 0), type });
   const start = page.locator('#cogStartBtn');
@@ -190,7 +190,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
     const w = window as any, s = w.__WECOG_STATE__, r = s.runtime.sessionRuntime;
     clearInterval(w.previousCaptureTimer);
     const skipped = await r.ensureGazeCalibration({ scheduledBlock: { id: 'view', type: 'cognitive_task' } });
-    const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261214-return3', location.href).href);
+    const { buildAggregatesPayload } = await import(new URL('js/unified-aggregates-new.js?v=20261215-signal1', location.href).href);
     return { done: s.sessionData.completedBlockGazeCalibrations, reset: w.qcReset, block: r.getCurrentBlock()?.blockId,
       skipped, phase: s.runtime.currentPhase,
       incumbentKept: !!w.previousTracker && !w.incumbentDisposed && s.runtime.gazeTracker === w.previousTracker,
@@ -228,7 +228,7 @@ test('failed scheduled calibration does not reveal the next instruction and can 
       ]
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261214-return3', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261215-signal1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   });
   await page.locator('#cogStartBtn').click();

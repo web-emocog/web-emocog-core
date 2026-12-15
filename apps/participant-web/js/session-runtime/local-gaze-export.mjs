@@ -1,4 +1,4 @@
-import { createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261214-return3';
+import { createHeatmapAccumulator } from '../web-page/heatmap.js?v=20261215-signal1';
 
 // Preserve the exact rolling-window prefix for the participant's local download.
 // Never attach Blobs, promises or raw samples to the aggregate/checkpoint payload.

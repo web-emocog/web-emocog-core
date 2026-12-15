@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 test('participant downloads local fixation detail only in the full JSON', async ({page}) => {
   await page.evaluate(async () => {
     const {sessionData, runtime} = (window as any).__WECOG_STATE__;
-    const {appendGazeHistory} = await import(new URL('js/session-runtime/gaze-history.mjs?v=20261214-return3', location.href).href);
+    const {appendGazeHistory} = await import(new URL('js/session-runtime/gaze-history.mjs?v=20261215-signal1', location.href).href);
     sessionData.ids = {session:'local-export', invitationCode:'fixture'};
     sessionData.finalizedPayload = {ids:sessionData.ids, version:'fixture'};
     sessionData.eyeTracking = [];
@@ -114,7 +114,7 @@ async function prepareGuidedTask(page: Page, reaction = false) {
         trials:[{stimulusId:'std_simple_black_square',duration:1500},{stimulusId:'std_head_alignment',duration:1000},
           {stimulusId:'std_simple_black_square',duration:1500}]}
     ]};
-    const task=await import(new URL('js/web-page/experimental_task-updated.js?v=20261214-return3',location.href).href);
+    const task=await import(new URL('js/web-page/experimental_task-updated.js?v=20261215-signal1',location.href).href);
     w.cleanup=task.stopCognitiveStimulusPlayback;
     await task.loadAndStartCognitiveTask({protocol:s.runtime.invitationProtocolDefinition,autoFinishSession:false});
   }, reaction);
@@ -123,7 +123,7 @@ async function prepareGuidedTask(page: Page, reaction = false) {
   await page.locator('#cogStartBtn').click();
   const markers = await page.evaluate(async () => {
     const data = (window as any).__WECOG_STATE__.sessionData;
-    const mod = await import(new URL('js/session-runtime/local-gaze-export.mjs?v=20261214-return3',location.href).href);
+    const mod = await import(new URL('js/session-runtime/local-gaze-export.mjs?v=20261215-signal1',location.href).href);
     const download = JSON.parse(await mod.localSessionBlob(data).text());
     return {count:download.localClockSync?.releasesMs?.length, onWire: !!data.localClockSync};
   });

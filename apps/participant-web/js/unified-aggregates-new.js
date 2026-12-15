@@ -1,6 +1,6 @@
 import { getEmotionSummary } from './emotion-stub-new.js?v=20261112-emotion2';
 import '../../shared/rt-alignment.js?v=20261025-1';
-import '../../shared/physiology-series.js?v=20261214-return3';
+import '../../shared/physiology-series.js?v=20261215-signal1';
 import '../../shared/metric-quality.js?v=20261214-return3';
 import '../../shared/task-response-semantics.js?v=20261122-validtime1';
 import { SESSION_CONTRACT_VERSION, normalizeSessionEventCategory } from './session-runtime/contracts.mjs';

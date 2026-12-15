@@ -14,7 +14,7 @@ test('five-minute passive capture with QC breaks produces ingest-compatible fixa
   const result = await page.evaluate(async () => {
     const { PassiveValidTime } = await import(new URL('/apps/participant-web/js/session-runtime/passive-valid-time.mjs?v=20261122-validtime1', location.href).href);
     const { appendGazeHistory, buildSessionHeatmaps } = await import(new URL('/apps/participant-web/js/session-runtime/gaze-history.mjs?v=20261130-fixations1', location.href).href);
-    const { createHeatmapAccumulator } = await import(new URL('/apps/participant-web/js/web-page/heatmap.js?v=20261214-return3', location.href).href);
+    const { createHeatmapAccumulator } = await import(new URL('/apps/participant-web/js/web-page/heatmap.js?v=20261215-signal1', location.href).href);
     const { buildAggregatesPayload } = await import(new URL('/apps/participant-web/js/unified-aggregates-new.js?v=20261122-validtime1', location.href).href);
     const policy = { schemaVersion: 'passive_valid_time.v1', enabled: true, maxExtensionRatio: .5, minSegmentMs: 1000 };
     const data: any = { ids: { session: 'synthetic-long-capture' }, eyeTracking: [], events: [],

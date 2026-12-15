@@ -1,4 +1,4 @@
-import '../../../shared/physiology-series.js?v=20261214-return3';
+import '../../../shared/physiology-series.js?v=20261215-signal1';
 import '../../../shared/passive-metrics.js?v=20261214-return3';
 
 export function combineSignalSummaries(previous = {}, current = {}) {

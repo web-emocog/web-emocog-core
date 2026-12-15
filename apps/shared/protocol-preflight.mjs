@@ -3,7 +3,7 @@ import * as stimulusModule from './standard-stimuli.js?v=20261214-return3';
 import * as passiveValidTimeModule from './passive-valid-time.js?v=20261122-validtime1';
 import * as qualityModule from './protocol-quality.js?v=20261122-validtime1';
 import './keyboard-responses.js?v=20261025-1';
-import { physiologyMethodsSource, validatePhysiologyMethods } from './physiology-methods.mjs?v=20261214-return3';
+import { physiologyMethodsSource, validatePhysiologyMethods } from './physiology-methods.mjs?v=20261215-signal1';
 
 export const PREFLIGHT_VERSION = 'protocol_preflight.v1';
 // Transport/runtime bounds, not scientific acceptance thresholds.

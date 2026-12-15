@@ -17,7 +17,7 @@ import {
     stopPreCheckOnLeave,
     downloadData,
     downloadGazeComparison
-} from './ui-updated.js?v=20261214-return3';
+} from './ui-updated.js?v=20261215-signal1';
 
 import { startPreCheck } from './precheck-updated.js?v=20261214-return3';
 
@@ -26,7 +26,7 @@ import {
     finishSession,
     stopParticipantTestLoops,
     stopSessionMediaResources
-} from './tests-updated.js?v=20261214-return3';
+} from './tests-updated.js?v=20261215-signal1';
 
 import {
     deriveInvitationHubMetrics,
@@ -35,7 +35,7 @@ import {
 } from './protocol-invite-utils.js?v=20260915-1';
 
 import { init as initQcPauseOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
-import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261214-return3';
+import { initSessionRuntime, getSessionRuntime } from '../session-runtime/index.js?v=20261215-signal1';
 import {
     getContentViewport,
     contentToLayoutViewport
@@ -45,8 +45,8 @@ import { createInvitationRequestPool, pinnedInvitationContentUrl } from '../sess
 import { fetchMediaWithDeadline } from '../session-runtime/media-preload.mjs?v=20261110-integration1';
 import { createBlockMediaPreparation, invitationMediaDescriptor, invitationMediaScope } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { fetchWithDeadline, throwIfRequestAborted } from '../session-runtime/http.mjs?v=20261110-integration1';
-import { archiveGazePrefix, observeLabRelease } from '../session-runtime/local-gaze-export.mjs?v=20261214-return3';
-import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/gaze-history.mjs?v=20261214-return3';
+import { archiveGazePrefix, observeLabRelease } from '../session-runtime/local-gaze-export.mjs?v=20261215-signal1';
+import { appendGazeHistory, liveGazeMovementSnapshot } from '../session-runtime/gaze-history.mjs?v=20261215-signal1';
 import { liveBlinkSnapshot } from '../gaze-tracker/attention-metrics.js?v=20261214-return3';
 import { mediaContentRect } from './stimulus-geometry.mjs?v=20261214-return3';
 import { qcGazeSignal, QC_GAZE_SIGNAL_METHOD } from '../gaze-tracker/qc-signal.mjs';

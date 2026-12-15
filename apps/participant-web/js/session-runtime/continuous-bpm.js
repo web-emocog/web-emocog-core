@@ -1,7 +1,7 @@
 import { BpmPublicationGate } from './bpm-publication-gate.mjs?v=20261204-capacity1';
 import { physiologyCaptureReasons, CANDIDATE_POSE_LIMITS } from './physiology-capture-policy.mjs?v=20261214-return3';
-import { TorsoRespirationCollector } from './torso-respiration.mjs?v=20261214-return3';
-import { HEART_RATE_METHODS, RESPIRATION_METHODS, resolvePhysiologyMethods } from '../../../shared/physiology-methods.mjs?v=20261214-return3';
+import { TorsoRespirationCollector } from './torso-respiration.mjs?v=20261215-signal1';
+import { HEART_RATE_METHODS, RESPIRATION_METHODS, resolvePhysiologyMethods } from '../../../shared/physiology-methods.mjs?v=20261215-signal1';
 
 const SAMPLE_CAP = 7200;
 // Research POS only. Never feed an excluded frame or credit a measurement gap.

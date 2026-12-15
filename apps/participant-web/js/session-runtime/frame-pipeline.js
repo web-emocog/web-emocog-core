@@ -2,7 +2,7 @@ import { extractEyeSignalSample } from '../web-page/eye-signal.js?v=20261214-ret
 import { updateFromMetrics as updateQcOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
 import { SessionQualityDetector } from './quality-detector.mjs?v=20261214-return3';
 import { ERROR_KINDS } from './contracts.mjs';
-import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261214-return3';
+import { ContinuousBpmCollector } from './continuous-bpm.js?v=20261215-signal1';
 import {
     appendEmotionSample,
     endEmotionSession,
@@ -17,7 +17,7 @@ import { getContentViewport } from '../gaze-tracker/viewport-coordinates.mjs';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
 import { updateHeadPoseGuide } from '../gaze-tracker/head-pose-guide.js?v=20261214-return3';
 import { getFramePixels } from './frame-pixels.mjs';
-import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261214-return3';
+import { ACTIVE_PHYSIOLOGY_METHODS } from '../../../shared/physiology-methods.mjs?v=20261215-signal1';
 import { observeVideoFrames } from './video-frames.mjs?v=20261104-4';
 import { resolveSignalProfile, frameBudget } from './protocol-profile.mjs?v=20261110-integration1';
 import { validTimeFrameReasons } from './passive-valid-time.mjs?v=20261214-return3';
