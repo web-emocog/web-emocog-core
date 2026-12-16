@@ -409,7 +409,8 @@ export function analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, frameW
         }
         for (const name of ['nose', 'mouth', 'chin']) {
             if (regions[name].reason === 'hand_occlusion') issues.push(name + '_hand_occluded');
-            else if (precheck && ['object_occlusion', 'hair_occlusion'].includes(regions[name].reason)) {
+            // A background or empty mask cannot confirm visibility either.
+            else if (precheck && !regions[name].isVisible) {
                 issues.push(name + '_occluded');
             }
         }

@@ -56,19 +56,23 @@ test('precheck sees fingers at either cheek edge without counting the neck or ch
     }
 });
 
-test('precheck rejects a covered chin, lips or nose even without a hand label', async () => {
+test('precheck rejects obscured or missing lower-face zones without inventing a hand', async () => {
     const t = await tools();
-    for (const name of ['chin','mouth','nose']) {
-        const input=t.faceVisibilityFixture();
-        const b=t.defineFaceAreas(input.landmarks)[name];
-        for (let y=0; y<input.height; y++) for (let x=0; x<input.width; x++) {
-            const u=(x+.5)/input.width, v=(y+.5)/input.height;
-            if (u>=b.x && u<=b.x+b.width && v>=b.y && v<=b.y+b.height) input.data[y*input.width+x]=5;
+    for (const name of ['chin', 'mouth', 'nose']) for (const category of [0, 1, 4, 5]) {
+        const input = t.faceVisibilityFixture();
+        const { width, height, landmarks, data } = input;
+        const b = t.defineFaceAreas(landmarks)[name];
+        for (let y = Math.floor(b.y * height); y < Math.ceil((b.y + b.height) * height); y++) {
+            data.fill(category, y * width + Math.floor(b.x * width), y * width + Math.ceil((b.x + b.width) * width));
         }
-        const {analysis}=t.analyze(input);
-        const result=t.analyzeFaceRegionsVisibility(analysis,input.landmarks,input.width,input.height,t.DEFAULT_THRESHOLDS,true);
-        assert.equal(result.isComplete,false);
-        assert.ok(result.issues.includes(name+'_occluded'));
+        const { analysis, visibility } = t.analyze(input);
+        const result = t.analyzeFaceRegionsVisibility(analysis, landmarks, width, height, t.DEFAULT_THRESHOLDS, true);
+        assert.equal(result.regions[name].isVisible, false);
+        assert.equal(result.isComplete, false, name + ' class ' + category);
+        assert.ok(result.issues.includes(name + '_occluded'));
+        assert.equal(result.handDetected, false);
+        assert.equal(result.issues.includes('hand_on_face'), false);
+        assert.ok(!visibility.issues.includes(name + '_occluded'), 'runtime QC keeps its own policy');
     }
 });
 

@@ -15,13 +15,13 @@ for (const outside of [0, 2, 4, 5]) {
       const fixturePath = '/apps/autotests/tests/fixtures/face-visibility.mjs';
       const { faceVisibilityFixture } = await import(fixturePath);
       const { analyzeMasks } = await import(root + 'face-segmenter/mask-analyzer.js?v=20261127-maskrows1');
-      const { analyzeFaceRegionsVisibility } = await import(root + 'face-segmenter/region-analyzer.js?v=20261216-oval1');
+      const { analyzeFaceRegionsVisibility, defineFaceAreas } = await import(root + 'face-segmenter/region-analyzer.js?v=20261216-oval1');
       const { DEFAULT_THRESHOLDS } = await import(root + 'face-segmenter/thresholds.js?v=20261110-integration1');
       const precheck = await import(root + 'web-page/precheck-updated.js?v=20261216-oval1');
       const state = (window as any).__WECOG_STATE__;
-      const one = (input: any) => {
+      const one = (input: any, precheckMode = false) => {
         const mask = analyzeMasks(input, input.width, input.height, input.landmarks);
-        const visibility = analyzeFaceRegionsVisibility(mask, input.landmarks, input.width, input.height, DEFAULT_THRESHOLDS);
+        const visibility = analyzeFaceRegionsVisibility(mask, input.landmarks, input.width, input.height, DEFAULT_THRESHOLDS, precheckMode);
         state.currentLang = 'ru';
         state.runtime.precheckData = { face: { detected: true, bbox: { height: .3 } },
           pose: { status: 'stable' }, visibility };
@@ -31,18 +31,29 @@ for (const outside of [0, 2, 4, 5]) {
         return { passed: state.sessionData.precheck.pass_fail,
           buttonDisabled: (document.getElementById('startCalibBtn') as HTMLButtonElement).disabled,
           visibility: state.indicatorsStatus.visibility, reason: state.sessionData.precheck.fail_reason,
-          issues: visibility.issues, method: visibility.method };
+          issues: visibility.issues, method: visibility.method,
+          message: document.getElementById('VisibilityStatus')?.textContent };
       };
       const good = one(faceVisibilityFixture({ outside }));
       const hand = one(faceVisibilityFixture({ outside, inside: 2 }));
       const missing = faceVisibilityFixture({ outside }); missing.landmarks = null;
       const unknown = one(missing);
-      const recovery = one(faceVisibilityFixture({ outside }));
-      return { good, hand, unknown, recovery };
+      const gap = faceVisibilityFixture({ outside });
+      const b = defineFaceAreas(gap.landmarks).nose;
+      for (let y = Math.floor(b.y * gap.height); y < Math.ceil((b.y + b.height) * gap.height); y++) {
+        gap.data.fill(0, y * gap.width + Math.floor(b.x * gap.width), y * gap.width + Math.ceil((b.x + b.width) * gap.width));
+      }
+      const before = one(faceVisibilityFixture({ outside }), true);
+      const background = one(gap, true);
+      const recovery = one(faceVisibilityFixture({ outside }), true);
+      return { good, hand, unknown, before, background, recovery };
     }, outside);
     expect(result.good).toMatchObject({ passed: true, buttonDisabled: false, visibility: 'passed', reason: null,
       issues: [], method: 'face_oval_regions.v1' });
-    expect(result.recovery).toEqual(result.good);
+    expect(result.before).toEqual({ ...result.good, method: 'precheck_oval_regions.v2' });
+    expect(result.background).toMatchObject({ passed: false, buttonDisabled: true, reason: 'visibility',
+      issues: ['nose_occluded'], message: expect.stringContaining('нос') });
+    expect(result.recovery).toEqual(result.before);
     expect(result.hand).toMatchObject({ passed: false, buttonDisabled: true, visibility: 'failed', reason: 'visibility' });
     expect(result.hand.issues).toContain('left_eye_hand_occluded');
     expect(result.unknown).toMatchObject({ passed: false, buttonDisabled: true, issues: ['face_region_unavailable'] });
