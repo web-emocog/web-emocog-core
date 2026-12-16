@@ -14,12 +14,12 @@ self.onmessage = async ({ data }) => {
                 FaceLandmarker: vision.FaceLandmarker, ImageSegmenter: vision.ImageSegmenter });
             if (task === 'face') {
                 ({ getFramePixels } = await import('./frame-pixels.mjs'));
-                const { PrecheckAnalyzer } = await import('../precheck-analyzer/PrecheckAnalyzer.js?v=20261214-return3');
+                const { PrecheckAnalyzer } = await import('../precheck-analyzer/PrecheckAnalyzer.js?v=20261216-oval1');
                 analyzer = new PrecheckAnalyzer({ ...data.options, worker: false });
                 if (data.options.thresholds) analyzer.thresholds = data.options.thresholds;
                 if (!await analyzer.initialize()) throw new Error('vision_worker_init_failed');
             } else if (task === 'segment') {
-                const { FaceSegmenter } = await import('../face-segmenter/FaceSegmenter.js?v=20261214-return3');
+                const { FaceSegmenter } = await import('../face-segmenter/FaceSegmenter.js?v=20261216-oval1');
                 analyzer = new FaceSegmenter({ ...data.options, worker: false });
                 if (!await analyzer.initialize()) throw new Error('vision_worker_init_failed');
             } else if (task === 'pose') {
@@ -66,7 +66,7 @@ self.onmessage = async ({ data }) => {
                 self.postMessage({ id, result: { frame, imageData, timing } }, imageData ? [imageData.data.buffer] : []);
                 return;
             } else if (task === 'segment') {
-                result = await analyzer.segmentFrame(input, data.landmarks, data.timestamp);
+                result = await analyzer.segmentFrame(input, data.landmarks, data.timestamp, data.precheck === true);
                 result.inferenceDelegate = analyzer.inferenceDelegate;
                 result.delegateFallbackReason = analyzer.cpuFallbackReason || null;
                 // QC needs derived regions, not a raw per-pixel mask on the UI thread.

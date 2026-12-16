@@ -146,8 +146,8 @@ test('changed model loaders and transport owners invalidate their entire public 
             if (!owners.some(name => ref === name || ref.endsWith('/' + name))) continue;
             const target = new URL(ref, new URL(file, root));
             target.search = ''; target.hash = '';
-            const expected = restoredCaptureOwners.has(target.href) || captureOwners.has(target.href)
-                ? '20261214-return3' : '20261201-recovery1';
+            const expected = restoredCaptureOwners.has(target.href) ? '20261216-oval1'
+                : captureOwners.has(target.href) ? '20261214-return3' : '20261201-recovery1';
             assert.equal(version, expected, `${file}: cached ${ref} must not retain old imports`);
             checked++;
         }

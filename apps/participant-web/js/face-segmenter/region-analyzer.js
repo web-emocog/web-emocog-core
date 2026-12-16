@@ -288,7 +288,7 @@ export function analyzeAreaPixels(maskData, dimensions, areaBounds, areaName, th
  * @param {Object} thresholds - пороговые значения
  * @returns {Object} полный результат анализа видимости
  */
-export function analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, frameWidth, frameHeight, thresholds) {
+export function analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, frameWidth, frameHeight, thresholds, precheck = false) {
     if (!maskAnalysis.hasData) {
         return {
             isComplete: false,
@@ -332,6 +332,18 @@ export function analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, frameW
         // Анализируем каждую область
         for (const name of ['forehead', 'leftCheek', 'rightCheek', 'leftEye', 'rightEye', 'nose', 'mouth', 'chin']) {
             regions[name] = analyzeAreaVisibility(maskAnalysis, faceAreas[name], name, thresholds, support);
+        }
+
+        if (precheck) {
+            // The core cheek ROIs end near the mouth. Inspect the outer cheeks for
+            // body skin too, but never count fingers outside the face or neck below it.
+            const { x, y, width, height } = support.bounds;
+            for (const [name, offset] of [['leftCheek', .75], ['rightCheek', 0]]) {
+                const lateral = analyzeAreaVisibility(maskAnalysis, {
+                    x: x + offset * width, y: y + height * .55, width: width * .25, height: height * .25
+                }, name, thresholds, support);
+                if (lateral.reason === 'hand_occlusion') regions[name] = lateral;
+            }
         }
 
         // Проверяем наличие руки на любой области лица (если ещё не детектирована глобально)
@@ -397,6 +409,9 @@ export function analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, frameW
         }
         for (const name of ['nose', 'mouth', 'chin']) {
             if (regions[name].reason === 'hand_occlusion') issues.push(name + '_hand_occluded');
+            else if (precheck && ['object_occlusion', 'hair_occlusion'].includes(regions[name].reason)) {
+                issues.push(name + '_occluded');
+            }
         }
         
         // Добавляем общий issue для руки на лице (если ещё не добавлен)
@@ -436,7 +451,7 @@ export function analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, frameW
 
     return {
         isComplete,
-        method: FACE_VISIBILITY_METHOD,
+        method: precheck ? 'precheck_oval_regions.v2' : FACE_VISIBILITY_METHOD,
         score: Math.max(0, score),
         issues: uniqueIssues,
         regions,

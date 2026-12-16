@@ -15,9 +15,9 @@ for (const outside of [0, 2, 4, 5]) {
       const fixturePath = '/apps/autotests/tests/fixtures/face-visibility.mjs';
       const { faceVisibilityFixture } = await import(fixturePath);
       const { analyzeMasks } = await import(root + 'face-segmenter/mask-analyzer.js?v=20261127-maskrows1');
-      const { analyzeFaceRegionsVisibility } = await import(root + 'face-segmenter/region-analyzer.js?v=20261127-maskrows1');
+      const { analyzeFaceRegionsVisibility } = await import(root + 'face-segmenter/region-analyzer.js?v=20261216-oval1');
       const { DEFAULT_THRESHOLDS } = await import(root + 'face-segmenter/thresholds.js?v=20261110-integration1');
-      const precheck = await import(root + 'web-page/precheck-updated.js?v=20261201-recovery1');
+      const precheck = await import(root + 'web-page/precheck-updated.js?v=20261216-oval1');
       const state = (window as any).__WECOG_STATE__;
       const one = (input: any) => {
         const mask = analyzeMasks(input, input.width, input.height, input.landmarks);
@@ -49,6 +49,25 @@ for (const outside of [0, 2, 4, 5]) {
   });
 }
 
+test('a disputed chin cannot show full progress or enable calibration at score 100', async ({ page }) => {
+  await page.goto('/apps/participant-web/mvp_with_precheck_1-updated.html');
+  await page.evaluate(async () => {
+    const root = '/apps/participant-web/js/';
+    const precheck = await import(root + 'web-page/precheck-updated.js?v=20261216-oval1');
+    const state = (window as any).__WECOG_STATE__;
+    const visibility = { isComplete: false, score: 100, issues: ['hand_on_face', 'chin_hand_occluded'] };
+    state.currentLang = 'ru';
+    state.runtime.precheckData = { face: { detected: true, bbox: { height: .3 } }, pose: { status: 'stable' }, visibility };
+    state.runtime.successFrames = 1000;
+    state.indicatorsStatus = { illumination: 'passed', face: 'passed', pose: 'passed', visibility: 'passed' };
+    precheck.updateVisibilityIndicator(visibility);
+    precheck.checkAllIndicators();
+  });
+  await expect(page.locator('#VisibilityStatus')).toContainText('подбородок');
+  expect(await page.locator('#VisibilityProgress').evaluate(el => el.style.width)).toBe('0%');
+  await expect(page.locator('#startCalibBtn')).toBeDisabled();
+});
+
 test('real Worker messaging uses face-local mask evidence without sending its raw mask back to UI', async ({ page, baseURL }) => {
   const requests: string[] = [];
   page.on('request', request => requests.push(request.url()));
@@ -66,7 +85,7 @@ test('real Worker messaging uses face-local mask evidence without sending its ra
     window.Worker = class extends NativeWorker {
       constructor(url: string | URL, options?: WorkerOptions) { requested.push(String(url)); super(workerUrl, options); }
     };
-    const modulePath = '/apps/participant-web/js/face-segmenter/FaceSegmenter.js?v=20261201-recovery1';
+    const modulePath = '/apps/participant-web/js/face-segmenter/FaceSegmenter.js?v=20261216-oval1';
     const fixturePath = '/apps/autotests/tests/fixtures/face-visibility.mjs';
     const { FaceSegmenter } = await import(modulePath);
     const { faceVisibilityFixture } = await import(fixturePath);
@@ -75,13 +94,16 @@ test('real Worker messaging uses face-local mask evidence without sending its ra
     const segmenter = new FaceSegmenter();
     try {
       const ready = await segmenter.initialize();
+      const before = await segmenter.segmentFrame(canvas, fixture.landmarks, 80, true);
       const result = await segmenter.segmentFrame(canvas, fixture.landmarks, 100);
       return { ready, backend: segmenter.backend, raw: result.maskAnalysis?._rawMaskData,
+        precheck: before.faceVisibility?.method, precheckRaw: before.maskAnalysis?._rawMaskData,
         complete: result.isComplete, issues: result.issues, method: result.faceVisibility?.method,
         sampling: result.maskAnalysis?.faceRegion?.sampling, error: result.error || null, requested };
     } finally { segmenter.dispose(); window.Worker = NativeWorker; URL.revokeObjectURL(workerUrl); }
   }, workerSource);
   expect(result).toMatchObject({ ready: true, backend: 'worker', raw: null, complete: true, issues: [],
+    precheck: 'precheck_oval_regions.v2', precheckRaw: null,
     method: 'face_oval_regions.v1', sampling: { method: 'face_oval_pixels.v1', inFrame: true }, error: null });
   expect(result.requested.some((value: string) => {
     const url = new URL(value, baseURL);
@@ -96,7 +118,7 @@ test('real Worker messaging uses face-local mask evidence without sending its ra
 test('folder-loader failure uses the same corrected analysis in inline fallback, not the old global hand heuristic', async ({ page }) => {
   await page.route('**/face-segmenter/index.js*', route => route.abort());
   await page.goto('/apps/participant-web/tools/session-report.html');
-  await page.addScriptTag({ url: '/apps/participant-web/js/face-segmenter.js?v=20261201-recovery1' });
+  await page.addScriptTag({ url: '/apps/participant-web/js/face-segmenter.js?v=20261216-oval1' });
   const result = await page.evaluate(async () => {
     const w = window as any;
     const fixturePath = '/apps/autotests/tests/fixtures/face-visibility.mjs';
@@ -111,9 +133,13 @@ test('folder-loader failure uses the same corrected analysis in inline fallback,
     }, close() {} }) };
     const segmenter = new w.FaceSegmenter();
     try {
-      const result = await segmenter.segmentFrame({ readyState: 2, videoWidth: fixture.width, videoHeight: fixture.height }, fixture.landmarks);
-      return { kind, complete: result.isComplete, method: result.faceVisibility?.method, issues: result.issues, closed };
+      const video = { readyState: 2, videoWidth: fixture.width, videoHeight: fixture.height };
+      const before = await segmenter.segmentFrame(video, fixture.landmarks, 80, true);
+      const result = await segmenter.segmentFrame(video, fixture.landmarks, 100);
+      return { kind, precheck: before.faceVisibility?.method, complete: result.isComplete,
+        method: result.faceVisibility?.method, issues: result.issues, closed };
     } finally { segmenter.dispose(); }
   });
-  expect(result).toEqual({ kind: 'inline', complete: true, method: 'face_oval_regions.v1', issues: [], closed: 1 });
+  expect(result).toEqual({ kind: 'inline', precheck: 'precheck_oval_regions.v2', complete: true,
+    method: 'face_oval_regions.v1', issues: [], closed: 2 });
 });

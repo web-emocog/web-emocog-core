@@ -46,7 +46,7 @@ class FaceSegmenterInline {
         try {
             const [mask, region] = await Promise.all([
                 import('./face-segmenter/mask-analyzer.js?v=20261127-maskrows1'),
-                import('./face-segmenter/region-analyzer.js?v=20261127-maskrows1')
+                import('./face-segmenter/region-analyzer.js?v=20261216-oval1')
             ]);
             if (generation !== this.generation) return false;
             this.analysisCore = { ...mask, ...region };
@@ -88,7 +88,7 @@ class FaceSegmenterInline {
         });
     }
 
-    async segmentFrame(videoElement, faceLandmarks = null) {
+    async segmentFrame(videoElement, faceLandmarks = null, captureTimestamp = performance.now(), precheck = false) {
         const generation = this.generation;
         if (!this.isInitialized && (this.initializationFailed || !await this.initialize())) {
             return this._createErrorResult('segment_model_unavailable');
@@ -99,12 +99,11 @@ class FaceSegmenterInline {
         }
         let segResult;
         try {
-            const width = videoElement.videoWidth || 640;
-            const height = videoElement.videoHeight || 480;
-            const timestamp = performance.now();
-            segResult = this.imageSegmenter.segmentForVideo(videoElement, timestamp);
+            const width = videoElement.videoWidth || videoElement.width || 640;
+            const height = videoElement.videoHeight || videoElement.height || 480;
+            segResult = this.imageSegmenter.segmentForVideo(videoElement, captureTimestamp);
             const maskAnalysis = this._analyzeMasks(segResult, width, height, faceLandmarks);
-            const faceVisibility = this._analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, width, height);
+            const faceVisibility = this._analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, width, height, precheck);
             this.lastResult = {
                 maskAnalysis, faceVisibility,
                 isComplete: faceVisibility.isComplete,
@@ -132,8 +131,8 @@ class FaceSegmenterInline {
         return this.analysisCore.extractFaceRegion(data, mW, mH, landmarks, fW, fH);
     }
 
-    _analyzeFaceRegionsVisibility(maskAnalysis, landmarks, fW, fH) {
-        return this.analysisCore.analyzeFaceRegionsVisibility(maskAnalysis, landmarks, fW, fH, this.thresholds);
+    _analyzeFaceRegionsVisibility(maskAnalysis, landmarks, fW, fH, precheck = false) {
+        return this.analysisCore.analyzeFaceRegionsVisibility(maskAnalysis, landmarks, fW, fH, this.thresholds, precheck);
     }
 
     _createErrorResult(msg) {
@@ -166,7 +165,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (typeof window !== 'undefined') {
     window.FaceSegmenter = FaceSegmenterInline;
-    window.FaceSegmenterReady = import('./face-segmenter/index.js?v=20261214-return3')
+    window.FaceSegmenterReady = import('./face-segmenter/index.js?v=20261216-oval1')
         .then(module => {
             const Model = module.FaceSegmenter || module.default;
             if (typeof Model !== 'function') throw new Error('segment_export_missing');
