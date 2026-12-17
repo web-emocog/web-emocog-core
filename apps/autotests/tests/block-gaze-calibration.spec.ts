@@ -64,7 +64,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
           return { rawX: x, rawY: y, correctedX: x, correctedY: y, frameTimestamp: timestamp, valid: true };
         },
       };
-      const { acceptReference } = await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261214-return3',location.href).href);
+      const { acceptReference } = await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261216-oval1',location.href).href);
       acceptReference(w.previousTracker,Array(9).fill({x:.45,y:.48,w:.32,h:.44,eyeX:.45,eyeY:.425,yaw:2,pitch:1,roll:0,aspect:4/3}));
     }
     w.qcPaused = 0;
@@ -93,7 +93,7 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
           trials: [{ stimulusId: 'std_simple_black_square', duration: 10000, action: 'Space' }] }],
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261214-return3', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261216-oval1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   }, { landmarks: landmarksForGaze(0, 0), type });
   const start = page.locator('#cogStartBtn');
@@ -170,11 +170,15 @@ for (const type of ['passive', 'cognitive_task']) test(`${type} waits for nine a
   expect(validation, JSON.stringify(validation)).toMatchObject({ passed: true });
   await expect(page.locator('#continueAfterValidationBtn')).toBeVisible();
   const reference = await page.evaluate(async () => {
-    const { referenceFor } = await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261214-return3',location.href).href);
-    const { getHeadPoseGuideSnapshot } = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261214-return3',location.href).href);
+    const { referenceFor } = await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261216-oval1',location.href).href);
+    const { getHeadPoseGuideSnapshot } = await import(new URL('js/gaze-tracker/head-pose-guide.js?v=20261216-oval1',location.href).href);
     return { selected:referenceFor((window as any).__WECOG_STATE__.runtime.gazeTracker), hint:getHeadPoseGuideSnapshot().reference };
   });
-  if (type !== 'passive') expect(reference.selected).toMatchObject({w:.6, h:.65});
+  if (type !== 'passive') {
+    // The outline is measured by subtracting normalized coordinates (e.g. .8 - .2).
+    expect(reference.selected.w).toBeCloseTo(.6, 12);
+    expect(reference.selected.h).toBeCloseTo(.65, 12);
+  }
   else expect(reference.selected).toMatchObject({w:.32,h:.44,yaw:2}); // Incumbent won.
   expect(reference.hint).toMatchObject({centerX:reference.selected.x,centerY:reference.selected.y,
     width:reference.selected.w,height:reference.selected.h,yaw:reference.selected.yaw});
@@ -228,7 +232,7 @@ test('failed scheduled calibration does not reveal the next instruction and can 
       ]
     };
     const { loadAndStartCognitiveTask } = await import(new URL(
-      'js/web-page/experimental_task-updated.js?v=20261214-return3', location.href).href);
+      'js/web-page/experimental_task-updated.js?v=20261216-oval1', location.href).href);
     await loadAndStartCognitiveTask({ protocol: s.runtime.invitationProtocolDefinition, autoFinishSession: false });
   });
   await page.locator('#cogStartBtn').click();

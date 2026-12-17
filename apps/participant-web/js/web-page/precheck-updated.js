@@ -1,10 +1,12 @@
 // Фаза 1.1: pre-check как gate (paper Table 1) — sessionData.precheck.pass_fail / fail_reason
 import { participantDebug as dbg, participantDebugError as dbgErr } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
 import { state, LOCAL_ANALYSIS_CONFIG } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
+import { translations } from '../../translations.js?v=20261216-oval1';
 import { measureCameraFPS } from './camera.js?v=20261104-4';
 import { protocolCameraConstraints } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { getFramePixels } from '../session-runtime/frame-pixels.mjs';
+import { confirmChin } from '../precheck-chin.mjs?v=20261216-oval1';
+import { outlineBox } from '../gaze-tracker/head-alignment.mjs?v=20261216-oval1';
 import { resolveSignalProfile } from '../session-runtime/protocol-profile.mjs?v=20261110-integration1';
 import { PrecheckWindow } from '../session-runtime/precheck-window.mjs';
 import { chestFraming } from '../session-runtime/physiology-capture-policy.mjs?v=20261214-return3';
@@ -16,7 +18,7 @@ import {
     resetHeadPoseReference,
     setHeadPoseGuideMode,
     updateHeadPoseGuide
-} from '../gaze-tracker/head-pose-guide.js?v=20261214-return3';
+} from '../gaze-tracker/head-pose-guide.js?v=20261216-oval1';
 
 let _precheckFrameLogN = 0;
 let precheckSetup = null;
@@ -521,7 +523,8 @@ export function checkAllIndicators() {
         const history = state.runtime.precheckStablePoseFrames ||= [];
         if (!history.length || frame.timestamp > history.at(-1).timestamp) {
             // Keep only geometry; the frame can own transient shared pixels.
-            history.push({ timestamp: frame.timestamp, pose: frame.pose, face: frame.face });
+            const bbox = outlineBox(frame.landmarks) ?? frame.face.bbox;
+            history.push({ timestamp: frame.timestamp, pose: frame.pose, face: { ...frame.face, bbox } });
             if (history.length > 5) history.shift();
         }
     }
@@ -679,6 +682,15 @@ export function resetIndicatorsToWaiting() {
     setCalibrationButtonState(startCalibBtn, { visible: false });
 }
 
+function obstructionHint(issues) {
+    if (issues.includes('left_eye_hand_occluded') || issues.includes('right_eye_hand_occluded')) return tt('tip_eyes_area_covered');
+    if (issues.includes('forehead_hand_occluded')) return tt('tip_forehead_covered');
+    if (issues.includes('nose_hand_occluded') || issues.includes('nose_occluded')) return tt('tip_nose_covered');
+    if (issues.includes('mouth_hand_occluded') || issues.includes('mouth_occluded')) return tt('tip_mouth_covered');
+    if (issues.includes('chin_hand_occluded') || issues.includes('chin_occluded')) return tt('tip_chin_covered');
+    return issues.includes('hand_on_face') ? tt('tip_hand_on_face') : null;
+}
+
 export function collectTips() {
     const tips = [];
     const distanceStatus = getDistanceStatus(state.runtime.precheckData);
@@ -807,9 +819,8 @@ export function collectTips() {
             }
             
             // рука на лице
-            if (issues.includes('hand_on_face')) {
-                tips.push(tt('tip_hand_on_face'));
-            }
+            const hint = obstructionHint(issues);
+            if (hint) tips.push(hint);
         }
     }
     
@@ -1028,7 +1039,9 @@ export function updateVisibilityIndicator(data) {
     let progressValue, statusText, indicatorClass;
     
     // Используем score из FaceSegmenter (0-100)
+    // The aggregate score does not penalize nose, mouth or chin occlusion.
     progressValue = data.score || 0;
+    if (!data.isComplete && progressValue >= 100) progressValue = 0;
     
     if (data.isComplete) {
         // Лицо видно полностью
@@ -1050,11 +1063,8 @@ export function updateVisibilityIndicator(data) {
         } else if (issues.includes('insufficient_face_visibility') || issues.includes('low_skin_visibility')) {
             statusText = tt('status_partial_face');
             indicatorClass = 'failed';
-        } else if (issues.includes('hand_on_face')) {
-            statusText = tt('tip_hand_on_face');
-            indicatorClass = 'failed';
         } else {
-            statusText = tt('status_face_occluded');
+            statusText = obstructionHint(issues) || tt('status_face_occluded');
             indicatorClass = 'failed';
         }
     } else {
@@ -1132,9 +1142,17 @@ async function runLocalPrecheckAnalysis(videoElement, isCurrent, onFaceTime) {
                 // Передаём landmarks из результатов Face Landmarker для более точного анализа
                 const faceLandmarks = results.landmarks || null;
                 visibilityResults = await state.runtime.faceSegmenter.segmentFrame(
-                    getFramePixels(results) || videoElement, faceLandmarks, results.timestamp
+                    getFramePixels(results) || videoElement, faceLandmarks, results.timestamp, true
                 );
                 if (!isCurrent()) return null;
+                if (visibilityResults.issues?.includes('chin_hand_occluded')) {
+                    // A previously enabled button cannot authorize an unresolved frame.
+                    const button = document.getElementById('startCalibBtn');
+                    if (button) button.disabled = true;
+                    visibilityResults = await confirmChin(visibilityResults, results,
+                        getFramePixels(results), state.runtime.faceSegmenter);
+                    if (!isCurrent()) return null;
+                }
 
                 // Добавляем результаты видимости в общие результаты
                 results.visibility = {

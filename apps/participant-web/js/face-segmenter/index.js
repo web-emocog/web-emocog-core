@@ -7,7 +7,7 @@
  */
 
 // Основной класс
-export { default, FaceSegmenter } from './FaceSegmenter.js?v=20261214-return3';
+export { default, FaceSegmenter } from './FaceSegmenter.js?v=20261216-oval1';
 
 // Константы
 export { CLASS_INDICES, CLASS_NAMES, LANDMARK_INDICES, CLASS_COLORS } from './constants.js?v=20261025-1';
@@ -24,7 +24,7 @@ export {
     analyzeAreaVisibility, 
     analyzeAreaPixels, 
     analyzeFaceRegionsVisibility
-} from './region-analyzer.js?v=20261127-maskrows1';
+} from './region-analyzer.js?v=20261216-oval1';
 
 // Проверка симметрии (отдельный модуль согласно архитектуре)
 export { checkSymmetry, checkSymmetryExtended } from './symmetry-checker.js';

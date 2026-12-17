@@ -8,7 +8,7 @@ import {
     clearTaskContext,
     getRelativeSessionTimeMs
 } from './state.js?v=20261025-1';
-import { finishSession } from './tests-updated.js?v=20261214-return3';
+import { finishSession } from './tests-updated.js?v=20261216-oval1';
 import '../../../shared/instruction-responses.js?v=20261025-1';
 import { extractEyeSignalSample } from './eye-signal.js?v=20261214-return3';
 import {predictParticipantFrame} from '../gaze-tracker/participant-gaze-models.mjs?v=20261208-block-choice1';
@@ -18,7 +18,7 @@ import { updateFromMetrics as qcOverlayUpdateFromMetrics } from '../qc-pause-ove
 import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
 import { isVisible as isQcOverlayVisible } from '../qc-pause-overlay-new.js?v=20261214-return3';
 import { getEmotionSample, appendEmotionSample } from '../emotion-stub-new.js?v=20261112-emotion2';
-import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
+import { translations } from '../../translations.js?v=20261216-oval1';
 import { definitionForCognitiveRunner } from './protocol-invite-utils.js?v=20260915-1';
 import { createBlockMediaPreparation } from '../session-runtime/block-media-preparation.mjs?v=20261110-integration1';
 import { createPresentationPlan, restorePresentationPlan, resolveBlockPresentationPlan,
@@ -28,7 +28,7 @@ import { fetchMediaWithDeadline, mediaAbortError } from '../session-runtime/medi
 import {
     getSessionRuntime,
     isContinuousSessionAnalysisRunning
-} from '../session-runtime/index.js?v=20261214-return3';
+} from '../session-runtime/index.js?v=20261216-oval1';
 import {
     buildTrialRepeatPlan,
     collectTrialQualityIssues
@@ -41,7 +41,7 @@ import {
     keyboardResponseLabel
 } from '../rt-input/response-policy.mjs?v=20261025-1';
 
-import { alignmentStimulus, createHeadGuide, needsGuide, referenceFor } from '../gaze-tracker/head-alignment.mjs?v=20261214-return3';
+import { alignmentStimulus, createHeadGuide, needsGuide, referenceFor } from '../gaze-tracker/head-alignment.mjs?v=20261216-oval1';
 
 let headGuide = null;
 let firstGuideTrial = true;

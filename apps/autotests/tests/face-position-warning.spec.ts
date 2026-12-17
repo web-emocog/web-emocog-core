@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const guideUrl = '/apps/participant-web/js/gaze-tracker/head-pose-guide.js?v=20261214-return3';
+const guideUrl = '/apps/participant-web/js/gaze-tracker/head-pose-guide.js?v=20261216-oval1';
 const overlayUrl = '/apps/participant-web/js/qc-pause-overlay-new.js?v=20261214-return3';
 
 test('precheck letterboxing keeps the full camera frame and its source contour aligned', async ({ page }) => {

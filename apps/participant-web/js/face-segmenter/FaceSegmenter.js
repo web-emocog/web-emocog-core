@@ -30,10 +30,10 @@
 import { CLASS_INDICES, CLASS_NAMES } from './constants.js?v=20261025-1';
 import { createSegmentThresholds } from './thresholds.js?v=20261110-integration1';
 import { analyzeMasks } from './mask-analyzer.js?v=20261127-maskrows1';
-import { analyzeFaceRegionsVisibility } from './region-analyzer.js?v=20261127-maskrows1';
+import { analyzeFaceRegionsVisibility } from './region-analyzer.js?v=20261216-oval1';
 import { createVisualizationMask } from './visualization.js?v=20261104-4';
 import { createAnalysisCanvas } from '../session-runtime/frame-pixels.mjs';
-import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261214-return3';
+import { VisionWorkerClient } from '../session-runtime/vision-worker-client.mjs?v=20261216-oval1';
 import { segmentationDelegate } from './delegate-policy.mjs';
 import { MaskReader } from './mask-reader.mjs';
 import { participantDebug as dbg, participantDebugErrorOnce as dbgErrorOnce,
@@ -190,17 +190,17 @@ class FaceSegmenter {
      * @param {Object} faceLandmarks - лэндмарки лица от Face Landmarker (опционально)
      * @returns {Object} результат сегментации с анализом видимости областей
      */
-    async segmentFrame(videoElement, faceLandmarks = null, captureTimestamp = performance.now()) {
+    async segmentFrame(videoElement, faceLandmarks = null, captureTimestamp = performance.now(), precheck = false) {
         const generation = this.generation;
         while (this.pendingFrame) await this.pendingFrame.catch(() => {});
         if (generation !== this.generation) return this._createErrorResult('Segmentation interrupted');
-        const pending = this._segmentFrame(videoElement, faceLandmarks, captureTimestamp);
+        const pending = this._segmentFrame(videoElement, faceLandmarks, captureTimestamp, precheck);
         this.pendingFrame = pending;
         try { return await pending; }
         finally { if (this.pendingFrame === pending) this.pendingFrame = null; }
     }
 
-    async _segmentFrame(videoElement, faceLandmarks, captureTimestamp) {
+    async _segmentFrame(videoElement, faceLandmarks, captureTimestamp, precheck) {
         const generation = this.generation;
         if (!this.isInitialized && this.initializationFailed) return this._createErrorResult('segment_model_unavailable');
         if (!this.isInitialized && !await this.initialize()) return this._createErrorResult('Segmenter unavailable');
@@ -213,7 +213,7 @@ class FaceSegmenter {
             const generation = this.generation;
             const worker = this.worker;
             try {
-                const result = await worker.analyze(videoElement, { landmarks: faceLandmarks, timestamp: captureTimestamp });
+                const result = await worker.analyze(videoElement, { landmarks: faceLandmarks, timestamp: captureTimestamp, precheck });
                 if (generation !== this.generation) return this._createErrorResult('Segmentation interrupted');
                 this.lastResult = result;
                 if (['CPU', 'GPU'].includes(result.inferenceDelegate)) this.inferenceDelegate = result.inferenceDelegate;
@@ -250,7 +250,7 @@ class FaceSegmenter {
                         input = { categoryMask: masks.categoryMask, confidenceMasks };
                     }
                     maskAnalysis = analyzeMasks(input, width, height, faceLandmarks, this.maskReader);
-                    faceVisibility = analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, width, height, this.thresholds);
+                    faceVisibility = analyzeFaceRegionsVisibility(maskAnalysis, faceLandmarks, width, height, this.thresholds, precheck);
                 } finally { ownedConfidence?.close(); }
             });
             if (!maskAnalysis || !faceVisibility) throw new Error('segment_callback_missing');
@@ -278,7 +278,7 @@ class FaceSegmenter {
                 this.imageSegmenter.close(); this.imageSegmenter = null;
                 this.isInitialized = false;
                 this.cpuFallbackReason = 'gpu_mask_or_inference_failed';
-                return await this._segmentFrame(videoElement, faceLandmarks, captureTimestamp);
+                return await this._segmentFrame(videoElement, faceLandmarks, captureTimestamp, precheck);
             }
             dbgErrorOnce(this, 'segment', 'inference:failed');
             return this._createErrorResult('segment_inference_failed');

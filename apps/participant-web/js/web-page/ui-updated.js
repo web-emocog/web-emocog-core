@@ -7,8 +7,8 @@
 import { participantDebug as dbg, participantDebugError as dbgErr } from '../session-runtime/participant-diagnostic.mjs?v=20261110-integration1';
 import { localSessionBlob } from '../session-runtime/local-gaze-export.mjs?v=20261214-return3';
 import { state, recordSessionEvent } from './state.js?v=20261025-1';
-import { translations } from '../../translations.js?v=20261209-pre-dec04-checks1';
-import { stopPreCheck, resetIndicatorsToWaiting, checkAllIndicators } from './precheck-updated.js?v=20261214-return3';
+import { translations } from '../../translations.js?v=20261216-oval1';
+import { stopPreCheck, resetIndicatorsToWaiting, checkAllIndicators } from './precheck-updated.js?v=20261216-oval1';
 import { measureRenderFPS } from './camera.js?v=20261104-4';
 import { buildAggregatesPayload } from '../unified-aggregates-new.js?v=20261214-return3';
 import { hide as hideQcOverlay } from '../qc-pause-overlay-new.js?v=20261214-return3';
@@ -77,7 +77,7 @@ async function maybeStartInvitationSessionAfterShell() {
     if (!shell || !isInvitationSession()) return false;
     if (shell.precheck || shell.calibration) return false;
     try {
-        const mod = await import('./tests-updated.js?v=20261214-return3');
+        const mod = await import('./tests-updated.js?v=20261216-oval1');
         if (typeof mod.continueInvitationSessionAfterShell === 'function') {
             return (await mod.continueInvitationSessionAfterShell()) !== false;
         }

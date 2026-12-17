@@ -125,6 +125,7 @@
     "apps/participant-web/js/precheck-analyzer/pose-analyzer.js",
     "apps/participant-web/js/precheck-analyzer/recommendations.js",
     "apps/participant-web/js/precheck-analyzer/thresholds.js",
+    "apps/participant-web/js/precheck-chin.mjs",
     "apps/participant-web/js/precheck-status.mjs",
     "apps/participant-web/js/qc-metrics.js",
     "apps/participant-web/js/qc-metrics/QCMetrics.js",

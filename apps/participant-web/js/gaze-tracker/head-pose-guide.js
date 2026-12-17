@@ -1,5 +1,6 @@
 import { isCaptureFrameFresh, precheckContourStatus, PRECHECK_FRAMING_LIMITS } from '../precheck-status.mjs?v=20261214-return3';
 import { facePositionWarningDeviation } from '../session-runtime/face-position-warning.mjs?v=20261209-pre-dec04-checks1';
+import { outlineBox } from './head-alignment.mjs?v=20261216-oval1';
 
 const IDEAL_REFERENCE = Object.freeze({
     centerX: 0.5,
@@ -21,7 +22,7 @@ let precheckStatus = 'pending';
 let paintedPrecheckCanvas = null;
 
 function normalizeFrame(frame) {
-    const bbox = frame?.face?.bbox;
+    const bbox = outlineBox(frame?.landmarks) ?? frame?.face?.bbox;
     if (!isCaptureFrameFresh(frame) || frame.face?.detected !== true || !bbox || frame.pose?.status === 'unknown'
         || !['x', 'y', 'width', 'height'].every(key => Number.isFinite(bbox[key]))
         || !['yaw', 'pitch', 'roll'].every(key => Number.isFinite(frame?.pose?.[key]))) return null;

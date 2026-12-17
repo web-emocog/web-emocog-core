@@ -39,7 +39,7 @@ test('precheck distinguishes an incomplete chest region from passing face checks
     s.indicatorsStatus={illumination:'passed',face:'passed',pose:'passed',visibility:'passed'};
     s.runtime.precheckData={face:{detected:true,bbox:{x:.38,y:y-.23,width:.24,height:.38}},
       pose:{status:'stable',yaw:0,pitch:0,roll:0},landmarks:{1:{x:.5,y},10:{x:.5,y:y-.23},152:{x:.5,y:y+.15}}};
-    const ui=await import(new URL('js/web-page/precheck-updated.js?v=20261214-return3',location.href).href);
+    const ui=await import(new URL('js/web-page/precheck-updated.js?v=20261216-oval1',location.href).href);
     ui.checkAllIndicators();
     return s.sessionData.precheck.pass_fail;
   },y);
@@ -51,6 +51,45 @@ test('precheck distinguishes an incomplete chest region from passing face checks
   expect(await check(.45)).toBe(true);
   await expect(page.locator('#chestFramingHint')).toContainText('в кадре');
   await expect(page.locator('#step5 .precheck-status')).toHaveClass(/success-bg/);
+});
+
+test('a blink does not move the painted oval or fixation dot, while a head shift moves only the live oval', async ({page})=>{
+  const snapshots = await page.evaluate(async () => {
+    const {acceptReference,cameraPose,createHeadGuide}=await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261216-oval1',location.href).href);
+    const landmarks=Object.assign(Array.from({length:478},()=>({x:.5,y:.46})),{
+      234:{x:.37,y:.45},454:{x:.63,y:.45},10:{x:.5,y:.28},152:{x:.5,y:.65}
+    });
+    const frame={face:{detected:true,bbox:{x:.37,y:.28,width:.26,height:.37}},timestamp:performance.now(),
+      pose:{yaw:0,pitch:0,roll:0},frameSize:{width:640,height:480},landmarks};
+    const runtime={gazeTracker:{},lastPrecheckResult:frame};
+    acceptReference(runtime.gazeTracker,Array(9).fill(cameraPose(frame)));
+    const guide=createHeadGuide(runtime,'en');
+    await guide.show('full');
+    try {
+      const ctx=document.querySelector<HTMLCanvasElement>('#wecogHeadGuide')!.getContext('2d')!;
+      let drawn:number[][]=[];
+      ctx.ellipse=(x,y,w,h,angle)=>drawn.push([x,y,w,h,angle]);
+      ctx.arc=(x,y,r)=>drawn.push([x,y,r]);
+      async function sample(){
+        drawn=[];
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>{
+          frame.timestamp=performance.now();
+          requestAnimationFrame(()=>resolve());
+        }));
+        return drawn.slice(-3);
+      }
+      const open=await sample();
+      for (const id of [33,133,362,263,159,145,386,374,468,473]) landmarks[id]={x:.39,y:.35};
+      const closed=await sample();
+      for(const p of landmarks) p.x+=.04;
+      const moved=await sample();
+      return {open,closed,moved};
+    } finally {guide.hide();}
+  });
+  expect(snapshots.open).toHaveLength(3);
+  expect(snapshots.closed).toEqual(snapshots.open);
+  expect(snapshots.moved[0][0]).toBeCloseTo(snapshots.open[0][0]-36,8);
+  expect(snapshots.moved.slice(1)).toEqual(snapshots.open.slice(1));
 });
 
 async function prepareGuidedTask(page: Page, reaction = false) {
@@ -66,9 +105,12 @@ async function prepareGuidedTask(page: Page, reaction = false) {
     r.isAnalysisRunning=()=>true;
     s.runtime.localAnalyzer={};
     const tracker=s.runtime.gazeTracker={ isCalibrated:()=>true,updateScreenSize(){},resetSmoothingState(){} };
-    const {acceptReference,cameraPose}=await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261214-return3',location.href).href);
+    const {acceptReference,cameraPose}=await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261216-oval1',location.href).href);
     const frame=(x:number)=>({face:{detected:true,bbox:{x,y:.28,width:.24,height:.37}},timestamp:performance.now(),
-      pose:{yaw:0,pitch:0,roll:0},frameSize:{width:640,height:480},landmarks:Array.from({length:468},()=>({x:x+.12,y:.42}))});
+      pose:{yaw:0,pitch:0,roll:0},frameSize:{width:640,height:480},
+      landmarks:Object.assign(Array.from({length:468},()=>({x:x+.12,y:.42})), {
+        234:{x,y:.45},454:{x:x+.24,y:.45},10:{x:x+.12,y:.28},152:{x:x+.12,y:.65}
+      })});
     acceptReference(tracker,Array(9).fill(cameraPose(frame(.38))));
     w.timer=setInterval(()=>{
       const live=frame(w.aligned ? .38 : .16);
@@ -84,7 +126,7 @@ async function prepareGuidedTask(page: Page, reaction = false) {
         trials:[{stimulusId:'std_simple_black_square',duration:1500},{stimulusId:'std_head_alignment',duration:1000},
           {stimulusId:'std_simple_black_square',duration:1500}]}
     ]};
-    const task=await import(new URL('js/web-page/experimental_task-updated.js?v=20261214-return3',location.href).href);
+    const task=await import(new URL('js/web-page/experimental_task-updated.js?v=20261216-oval1',location.href).href);
     w.cleanup=task.stopCognitiveStimulusPlayback;
     await task.loadAndStartCognitiveTask({protocol:s.runtime.invitationProtocolDefinition,autoFinishSession:false});
   }, reaction);
@@ -144,10 +186,12 @@ test('guide gates trials without overlaying the task; only the guide stimulus sh
   const align=async(value:boolean)=>page.evaluate(value=>{(window as any).aligned=value;},value);
   await expect(guide).toHaveAttribute('data-mode','wait');
   await checkScrollLock(page);
-  await page.evaluate(()=>{const w=window as any; w.eyeShift=.035; w.aligned=true;});
+  // Moving the eyes without moving the face must not release a displaced head.
+  await page.evaluate(()=>{(window as any).eyeShift=.22;});
   await page.waitForTimeout(650);
   await expect(guide).toHaveAttribute('data-mode','wait');
-  await page.evaluate(()=>{(window as any).eyeShift=0;});
+  // A realigned outline must pass despite displaced eye corners.
+  await page.evaluate(()=>{const w=window as any; w.eyeShift=.035; w.aligned=true;});
   await expect(page.locator('#cogShape')).toBeVisible();
   await expect(guide).toHaveCount(0);
   await expect(page.locator('#calibrationHeadPoseGuide')).toBeHidden();
@@ -190,9 +234,12 @@ test('mobile: a frozen frame offers keyboard retry, never starts a trial, and ca
   await page.clock.install();
   await page.evaluate(async ()=>{
     const w=window as any;
-    const {acceptReference,cameraPose,createHeadGuide}=await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261214-return3',location.href).href);
+    const {acceptReference,cameraPose,createHeadGuide}=await import(new URL('js/gaze-tracker/head-alignment.mjs?v=20261216-oval1',location.href).href);
     const frame={face:{detected:true,bbox:{x:.38,y:.28,width:.24,height:.37}},timestamp:performance.now(),
-      pose:{yaw:0,pitch:0,roll:0},frameSize:{width:640,height:480},landmarks:Array.from({length:468},()=>({x:.5,y:.42}))};
+      pose:{yaw:0,pitch:0,roll:0},frameSize:{width:640,height:480},
+      landmarks:Object.assign(Array.from({length:468},()=>({x:.5,y:.42})), {
+        234:{x:.38,y:.45},454:{x:.62,y:.45},10:{x:.5,y:.28},152:{x:.5,y:.65}
+      })};
     const runtime={gazeTracker:{},lastPrecheckResult:frame};
     acceptReference(runtime.gazeTracker,Array(9).fill(cameraPose(frame)));
     w.guide=createHeadGuide(runtime,'en');
