@@ -332,7 +332,7 @@ if (typeof window !== 'undefined') {
         import('./precheck-analyzer/thresholds.js?v=20261214-return3')
     ]).then(([lighting, pose, limits]) => {
         strictInlineCapture = { lighting, pose, limits };
-        return import('./precheck-analyzer/index.js?v=20261214-return3');
+        return import('./precheck-analyzer/index.js?v=20261216-oval1');
     })
         .then(module => {
             const Model = module.PrecheckAnalyzer || module.default;

@@ -1,22 +1,46 @@
 // Camera coordinates only. Nothing here enters the gaze predictor or its validation.
+import { FACE_OVAL_INDICES } from '../face-segmenter/face-support.mjs?v=20261028-139';
+
 const references = new WeakMap();
 const fields = ['x', 'y', 'w', 'h', 'eyeX', 'eyeY', 'yaw', 'pitch', 'roll', 'aspect'];
 export const GUIDE_ID = 'std_head_alignment';
 
-export function cameraPose(frame) {
-    const box = frame?.face?.bbox;
+export function outlineBox(landmarks) {
+    let left = 1, top = 1, right = 0, bottom = 0;
+    for (const index of FACE_OVAL_INDICES) {
+        const p = landmarks?.[index];
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)
+            || p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return null;
+        left = Math.min(left,p.x);
+        right = Math.max(right,p.x);
+        top = Math.min(top,p.y);
+        bottom = Math.max(bottom,p.y);
+    }
+    if (right <= left || bottom <= top) return null;
+    return { x:left, y:top, width:right-left, height:bottom-top };
+}
+
+// Neither the live contour nor the stability gate needs an eye measurement.
+export function livePose(frame) {
+    const box = outlineBox(frame?.landmarks);
     if (frame?.face?.detected !== true || frame.error || frame.errorMessage || !box) return null;
     if (['unknown', 'no_face', 'error'].includes(frame.pose?.status)) return null;
-    const corners = [33, 133, 362, 263].map(i => frame.landmarks?.[i]);
-    if (!corners.every(p => p && [p.x,p.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1))) return null;
     const { x, y, width: w, height: h } = box;
     const { yaw, pitch, roll } = frame.pose || {};
     const aspect = frame.frameSize?.width / frame.frameSize?.height;
     if (![x,y,w,h,yaw,pitch,roll,aspect].every(Number.isFinite) || !(aspect > 0 && w > 0 && h > 0)
         || x < 0 || y < 0 || x + w > 1 || y + h > 1) return null;
+    return { x: 1 - x - w / 2, y: y + h / 2, w, h, yaw, pitch, roll, aspect };
+}
+
+// Only accepted calibration captures define the fixed fixation dot.
+export function cameraPose(frame) {
+    const pose = livePose(frame);
+    if (!pose) return null;
+    const corners = [33, 133, 362, 263].map(i => frame.landmarks[i]);
+    if (!corners.every(p => p && [p.x,p.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1))) return null;
     const center = k => corners.reduce((sum,p) => sum + p[k], 0) / 4;
-    return { x: 1 - x - w / 2, y: y + h / 2, w, h, eyeX: 1 - center('x'), eyeY: center('y'),
-        yaw, pitch, roll, aspect };
+    return { ...pose, eyeX: 1 - center('x'), eyeY: center('y') };
 }
 
 // Each accepted click has equal weight regardless of the camera's frame rate.
@@ -45,14 +69,13 @@ export const needsGuide = block => {
     return !!(modes?.before || modes?.during || modes?.between || block?.trials?.some(alignmentStimulus));
 };
 
-function eyeOffset(a, b) {
-    return Math.hypot((a.eyeX-b.eyeX)/b.w, (a.eyeY-b.eyeY)/b.h);
+function centerOffset(a, b) {
+    return Math.hypot((a.x-b.x)/b.w, (a.y-b.y)/b.h);
 }
 
 export function aligns(current, ref) {
     return !!current && !!ref && Math.abs(current.aspect - ref.aspect) < .01
-        && eyeOffset(current,ref) <= .08
-        && Math.hypot((current.x-ref.x)/ref.w, (current.y-ref.y)/ref.h) <= .10
+        && centerOffset(current,ref) <= .08
         && Math.abs(current.w/ref.w - 1) <= .10 && Math.abs(current.h/ref.h - 1) <= .10
         && Math.abs(current.yaw-ref.yaw) <= 6 && Math.abs(current.pitch-ref.pitch) <= 6
         && Math.abs(current.roll-ref.roll) <= 5;
@@ -62,7 +85,7 @@ export function alignmentWindow(ref, start) {
     let first = null, previous = -Infinity, anchor = null;
     return (frame, now, visible) => {
         const t = frame?.timestamp;
-        const pose = cameraPose(frame);
+        const pose = livePose(frame);
         if (!visible || !Number.isFinite(t) || t < start || t < previous || t > now || now-t > 150
             || !aligns(pose,ref)) {
             first = null;
@@ -70,7 +93,7 @@ export function alignmentWindow(ref, start) {
         }
         if (t === previous) return false;
         // A slow sweep across the acceptance zone is not a stable return.
-        if (first === null || t-previous > 150 || eyeOffset(pose,anchor) > .04
+        if (first === null || t-previous > 150 || centerOffset(pose,anchor) > .04
             || Math.abs(pose.w/anchor.w - 1) > .05 || Math.abs(pose.h/anchor.h - 1) > .05
             || ['yaw','pitch','roll'].some(k => Math.abs(pose[k]-anchor[k]) > 3)) {
             first = t;
@@ -94,10 +117,7 @@ function paint(canvas, ref, live) {
         ctx.stroke();
     }
     if (live) {
-        // Mirror the displacement of eye corners, not iris motion or jaw motion.
-        const x = ref.x + live.eyeX - ref.eyeX;
-        const y = ref.y + live.eyeY - ref.eyeY;
-        oval({...live,x,y},aligns(live,ref) ? '#07836b' : '#b14d1b',false);
+        oval(live,aligns(live,ref) ? '#07836b' : '#b14d1b',false);
     }
     oval(ref,'#183e38',true);
     ctx.beginPath();
@@ -155,7 +175,7 @@ export function createHeadGuide(runtime, language = 'ru') {
             if (waiting && !visible) deadline = now + 30000;
             const usable = visible && frame?.timestamp >= start && now >= frame.timestamp && now-frame.timestamp <= 150;
             if (fresh !== usable || last !== frame?.timestamp) {
-                paint(canvas,ref,usable ? cameraPose(frame) : null);
+                paint(canvas,ref,usable ? livePose(frame) : null);
                 fresh = usable;
                 last = frame?.timestamp;
             }

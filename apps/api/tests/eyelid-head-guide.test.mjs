@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cameraPose, alignmentWindow, acceptReference, referenceFor, aligns } from '../../participant-web/js/gaze-tracker/head-alignment.mjs';
+import { cameraPose, livePose, alignmentWindow, acceptReference, referenceFor, aligns } from '../../participant-web/js/gaze-tracker/head-alignment.mjs';
 import { inspectProtocolPreflight } from '../../shared/protocol-preflight.mjs';
 import { extractEyeSignalSample } from '../../participant-web/js/web-page/eye-signal.js';
 import { buildAttentionMetrics, liveBlinkSnapshot } from '../../participant-web/js/gaze-tracker/attention-metrics.js';
@@ -22,7 +22,9 @@ test('changing one ROI grid never contaminates another engine or its restart', (
 const frame = (timestamp, yaw = 0) => ({
     face:{ detected:true, bbox:{x:.23,y:.3,width:.25,height:.34} },
     timestamp, pose:{status:'stable', yaw, pitch:0, roll:0}, frameSize:{width:640,height:480},
-    landmarks:Array.from({length:468},()=>({x:.35,y:.45}))
+    landmarks:Object.assign(Array.from({length:468},()=>({x:.35,y:.45})), {
+        234:{x:.23,y:.45},454:{x:.48,y:.45},10:{x:.35,y:.30},152:{x:.35,y:.64}
+    })
 });
 
 test('clock markers stay in the local download, accept only dedicated UI releases, and never leak into a new session',async()=>{
@@ -69,8 +71,8 @@ test('mirrored pose belongs to the validated tracker; stale, hidden and duplicat
     assert.equal(cameraPose(gazeChange),null);
     assert.equal(aligns(cameraPose(frame(1,11)),pose),false);
     assert.equal(aligns({...pose,x:pose.x+.1},pose),false);
-    assert.equal(aligns({...pose,eyeX:pose.eyeX+.025},pose),false);
-    assert.equal(aligns({...pose,eyeY:pose.eyeY+.04},pose),false);
+    assert.equal(aligns({...pose,x:pose.x+.025},pose),false);
+    assert.equal(aligns({...pose,y:pose.y+.04},pose),false);
     assert.equal(aligns({...pose,w:pose.w*1.12},pose),false);
     assert.equal(aligns({...pose,yaw:7},pose),false);
     const check=alignmentWindow(pose,100);
@@ -82,10 +84,31 @@ test('mirrored pose belongs to the validated tracker; stale, hidden and duplicat
     assert.equal(check(frame(1900),1900,true),true);
     const sweep=alignmentWindow(pose,0);
     for (const t of [0,100,200,300,400]) assert.equal(sweep(frame(t,t/50-4),t,true),false);
-    acceptReference(tracker,[pose,pose,{...pose,eyeX:.4},{...pose,eyeX:.4}]);
+    acceptReference(tracker,[pose,pose,{...pose,x:.4},{...pose,x:.4}]);
     assert.equal(referenceFor(tracker),undefined);
     acceptReference(tracker,[]);
     assert.equal(referenceFor(tracker),undefined);
+});
+
+test('only the calibration dot uses eye corners; blinks cannot move the oval or reset its hold',()=>{
+    const ref=cameraPose(frame(0)), original=livePose(frame(0)), check=alignmentWindow(ref,0);
+    for (const t of [0,100,200,300,400]) {
+        const f=frame(t);
+        if (t>0) {
+            f.eyes={bothOpen:false};
+            for (const id of [33,133,362,263,159,145,386,374,468,473]) f.landmarks[id]={x:.25,y:.38};
+            f.face.bbox={x:.01,y:.03,width:.96,height:.89};
+            assert.notEqual(cameraPose(f).eyeY,ref.eyeY);
+            assert.deepEqual(livePose(f),original);
+            assert.equal(aligns(cameraPose(f),ref),true);
+        }
+        assert.equal(check(f,t,true),t===400);
+    }
+    const moved=frame(500);
+    moved.landmarks[454].x+=.09;
+    assert.equal(aligns(livePose(moved),ref),false);
+    moved.landmarks[454]=null;
+    assert.equal(livePose(moved),null);
 });
 
 test('a detector placeholder is not an eyelid closure',()=>{
